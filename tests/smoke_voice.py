@@ -59,9 +59,9 @@ def test_status_tells_the_truth():
 def test_setup_declares_team_tools():
     setup = voice.setup()["setup"]
     names = [item["name"] for item in setup["tools"][0]["functionDeclarations"]]
-    check("the voice can list domains and use the team tools", names,
-          ["list_domains", "delegate_to_team", "remember_preference", "answer_team_question",
-           "publish_page"])
+    check("the voice can list domains, suggest next and use the team tools", names,
+          ["list_domains", "suggest_next", "delegate_to_team", "remember_preference",
+           "answer_team_question", "publish_page"])
     text = setup["systemInstruction"]["parts"][0]["text"]
     check("the instruction tells it to use the domain tool",
           "list_domains" in text, True)
@@ -354,7 +354,7 @@ def test_the_routes():
         check("the setup carries the tools",
               [item["name"] for item in
                data["setup"]["setup"]["tools"][0]["functionDeclarations"]],
-              ["list_domains", "delegate_to_team", "remember_preference",
+              ["list_domains", "suggest_next", "delegate_to_team", "remember_preference",
                "answer_team_question", "publish_page"])
 
         voice.model_availability = lambda: {
@@ -418,6 +418,11 @@ def test_the_routes():
             names = [item.get("domain") for item in listed_body.get("domains") or []]
             check("the voice lists this client's domains", listed.status_code, 200)
             check("and includes the real domain", domain in names, True)
+            suggested = client.post("/api/voice/tool", json={"name": "suggest_next"})
+            suggested_body = suggested.get_json() or {}
+            check("the voice can return next steps", suggested.status_code, 200)
+            check("with clickable recommendation rows",
+                  isinstance(suggested_body.get("recommendations"), list), True)
         finally:
             sites_service.delete_site(site["id"])
         before_profile = profile_mod.get_profile(orgs[0]["id"])
@@ -535,8 +540,10 @@ def test_the_browser_half_is_wired():
     check("the client rejects a missing endpoint before connecting",
           "usable WebSocket endpoint" in client_js, True)
     check("the voice can show domain choices", "showDomainChoices" in client_js, True)
+    check("the voice can show action choices", "showActionChoices" in client_js, True)
     check("the assistant keeps clickable suggestions",
           "assistantChoices" in admin_js and "asst-suggest-bar" in admin_js, True)
+    check("suggestions refresh after each answer", "/api/suggestions" in admin_js, True)
     check("the site editor can repair the chat button", "/widget" in admin_js, True)
     check("the timeout points at the Voice Test for the operator",
           "Settings -> Voice -> Test" in client_js, True)

@@ -455,6 +455,28 @@
     scrollTranscript();
   }
 
+  function showActionChoices(rows) {
+    if (!ui) return;
+    ui.choices.innerHTML = '';
+    (rows || []).slice(0, 5).forEach(function (item) {
+      var label = String(item.title || item.action_text || '').trim();
+      if (!label) return;
+      var button = make('button', 'voice-choice', label);
+      button.type = 'button';
+      button.onclick = function () {
+        ui.choices.hidden = true;
+        var text = String(item.action_text || item.title || label).trim();
+        var sent = send({ clientContent: {
+          turns: [{ role: 'user', parts: [{ text: text }] }],
+          turnComplete: true
+        }});
+        if (sent) setPhase('thinking', 'Working on that', 'The request is in the chat.');
+      };
+      ui.choices.appendChild(button);
+    });
+    ui.choices.hidden = !ui.choices.children.length;
+  }
+
   function showDomainChoices(domains) {
     if (!ui) return;
     ui.choices.innerHTML = '';
@@ -1389,6 +1411,9 @@
         startTeamWatch(data.job_id);
       }
       if (data.domains && data.domains.length) showDomainChoices(data.domains);
+      if (data.recommendations && data.recommendations.length) {
+        showActionChoices(data.recommendations);
+      }
       appendSystemNote(message);
       sendToolResponse(call, message);
     }).catch(function (error) {

@@ -1301,15 +1301,29 @@
   // Suggestions that stay visible after the first message. Domains are the user's own
   // scope; the recommendation batch supplies the next-step chips. Clicking only fills
   // the composer, so a suggestion can never start work by itself.
-  function assistantChoices(host, onPick) {
+  function assistantChoices(host, onPick, opts) {
     if (!host || !state.user) return;
+    opts = opts || {};
     var canListSites = !isOwner(state.user) ||
       !!(state.user && state.user.acting_org);
     var sitesRequest = canListSites
       ? api('GET', '/api/sites?summary=1').catch(function () { return { sites: [] }; })
       : Promise.resolve({ sites: [] });
-    var ideasRequest = api('GET', '/api/recommendations?limit=3')
-      .catch(function () { return { recommendations: [] }; });
+    var ideasRequest;
+    if (opts.jobId) {
+      var query = '/api/suggestions?job_id=' + encodeURIComponent(opts.jobId) +
+        '&surface=' + encodeURIComponent(opts.surface || 'studio');
+      if (opts.siteId) query += '&site_id=' + encodeURIComponent(opts.siteId);
+      if (opts.deliverableId) {
+        query += '&deliverable_id=' + encodeURIComponent(opts.deliverableId);
+      }
+      if (opts.sessionId) query += '&session_id=' + encodeURIComponent(opts.sessionId);
+      ideasRequest = api('GET', query)
+        .catch(function () { return { recommendations: [] }; });
+    } else {
+      ideasRequest = api('GET', '/api/recommendations?limit=3')
+        .catch(function () { return { recommendations: [] }; });
+    }
     Promise.all([sitesRequest, ideasRequest]).then(function (results) {
       if (!host.parentNode) return;
       var sites = ((results[0] || {}).sites || []).filter(function (site) {
@@ -1342,6 +1356,16 @@
           chip(idea.title || idea.action_text || 'Next step',
                idea.action_text || idea.title || '', idea.why || '');
         });
+      }
+      if (opts.jobId && (results[1] || {}).refreshing &&
+          (opts._attempts || 0) < 4 && host.parentNode) {
+        setTimeout(function () {
+          if (!host.parentNode) return;
+          var next = {};
+          Object.keys(opts).forEach(function (key) { next[key] = opts[key]; });
+          next._attempts = (opts._attempts || 0) + 1;
+          assistantChoices(host, onPick, next);
+        }, 2500);
       }
     });
   }
@@ -8992,6 +9016,19 @@
     var suggestionBar = el('div', 'asst-suggest asst-suggest-bar');
     suggestionBar.hidden = true;
     chat.appendChild(suggestionBar);
+    function refreshSuggestionBar(jobId) {
+      var artifact = activeArtifact || {};
+      assistantChoices(suggestionBar, function (text) {
+        box.value = text;
+        box.focus();
+      }, {
+        jobId: jobId,
+        surface: 'studio',
+        siteId: artifact.site_id || '',
+        deliverableId: artifact.id || '',
+        sessionId: sessionId || ''
+      });
+    }
     assistantChoices(suggestionBar, function (text) {
       box.value = text;
       box.focus();
@@ -9478,7 +9515,8 @@
       var jobKey = Number(jobId);
       if (!jobKey) return;
       if (!watched[jobKey]) {
-        watched[jobKey] = { after: 0, done: false, status: 'queued', seen: {} };
+        watched[jobKey] = { after: 0, done: false, status: 'queued', seen: {},
+                            suggested: false };
       }
       setTab('live');
       ensurePolling();
@@ -9525,6 +9563,10 @@
           // A run writes its drafts itself; look for them by job id, never by title.
           refreshOutputs(jobId);
           refreshArtifact();
+          if (!watch.suggested) {
+            watch.suggested = true;
+            refreshSuggestionBar(jobId);
+          }
           if (pendingWait && typedJobs[jobId]) {
             pendingWait.done();
             pendingWait = null;
@@ -13221,6 +13263,14 @@
                   (jobFailure(r.events) || ('open job #' + d.job_id + ' to see why.'))));
               if (wait.parentNode) wait.parentNode.removeChild(wait);
               say('them', answer);
+              assistantChoices(sheetChoices, function (text) {
+                input.value = text;
+                input.focus();
+              }, {
+                jobId: d.job_id,
+                surface: 'sheet',
+                sessionId: d.session_id || ''
+              });
             }).catch(function () { wait.textContent = 'Something went wrong.'; });
           });
         }).catch(function (e) { wait.textContent = e.message; });

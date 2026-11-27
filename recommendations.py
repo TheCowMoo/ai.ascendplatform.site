@@ -576,6 +576,175 @@ def _parse_ai(text, candidates, old_cards=None):
     return out
 
 
+def _turn_row(job_id):
+    with get_connection() as conn:
+        return conn.execute(
+            "SELECT * FROM suggestion_turns WHERE job_id = ?", (job_id,)
+        ).fetchone()
+
+
+def _turn_payload(row):
+    if not row:
+        return []
+    try:
+        value = json.loads(row["payload"] or "[]")
+    except (TypeError, ValueError):
+        value = []
+    return [item for item in value if isinstance(item, dict) and item.get("key")]
+
+
+def _save_turn(org_id, job_id, context, cards, source="rules", ai_at=""):
+    payload = json.dumps(cards or [])
+    context_json = json.dumps(context or {}, sort_keys=True, default=str)[:20000]
+    stamp = now_str()
+    with get_connection() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO suggestion_turns "
+            "(org_id, job_id, session_id, surface, context_json, payload, source, "
+            "generated_at, ai_at, created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (org_id, job_id, context.get("session_id"), context.get("surface", ""),
+             context_json, payload, source, stamp, ai_at or "", stamp, stamp))
+        conn.execute(
+            "UPDATE suggestion_turns SET context_json = ?, payload = ?, source = ?, "
+            "generated_at = ?, ai_at = ?, updated_at = ? WHERE job_id = ?",
+            (context_json, payload, source, stamp, ai_at or "", stamp, job_id))
+    return _turn_row(job_id)
+
+
+def _turn_ai_open(org_id, source_job_id):
+    try:
+        with get_connection() as conn:
+            row = conn.execute(
+                "SELECT id FROM jobs WHERE task = ? AND org_id = ? "
+                "AND status IN ('queued', 'running') AND prompt LIKE ? "
+                "ORDER BY id DESC LIMIT 1",
+                ("suggestions", org_id, "%job #%d%" % source_job_id)).fetchone()
+        return bool(row)
+    except Exception:
+        return False
+
+
+def _queue_turn_ai(org_id, source_job_id, requester_id=None):
+    if org_id is None or not _ai_available() or _turn_ai_open(org_id, source_job_id):
+        return False
+    row = _turn_row(source_job_id)
+    if row and row["ai_at"] and row["ai_at"] >= _cutoff(AI_RETRY_HOURS):
+        return False
+    try:
+        import jobs
+        job_id = jobs.create_job(
+            "Suggestions after job #%d" % source_job_id,
+            "Suggestions after job #%d" % source_job_id,
+            requester_id, "selector", "suggestions", org_id=org_id,
+            read_only=True,
+        )
+        try:
+            jobs.submit(job_id)
+        except Exception:
+            jobs.cancel_job(job_id)
+            return False
+        with get_connection() as conn:
+            conn.execute(
+                "UPDATE suggestion_turns SET ai_at = ?, updated_at = ? WHERE job_id = ?",
+                (now_str(), now_str(), source_job_id))
+        return True
+    except Exception:
+        return False
+
+
+def turn_candidates(org_id, context):
+    """Workspace candidates plus the site/draft the current answer is about."""
+    facts = signals(org_id)
+    cards = list(candidates(facts))
+    context = context or {}
+
+    site_id = context.get("site_id")
+    if site_id:
+        try:
+            import sites as sites_service
+            site = sites_service.get_site(int(site_id))
+        except Exception:
+            site = None
+        if site and site.get("org_id") == org_id and site.get("domain"):
+            cards.append(_card(
+                "use_site_%s" % site["id"], "Website", 1,
+                "Use %s" % site["domain"],
+                "The answer is about this domain; choose it explicitly before acting.",
+                "Use %s for this." % site["domain"],
+                "#/app/domains/%s" % site["id"],
+                ["Site status: %s" % (site.get("status") or "unknown")]))
+            if site.get("linked_bot_id"):
+                cards.append(_card(
+                    "repair_widget_%s" % site["id"], "Chat", 2,
+                    "Refresh the chat button",
+                    "The assistant is linked; the live page may still be missing it.",
+                    "Refresh the chat button for %s." % site["domain"],
+                    "#/app/domains/%s" % site["id"],
+                    ["Linked chat assistant"]))
+
+    deliverable_id = context.get("deliverable_id")
+    if deliverable_id:
+        try:
+            import deliverables as deliverables_service
+            item = deliverables_service.get_deliverable(int(deliverable_id))
+        except Exception:
+            item = None
+        if item and item.get("org_id") == org_id:
+            title = item.get("title") or "this draft"
+            cards.append(_card(
+                "work_on_draft_%s" % item.get("id"), "Content", 1,
+                "Improve %s" % title,
+                "The answer is about the draft currently open on the canvas.",
+                "Improve the draft %s." % title,
+                "#/app/studio/%s/%s" % (item.get("kind") or "website", item.get("id")),
+                ["Draft status: %s" % (item.get("status") or "draft")]))
+            if (item.get("kind") == "website" and item.get("status") == "draft"):
+                cards.append(_card(
+                    "publish_draft_%s" % item.get("id"), "Website", 2,
+                    "Publish %s" % title,
+                    "This website draft is still a draft.",
+                    "Review and publish %s." % title,
+                    "#/app/studio/website/%s" % item.get("id"),
+                    ["Draft status: draft"]))
+
+    by_key = {}
+    for card in cards:
+        by_key.setdefault(card["key"], card)
+    return sorted(by_key.values(), key=lambda item: (item.get("priority", 9),
+                                                    item.get("key", "")))[:MAX_CANDIDATES]
+
+
+def _public_turn(row, include_admin=True):
+    cards = [item for item in _turn_payload(row)
+             if include_admin or item.get("audience") != "admin"]
+    cards.sort(key=lambda item: (item.get("priority", 9), item.get("key", "")))
+    return {
+        "recommendations": cards[:MAX_CARDS],
+        "generated_at": row["generated_at"] if row else "",
+        "source": row["source"] if row else "rules",
+        "refreshing": bool(row and row["source"] != "ai" and
+                           row["ai_at"] and
+                           row["ai_at"] >= _cutoff(AI_RETRY_HOURS)),
+        "job_id": row["job_id"] if row else None,
+    }
+
+
+def turn_suggestions(org_id, job_id, context=None, include_admin=True,
+                     requester_id=None):
+    """Return the suggestions for one completed answer, generating once per job."""
+    context = dict(context or {})
+    context["job_id"] = job_id
+    row = _turn_row(job_id)
+    if not row:
+        cards = turn_candidates(org_id, context)
+        row = _save_turn(org_id, job_id, context, cards)
+    if row and row["source"] != "ai":
+        _queue_turn_ai(org_id, job_id, requester_id=requester_id)
+        row = _turn_row(job_id)
+    return _public_turn(row, include_admin)
+
+
 async def refine(org_id, job_id=None, emit=None):
     """Optional AI ranking/rephrasing. The deterministic batch is never lost."""
     row = _load_row(org_id)
@@ -634,6 +803,72 @@ async def refine(org_id, job_id=None, emit=None):
         return "AI refinement failed; deterministic ideas kept."
 
 
+async def refine_turn(source_job_id, emit=None):
+    """AI-rank the suggestions for one answer, without inventing new evidence."""
+    row = _turn_row(source_job_id)
+    if not row or row["source"] == "ai":
+        return "No suggestion turn to refine."
+    cards = _turn_payload(row)
+    if not cards:
+        return "No suggestions to refine."
+    try:
+        context = json.loads(row["context_json"] or "{}")
+    except (TypeError, ValueError):
+        context = {}
+    try:
+        import llm
+        from autogen_agentchat.agents import AssistantAgent
+
+        providers = llm.configured_providers()
+        if not providers:
+            return "No AI provider configured; deterministic suggestions kept."
+        provider = "deepseek" if "deepseek" in providers else providers[0]
+        brief = {
+            "surface": context.get("surface") or "",
+            "last_user": str(context.get("last_user") or "")[:1600],
+            "last_answer": str(context.get("last_answer") or "")[:2400],
+            "goals": context.get("goals") or "",
+        }
+        prompt = (
+            "You are a practical growth advisor. Choose the most useful clickable "
+            "next actions after the assistant answer below. Use ONLY the candidates. "
+            "Never invent a domain, metric, event or action. Keep each key and return "
+            'JSON: {"recommendations":[{"key":"...","title":"...","why":"...",'
+            '"action_text":"..."}]}\n\nContext:\n'
+            + json.dumps(brief, indent=1)
+            + "\n\nCandidates:\n"
+            + json.dumps([{key: item.get(key) for key in
+                           ("key", "title", "why", "action_text", "evidence",
+                            "category", "priority")} for item in cards], indent=1)
+        )
+        client = llm.get_model_client(provider, usage_label="suggestions")
+        agent = AssistantAgent(
+            name="SuggestionAdvisor",
+            model_client=client,
+            system_message="Return only concise, evidence-led JSON suggestions.",
+            reflect_on_tool_use=False,
+        )
+        result = await agent.run(task=prompt)
+        merged = _parse_ai(_result_text(result), cards)
+        if not merged:
+            return "The AI returned no usable suggestions; deterministic chips kept."
+        current = _turn_row(source_job_id)
+        if not current:
+            return "The answer turn disappeared; suggestions were kept."
+        _save_turn(row["org_id"], source_job_id, context, merged,
+                   source="ai", ai_at=now_str())
+        if emit:
+            emit("Suggestions", "system",
+                 "Refreshed %d suggestion(s) with AI wording." % len(merged))
+        return "Refreshed %d suggestion(s)." % len(merged)
+    except Exception as exc:
+        if emit:
+            emit("Suggestions", "error",
+                 "AI suggestion ranking failed; deterministic chips are still shown: %s"
+                 % str(exc)[:200])
+        return "AI suggestion ranking failed; deterministic chips kept."
+
+
 try:
     import jobs as _jobs
 
@@ -644,6 +879,15 @@ try:
         if org_id is None:
             return "No client attached."
         return await refine(org_id, job_id=job.get("id"), emit=emit)
+
+    @_jobs.task("suggestions")
+    async def _suggestions_task(job, emit):
+        """Job task: refine one answer's context-aware suggestion chips."""
+        match = re.search(r"#(\d+)", job.get("prompt") or "")
+        source_job_id = int(match.group(1)) if match else 0
+        if not source_job_id:
+            return "No answer job attached."
+        return await refine_turn(source_job_id, emit=emit)
 except Exception:
     # A bare import in a test or an incomplete deployment must not make the module
     # unusable; the deterministic API still works.

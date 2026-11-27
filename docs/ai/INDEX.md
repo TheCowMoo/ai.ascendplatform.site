@@ -204,6 +204,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE | `/api/ssh-hosts/<int:host_id>` | owner | `delete_ssh_host` | `app.py` |
 | PUT | `/api/ssh-hosts/<int:host_id>` | owner | `update_ssh_host` | `app.py` |
 | POST | `/api/ssh-hosts/<int:host_id>/test` | owner | `test_ssh_host` | `app.py` |
+| GET | `/api/suggestions` | login | `suggestions_index` | `app.py` |
 | GET | `/api/templates` | login | `list_templates` | `app.py` |
 | POST | `/api/templates` | login | `create_template` | `app.py` |
 | DELETE/PUT | `/api/templates/<int:template_id>` | login | `template_detail` | `app.py` |
@@ -371,6 +372,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `site_versions`
 - `sites`
 - `ssh_hosts`
+- `suggestion_turns`
 - `sync_runs`
 - `tag_containers`
 - `usage_events`
@@ -458,6 +460,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_chat_tools`
 - `test_site_tool_scope`
 - `test_recommendations`
+- `test_suggestions`
 
 ## JS harnesses
 
@@ -531,6 +534,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_site_tool_scope`
 - `test_site_validation`
 - `test_sse_auth`
+- `test_suggestions`
 - `test_usage`
 - `test_user_management`
 - `test_workspace_sync`

@@ -102,10 +102,14 @@ responsibility:
   with no provider. A manual refresh is coalesced for one minute per client, and an
   open refinement job is not duplicated. `GET /api/recommendations` and the
   refresh/dismiss/done routes are login-scoped; the batch is shared by all users of the
-  client, and member responses exclude `audience=admin` cards.
-- `voice.py` — browser-direct Live voice. The read-only `list_domains` tool returns only
-  the signed-in client's sites; the voice client turns them into clickable choices, and
-  the model never supplies a tenant id or a domain from memory.
+  client, and member responses exclude `audience=admin` cards. A completed assistant
+  answer has a separate per-turn batch (`suggestion_turns`) so the chips can reflect the
+  current answer and site/draft; it is cached by job id and refined by the lightweight
+  `suggestions` job.
+- `voice.py` — browser-direct Live voice. The read-only `list_domains` and `suggest_next`
+  tools return only the signed-in client's sites and evidence-backed actions; the voice
+  client turns both into clickable choices, and the model never supplies a tenant id or a
+  domain from memory.
 - `tools/` — agent tools; every side-effecting tool must respect policy and approvals.
   An agent-initiated `publish_page`/`publish_site` asks for the same approval card as
   the Publish button; the button and an explicit voice "yes" record the operator's
@@ -177,7 +181,8 @@ responsibility:
   per-account onboarding and versioned Studio-tour completion flags.
 - **AI/runtime:** `agents`, `jobs`, `job_events`, `job_artifacts`, `assistant_sessions`,
   `assistant_messages`, `voice_sessions`, `agent_tools`, `automations`,
-  `automation_runs`, `automation_proposals`, `recommendation_batches`.
+  `automation_runs`, `automation_proposals`, `recommendation_batches`,
+  `suggestion_turns`.
 - **Content:** `deliverables`, `deliverable_versions`, `site_versions`, `media`,
   `build_sessions`, `business_profiles`.
 - **Hosting:** `sites`, `ssh_hosts`, `action_approvals`. Hot-path indexes are
@@ -245,7 +250,10 @@ a secret, token or provider key into a URL, log line or client-facing error.
   has a client selected; the Studio and floating Assistant also keep a persistent
   suggestion bar with the client's domains and recommendation chips. A Studio chip only
   inserts text into the composer. Dashboard **Ask AI** starts a normal Manager turn with
-  that action; outward changes still go through the existing approval gates.
+  that action; outward changes still go through the existing approval gates. After each
+  completed answer the Studio and floating assistant refresh their chips through
+  `/api/suggestions`, using the answer, screen and workspace signals; the deterministic
+  chips appear first and the AI wording replaces them when the `suggestions` job finishes.
 - The site editor has a **Refresh chat button** action for sites whose linked assistant
   is missing from the live page; it calls the direct widget repair instead of waiting
   for a queued provisioning run.
@@ -264,7 +272,8 @@ a secret, token or provider key into a URL, log line or client-facing error.
 - Marketing/tool coverage is pinned by `test_marketing_tools`, `test_chat_tools` and
   `test_site_tool_scope`; the last one covers cross-tenant site reads and writes.
   `test_recommendations` pins deterministic evidence, the 12-hour cache/fingerprint,
-  tenant isolation, dismiss/done and the AI-output validator.
+  tenant isolation, dismiss/done and the AI-output validator. `test_suggestions` pins
+  the per-answer context, the one-row-per-job cache, the API and AI key validation.
 - Run `tests/preflight.py` before claiming completion.
 
 ## Deployment and operations

@@ -228,6 +228,18 @@ def domains_declaration():
     }
 
 
+def suggestions_declaration():
+    """Read the next clickable actions from the evidence-backed engine."""
+    return {
+        "name": "suggest_next",
+        "description": (
+            "Return this client's current evidence-backed next actions so the user can "
+            "choose one. Use it when the user asks what to do next, or after explaining "
+            "a result. Never invent an action; the server owns the evidence."),
+        "parameters": {"type": "OBJECT", "properties": {}, "required": []},
+    }
+
+
 def remember_declaration():
     """Save a lasting writing rule the user states aloud."""
     return {
@@ -312,8 +324,8 @@ def live_config(org_name="", page="", intro=False, role=""):
         "systemInstruction": {"parts": [{"text": instruction(org_name, page, intro,
                                                               role)}]},
         "tools": [{"functionDeclarations": [
-            domains_declaration(), delegate_declaration(), remember_declaration(),
-            answer_declaration(), publish_declaration()]}],
+            domains_declaration(), suggestions_declaration(), delegate_declaration(),
+            remember_declaration(), answer_declaration(), publish_declaration()]}],
         "inputAudioTranscription": {},
         "outputAudioTranscription": {},
         "realtimeInputConfig": {
@@ -376,8 +388,10 @@ def instruction(org_name="", page="", intro=False, role=""):
         "short numbered list. You explain what is on screen, answer questions about it, and can "
         "walk a new user through the product one step at a time.%s%s "
         "%s"
-        "You have five tools. Call list_domains when the user asks which domains or "
+        "You have six tools. Call list_domains when the user asks which domains or "
         "websites they own, and read the exact names back before asking them to choose. "
+        "Call suggest_next after explaining a result or when they ask what to do next, "
+        "and let them choose from its actions. "
         "Use delegate_to_team for new work: if the user asks for anything "
         "to be built, changed or sent, call it with one clear sentence, then say you are on "
         "it. Never claim work is done until a team update says it is. "

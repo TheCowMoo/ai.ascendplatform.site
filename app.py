@@ -3270,10 +3270,10 @@ def voice_tool():
     data = request.get_json(silent=True) or {}
     name = str(data.get("name") or "")
     if name not in ("delegate_to_team", "remember_preference", "answer_team_question",
-                    "publish_page", "list_domains"):
+                    "publish_page", "list_domains", "suggest_next"):
         return jsonify({"error": "The voice may only delegate to the team, remember a "
-                                 "writing rule, answer its questions, publish a page, or "
-                                 "list the client's domains."}), 403
+                                 "writing rule, answer its questions, publish a page, "
+                                 "list domains, or suggest next steps."}), 403
     # The voice can talk with Gemini alone, but the team it delegates to needs a chat
     # provider. Refuse before creating a job that would only fail in the transcript.
     import llm
@@ -3310,6 +3310,20 @@ def voice_tool():
             "domains": domains,
             "message": "Your domains: %s." % names,
         }), 200
+
+    if name == "suggest_next":
+        org = current_org()
+        if org is None:
+            return jsonify({"error": "Pick a client first; suggestions belong to one."}), 400
+        include_admin = is_owner() or session.get("role") == CLIENT_ADMIN_ROLE
+        data = recommendations_service.get(
+            org, include_admin=include_admin, requester_id=session.get("user_id"))
+        rows = data.get("recommendations") or []
+        message = ("Next steps: " + "; ".join(item.get("title") or "Next step"
+                                              for item in rows[:4])
+                   if rows else "No urgent next steps right now.")
+        return jsonify({"ok": True, "recommendations": rows,
+                        "message": message}), 200
 
     if name == "remember_preference":
         preference = str(args.get("preference") or "").strip()
@@ -6337,6 +6351,50 @@ def recommendations_done(key):
     if result is None:
         return jsonify({"error": "Not found"}), 404
     return jsonify(result)
+
+
+@app.route("/api/suggestions", methods=["GET"])
+@login_required
+def suggestions_index():
+    """Context-aware clickable suggestions for one completed assistant answer."""
+    raw_job = request.args.get("job_id")
+    try:
+        job_id = int(raw_job)
+    except (TypeError, ValueError):
+        return jsonify({"recommendations": [], "error": "job_id must be a number"}), 400
+    job = _job_for_request(job_id)
+    if not job:
+        return jsonify({"error": "Not found"}), 404
+    org = job.get("org_id")
+    if org is None:
+        return jsonify({"recommendations": [], "source": "rules",
+                        "refreshing": False}), 200
+
+    def _int_arg(name):
+        raw = request.args.get(name)
+        if raw in (None, ""):
+            return None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
+    events = jobs.get_events(job_id, 0)
+    spoken = [event for event in events
+              if event.get("source") == "Manager" and event.get("type") == "message"]
+    last_answer = spoken[-1].get("content") if spoken else (job.get("result") or "")
+    context = {
+        "surface": str(request.args.get("surface") or "")[:40],
+        "site_id": _int_arg("site_id"),
+        "deliverable_id": _int_arg("deliverable_id"),
+        "session_id": _int_arg("session_id"),
+        "last_user": job.get("prompt") or "",
+        "last_answer": last_answer or "",
+    }
+    include_admin = is_owner() or session.get("role") == CLIENT_ADMIN_ROLE
+    return jsonify(recommendations_service.turn_suggestions(
+        org, job_id, context=context, include_admin=include_admin,
+        requester_id=session.get("user_id")))
 
 
 @app.route("/api/analytics/alerts", methods=["GET"])

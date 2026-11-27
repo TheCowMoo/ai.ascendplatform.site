@@ -708,6 +708,31 @@ recommendation_batches = Table(
 )
 
 
+# One suggestion batch for a completed assistant turn. The 12-hour
+# recommendation_batches row stays the client-wide dashboard cache; this table keeps
+# per-answer chips stable across reloads and prevents a retried poll from generating a
+# second AI call for the same answer.
+suggestion_turns = Table(
+    "suggestion_turns",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("job_id", Integer, nullable=False, unique=True),
+    Column("session_id", Integer),
+    Column("surface", Text, nullable=False, server_default=_literal("")),
+    Column("context_json", Text, nullable=False, server_default=_literal("{}")),
+    Column("payload", Text, nullable=False, server_default=_literal("[]")),
+    Column("source", Text, nullable=False, server_default=_literal("rules")),
+    Column("generated_at", Text, nullable=False, server_default=_now_default()),
+    Column("ai_at", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+)
+
+Index("idx_suggestion_turns_org_created", suggestion_turns.c.org_id,
+      suggestion_turns.c.created_at)
+
+
 # What the team produced for a client: a blog post, a funnel, an email. The
 # "Websites" tab is the ``sites`` table - these are the things published *onto* a
 # site or sent from it.

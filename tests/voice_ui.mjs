@@ -174,6 +174,16 @@ window.fetch = async (url, options) => {
   if (url === '/api/voice/tool') {
     const body = JSON.parse((options && options.body) || '{}');
     toolCalls.push(body);
+    if (body.name === 'suggest_next') {
+      return { ok: true, status: 200, json: async () => ({
+        ok: true,
+        recommendations: [
+          { title: 'Publish the page', action_text: 'Publish the page.' },
+          { title: 'Follow up with leads', action_text: 'Follow up with the leads.' }
+        ],
+        message: 'Next steps: Publish the page; Follow up with leads.'
+      }) };
+    }
     if (body.name === 'list_domains') {
       return { ok: true, status: 200, json: async () => ({
         ok: true,
@@ -411,6 +421,19 @@ domainChoices[0].onclick();
 const domainUpdate = ws.sent.filter((item) => item.clientContent).pop();
 assert.ok(domainUpdate.clientContent.turns[0].parts[0].text.includes(
   'Use germany.example.test'), 'choosing a domain sends that exact site back');
+
+message(ws, { toolCall: { functionCalls: [{
+  id: 'call-suggestions', name: 'suggest_next', args: {}
+}] } });
+await new Promise((resolve) => setTimeout(resolve, 20));
+const actionChoices = findAll(overlay(), 'voice-choice');
+assert.deepEqual(actionChoices.map((node) => node.textContent),
+                 ['Publish the page', 'Follow up with leads'],
+                 'the engine suggestions are clickable choices');
+actionChoices[0].onclick();
+const actionUpdate = ws.sent.filter((item) => item.clientContent).pop();
+assert.ok(actionUpdate.clientContent.turns[0].parts[0].text.includes('Publish the page'),
+          'choosing a suggestion sends its action back');
 Voice.stop();
 
 console.log('VOICE UI OK - the gate, the transcripts, the shared thread and the failure paths');
