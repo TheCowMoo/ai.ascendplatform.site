@@ -86,8 +86,15 @@ def test_the_client_asks_for_it_once():
     check("it opens the voice with the intro", "intro: true" in admin_js, True)
     check("there is a text fallback", "function showTextIntro(" in admin_js, True)
     check("the Studio walkthrough follows the welcome",
-          "var after = function () { startStudioTour(false, null, true); };" in admin_js,
+          "setupGate(function () { startStudioTour(false, null, true); })" in admin_js,
           True)
+    check("the setup gate runs before the tour", "function setupGate(after)" in admin_js, True)
+    check("the setup wizard has a route", "tab === 'setup'" in admin_js, True)
+    check("the dashboard offers setup", "function loadSetupCard(" in admin_js, True)
+    check("the setup endpoint is the contract", "/api/onboarding" in admin_js, True)
+    check("the owner can open a client's setup", "function openClientSetup(" in admin_js, True)
+    check("the logo goes through Media", "businessLogoPicker(" in admin_js and
+          "'/api/media'" in admin_js, True)
     check("the walkthrough has four Studio steps",
           admin_js.count("{ hash: '#/app/studio', target:") >= 4, True)
     check("the walkthrough has a completion card",

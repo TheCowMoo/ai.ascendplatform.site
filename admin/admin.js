@@ -1371,9 +1371,32 @@
   }
 
 
+  function loadSetupCard(host) {
+    api('GET', '/api/onboarding').then(function (d) {
+      var setup = (d && d.setup) || {};
+      if (!setup.can_edit || setup.completed_at) {
+        host.hidden = true;
+        return;
+      }
+      host.hidden = false;
+      var missing = setup.missing_required || [];
+      host.innerHTML = '<h3>' + (setup.dismissed_at
+        ? 'Finish setting up your workspace'
+        : 'Set up your workspace') + '</h3>' +
+        '<p class="muted">' + (missing.length
+          ? 'Add your business name and description so your team has the right context.'
+          : 'Review your business details and finish whenever you are ready.') +
+        ' The setup takes a few minutes and can be resumed later.</p>';
+      var open = el('a', 'btn btn-primary', 'Finish setup');
+      open.href = '#/app/setup';
+      host.appendChild(open);
+    }).catch(function () { host.hidden = true; });
+  }
+
   function renderChecklist(card, prof, sites, content, bots) {
     var steps = [
-      { label: 'Add your business details', done: !!prof.name, href: '#/app/profile' },
+      { label: 'Add your business details', done: !!(prof.name && prof.description),
+        href: '#/app/profile' },
       { label: 'Connect your domain', done: sites.length > 0, href: '#/app/domains' },
       { label: 'Create your first page', done: content.length > 0, href: '#/app/studio' },
       { label: 'Create a chatbot', done: bots.length > 0, href: '#/app/bots' }
@@ -1548,6 +1571,14 @@
     container.appendChild(recHost);
     loadDashboardRecommendations(recHost);
 
+    var setupHost = null;
+    if (!owner && canAdmin(state.user)) {
+      setupHost = el('div', 'panel-card mt setup-callout');
+      setupHost.hidden = true;
+      container.appendChild(setupHost);
+      loadSetupCard(setupHost);
+    }
+
     var checklist = null;
     if (!owner) {
       checklist = el('div', 'panel-card mt');
@@ -1577,7 +1608,7 @@
         grid.appendChild(statCard(bots.length, 'Chatbots'));
         grid.appendChild(statCard(messages, 'Messages'));
         if (owner) grid.appendChild(statCard(jobs.length, 'Agent jobs'));
-        grid.appendChild(statCard(prof.name ? 'Ready' : 'Empty',
+        grid.appendChild(statCard(prof.name && prof.description ? 'Ready' : 'Empty',
                                   owner ? 'Business Profile' : 'Business details'));
 
         if (!owner) {
@@ -2938,6 +2969,86 @@
     return container;
   }
 
+  // A compact logo picker shared by the setup wizard and Business details. It
+  // uploads through the existing Media library so the file has a tenant-scoped
+  // record, alt text and a thumbnail; the profile only stores the resulting path.
+  function businessLogoPicker(initialUrl, onChange, businessName) {
+    var wrap = el('div', 'logo-picker');
+    var preview = el('div', 'logo-picker-preview');
+    var status = el('div', 'muted logo-picker-status');
+    var current = String(initialUrl || '');
+    var fileInput = el('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/png,image/jpeg,image/webp,image/gif';
+    var drop = el('label', 'media-drop logo-picker-drop');
+    drop.appendChild(el('strong', null, 'Upload logo'));
+    drop.appendChild(el('span', 'muted', 'PNG, JPEG, WebP or GIF'));
+    drop.appendChild(fileInput);
+    var remove = el('button', 'btn btn-ghost btn-sm', 'Remove logo');
+    remove.type = 'button';
+    function render() {
+      preview.innerHTML = '';
+      if (current) {
+        var image = el('img');
+        image.src = current;
+        image.alt = 'Current logo';
+        preview.appendChild(image);
+      } else {
+        preview.appendChild(el('div', 'logo-picker-empty', 'No logo yet'));
+      }
+      remove.disabled = !current;
+    }
+    function setValue(value) {
+      current = String(value || '');
+      render();
+      if (onChange) onChange(current);
+    }
+    fileInput.onchange = function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      var typeOk = /^image\/(png|jpeg|webp|gif)$/.test(file.type || '') ||
+        /\.(png|jpe?g|webp|gif)$/i.test(file.name || '');
+      if (!typeOk) {
+        status.textContent = 'Choose a PNG, JPEG, WebP or GIF image.';
+        fileInput.value = '';
+        return;
+      }
+      var form = new FormData();
+      form.append('file', file);
+      form.append('alt_text', (businessName || 'Business') + ' logo');
+      form.append('description', 'Business logo uploaded from the workspace.');
+      status.textContent = 'Uploading…';
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/media');
+      xhr.withCredentials = true;
+      xhr.onload = function () {
+        var data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { data = {}; }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          var item = data.media || {};
+          setValue(item.path || item.url || '');
+          status.textContent = 'Logo saved to your media library.';
+        } else {
+          status.textContent = data.error || ('Upload failed (' + xhr.status + ')');
+        }
+        fileInput.value = '';
+      };
+      xhr.onerror = function () {
+        status.textContent = 'Network error - try the upload again.';
+        fileInput.value = '';
+      };
+      xhr.send(form);
+    };
+    remove.onclick = function () { setValue(''); };
+    wrap.appendChild(preview);
+    wrap.appendChild(drop);
+    wrap.appendChild(remove);
+    wrap.appendChild(status);
+    render();
+    wrap.setValue = setValue;
+    return wrap;
+  }
+
   // ---------- Business Profile ----------
   function viewProfile() {
     var container = el('div', 'container');
@@ -3003,6 +3114,10 @@
       field('Font family', 'brand_font', { placeholder: 'Inter, Poppins...' })
     ));
     branding.appendChild(field('Logo URL', 'logo_url', { placeholder: 'https://example.com/logo.png' }));
+    var profileLogoPicker = businessLogoPicker('', function (url) {
+      inputs['logo_url'].value = url;
+    }, 'Business');
+    branding.appendChild(profileLogoPicker);
     container.appendChild(branding);
 
     var voice = section('How your team should write',
@@ -3198,6 +3313,9 @@
       });
       services = (prof.services || []).slice();
       faq = (prof.faq || []).slice();
+      if (profileLogoPicker && profileLogoPicker.setValue) {
+        profileLogoPicker.setValue(prof.logo_url || '');
+      }
       rules = String(prof.preferences || '').split('\n')
         .map(function (line) { return line.trim(); }).filter(Boolean);
       savedMeta.textContent = prof.updated_at ? 'Last saved ' + prof.updated_at : '';
@@ -3294,6 +3412,379 @@
     return container;
   }
 
+
+  // ---------- Guided setup ----------
+  // A client's first login can be productive before the Studio tour: the wizard
+  // fills the same Business Profile the AI reads, and a real logo upload lands in
+  // Media instead of asking someone to host a file elsewhere. Each step saves on
+  // Next, so leaving halfway through is resumable.
+  function viewSetup() {
+    var container = el('div', 'container setup-page');
+    var head = el('div', 'page-head');
+    head.innerHTML = '<div><h2>Set up your workspace</h2><p>Tell your team about ' +
+      'your business, add a logo and shape the knowledge it uses. You can skip and ' +
+      'come back whenever you like.</p></div>';
+    container.appendChild(head);
+
+    if (!canAdmin(state.user)) {
+      var denied = el('div', 'panel-card empty-state');
+      denied.innerHTML = '<div class="big">' + icon('alert') + '</div>' +
+        '<strong>Only a workspace admin can complete setup.</strong>' +
+        '<p>Ask your workspace admin to fill in the business details.</p>';
+      container.appendChild(denied);
+      return container;
+    }
+
+    var steps = [
+      { label: 'Business', title: 'Your business' },
+      { label: 'Brand', title: 'Logo and brand' },
+      { label: 'Knowledge', title: 'What your team knows' },
+      { label: 'Review', title: 'Review and finish' }
+    ];
+    var profile = {};
+    var services = [];
+    var faq = [];
+    var setup = {};
+    var step = 0;
+    var progress = el('nav', 'setup-progress');
+    progress.setAttribute('aria-label', 'Setup steps');
+    container.appendChild(progress);
+    var body = el('div');
+    container.appendChild(body);
+    var error = el('div', 'form-error');
+    error.hidden = true;
+    container.appendChild(error);
+    var nav = el('div', 'setup-nav');
+    var back = el('button', 'btn btn-ghost', 'Back');
+    var next = el('button', 'btn btn-primary', 'Save and continue');
+    var skip = el('button', 'btn btn-ghost', 'Skip for now');
+    nav.appendChild(back);
+    nav.appendChild(skip);
+    nav.appendChild(next);
+    nav.hidden = true;
+    container.appendChild(nav);
+    var loading = el('p', 'muted', 'Loading your business details…');
+    container.appendChild(loading);
+
+    function p(key) {
+      var value = profile[key];
+      return value == null ? '' : value;
+    }
+
+    function field(labelText, key, opts) {
+      opts = opts || {};
+      var wrap = el('div', 'field');
+      wrap.appendChild(el('label', null, labelText));
+      var input = opts.multiline ? el('textarea') : el('input');
+      if (opts.type) input.type = opts.type;
+      if (opts.placeholder) input.placeholder = opts.placeholder;
+      if (opts.rows) input.rows = opts.rows;
+      input.value = p(key);
+      input.oninput = function () { profile[key] = input.value; };
+      wrap.appendChild(input);
+      if (opts.help) wrap.appendChild(el('div', 'hint', opts.help));
+      return wrap;
+    }
+
+    function row() {
+      var line = el('div', 'form-row');
+      for (var i = 0; i < arguments.length; i += 1) line.appendChild(arguments[i]);
+      return line;
+    }
+
+    function card(title, hint) {
+      var box = el('div', 'panel-card setup-card');
+      box.appendChild(el('h3', null, title));
+      if (hint) box.appendChild(el('p', 'muted', hint));
+      return box;
+    }
+
+    function showError(message) {
+      error.textContent = message || 'Something went wrong. Try again.';
+      error.hidden = false;
+      try { error.scrollIntoView({ block: 'nearest' }); } catch (e) { /* older browser */ }
+    }
+
+    function renderProgress() {
+      progress.innerHTML = '';
+      steps.forEach(function (item, index) {
+        var node = el('div', 'setup-progress-step' + (index === step ? ' active' : '') +
+          (index < step ? ' done' : ''));
+        node.innerHTML = '<span class="setup-progress-number">' +
+          (index < step ? '✓' : String(index + 1)) + '</span>' +
+          '<span>' + esc(item.label) + '</span>';
+        progress.appendChild(node);
+      });
+    }
+
+    function basicsStep() {
+      var box = card('Your business', 'The basics your team should never get wrong.');
+      box.appendChild(field('Business name *', 'name', { placeholder: 'Acme Ltd' }));
+      box.appendChild(row(
+        field('Industry', 'industry', { placeholder: 'Retail, SaaS, agency…' }),
+        field('Website', 'website', { placeholder: 'https://example.com' })
+      ));
+      box.appendChild(field('Tagline', 'tagline', { placeholder: 'One line that sums you up' }));
+      box.appendChild(field('About / description *', 'description', {
+        multiline: true, rows: 5,
+        placeholder: 'What you do, who you help and why you are different.'
+      }));
+      return box;
+    }
+
+    function brandStep() {
+      var box = card('Logo and brand', 'Used in your workspace, on generated pages and in the chat widget.');
+      var logoField = field('Logo URL', 'logo_url', {
+        placeholder: 'https://example.com/logo.png or upload below'
+      });
+      var picker = businessLogoPicker(p('logo_url'), function (url) {
+        profile.logo_url = url;
+        var input = logoField.querySelector('input');
+        if (input) input.value = url;
+      }, p('name') || 'Business');
+      box.appendChild(picker);
+      box.appendChild(logoField);
+      box.appendChild(row(
+        field('Brand colour', 'brand_color', { type: 'color' }),
+        field('Font family', 'brand_font', { placeholder: 'Inter, Poppins…' })
+      ));
+      box.appendChild(el('p', 'fine-print',
+        'The logo is stored in your Media library. Removing it here does not delete ' +
+        'the file from Media.'));
+      return box;
+    }
+
+    function knowledgeStep() {
+      var box = card('What your team knows',
+        'Facts, offers and answers your team can use. Empty sections are fine.');
+      var servicesWrap = el('div');
+      function renderServices() {
+        servicesWrap.innerHTML = '';
+        services.forEach(function (item, index) {
+          var line = el('div', 'repeat-row setup-repeat-row');
+          var name = el('input'); name.placeholder = 'Service'; name.value = item.name || '';
+          var price = el('input'); price.placeholder = 'Price'; price.value = item.price || '';
+          var desc = el('input'); desc.placeholder = 'Short description'; desc.value = item.description || '';
+          name.oninput = function () { item.name = name.value; };
+          price.oninput = function () { item.price = price.value; };
+          desc.oninput = function () { item.description = desc.value; };
+          var remove = el('button', 'btn btn-danger btn-sm', 'Remove');
+          remove.onclick = function () { services.splice(index, 1); renderServices(); };
+          line.appendChild(name); line.appendChild(price); line.appendChild(desc);
+          line.appendChild(remove);
+          servicesWrap.appendChild(line);
+        });
+        var add = el('button', 'btn btn-ghost btn-sm', '+ Add service');
+        add.onclick = function () {
+          services.push({ name: '', price: '', description: '' });
+          renderServices();
+        };
+        servicesWrap.appendChild(add);
+      }
+      renderServices();
+      box.appendChild(el('div', 'setup-section-label', 'Services and offers'));
+      box.appendChild(servicesWrap);
+      box.appendChild(row(
+        field('Pricing notes', 'pricing_notes', {
+          multiline: true, rows: 3, placeholder: 'Deposits, custom quotes, VAT…'
+        }),
+        field('Target audience', 'target_audience', {
+          multiline: true, rows: 3, placeholder: 'Small business owners in the UK…'
+        })
+      ));
+      box.appendChild(field('Tone of voice', 'tone_of_voice', {
+        multiline: true, rows: 3, placeholder: 'Friendly, concise, never pushy.'
+      }));
+
+      var faqWrap = el('div');
+      function renderFaq() {
+        faqWrap.innerHTML = '';
+        faq.forEach(function (item, index) {
+          var block = el('div', 'repeat-block');
+          var question = el('input'); question.placeholder = 'Question'; question.value = item.q || '';
+          var answer = el('textarea'); answer.placeholder = 'Answer'; answer.value = item.a || '';
+          question.oninput = function () { item.q = question.value; };
+          answer.oninput = function () { item.a = answer.value; };
+          var remove = el('button', 'btn btn-danger btn-sm', 'Remove');
+          remove.onclick = function () { faq.splice(index, 1); renderFaq(); };
+          block.appendChild(question); block.appendChild(answer); block.appendChild(remove);
+          faqWrap.appendChild(block);
+        });
+        var add = el('button', 'btn btn-ghost btn-sm', '+ Add common question');
+        add.onclick = function () { faq.push({ q: '', a: '' }); renderFaq(); };
+        faqWrap.appendChild(add);
+      }
+      renderFaq();
+      box.appendChild(el('div', 'setup-section-label', 'Common questions'));
+      box.appendChild(faqWrap);
+
+      box.appendChild(row(
+        field('Support email', 'support_email', { placeholder: 'hello@example.com' }),
+        field('Support phone', 'support_phone', { placeholder: '+44 …' })
+      ));
+      box.appendChild(field('Address', 'address', { placeholder: '123 High Street, London' }));
+      box.appendChild(field('Business hours', 'business_hours', { placeholder: 'Mon–Fri 9:00–17:00' }));
+      box.appendChild(field('Policies', 'policies', {
+        multiline: true, rows: 3, placeholder: 'Refunds, shipping, guarantees…'
+      }));
+      box.appendChild(field('Anything else your team should know', 'extra_notes', {
+        multiline: true, rows: 4,
+        placeholder: 'A useful fact, a rule, or a detail that does not fit above.'
+      }));
+      return box;
+    }
+
+    var REVIEW_LABELS = {
+      industry: 'Industry', website: 'Website', logo_url: 'Logo',
+      target_audience: 'Target audience', tone_of_voice: 'Tone of voice',
+      services: 'Services or offers', faq: 'Common questions', support_email: 'Support email'
+    };
+
+    function recommendedMissing() {
+      var missing = [];
+      ['industry', 'website', 'logo_url', 'target_audience', 'tone_of_voice',
+       'support_email'].forEach(function (key) {
+        if (!String(profile[key] || '').trim()) missing.push(REVIEW_LABELS[key]);
+      });
+      if (!services.length) missing.push(REVIEW_LABELS.services);
+      if (!faq.length) missing.push(REVIEW_LABELS.faq);
+      return missing;
+    }
+
+    function reviewStep() {
+      var box = card('Review and finish',
+        'This is the exact knowledge your team will read. You can change it later in Business details.');
+      var missing = recommendedMissing();
+      if (missing.length) {
+        box.appendChild(el('p', 'fine-print',
+          'Optional details you may want to add later: ' + missing.join(', ') + '.'));
+      } else {
+        box.appendChild(el('p', 'fine-print',
+          'Your recommended details are filled in. You can still change them later.'));
+      }
+      var preview = el('pre', 'kb-preview');
+      preview.textContent = 'Loading the knowledge preview…';
+      box.appendChild(preview);
+      api('GET', '/api/profile/knowledge').then(function (d) {
+        preview.textContent = d.knowledge || '(empty - fill in a few details above)';
+      }).catch(function (e) { preview.textContent = e.message; });
+      return box;
+    }
+
+    function saveProfile() {
+      var payload = {};
+      ['name', 'tagline', 'description', 'industry', 'website', 'brand_color',
+       'brand_font', 'logo_url', 'tone_of_voice', 'target_audience', 'pricing_notes',
+       'support_email', 'support_phone', 'address', 'business_hours', 'policies',
+       'extra_notes'].forEach(function (key) {
+        payload[key] = p(key);
+      });
+      payload.services = services;
+      payload.faq = faq;
+      return api('PUT', '/api/profile', payload).then(function (d) {
+        profile = d.profile || profile;
+        services = (profile.services || services).slice();
+        faq = (profile.faq || faq).slice();
+        return d;
+      });
+    }
+
+    function leaveSetup() {
+      var after = state.afterSetup;
+      state.afterSetup = null;
+      if (after) { after(); return; }
+      location.hash = '#/app/dashboard';
+    }
+
+    function nextStep() {
+      error.hidden = true;
+      if (step === 0 && (!p('name').trim() || !p('description').trim())) {
+        showError('Add your business name and description before continuing.');
+        return;
+      }
+      next.disabled = true;
+      saveProfile().then(function () {
+        step += 1;
+        render();
+      }).catch(function (e) { showError(e.message); })
+        .finally(function () { next.disabled = false; });
+    }
+
+    function finishSetup() {
+      error.hidden = true;
+      next.disabled = true;
+      saveProfile().then(function () {
+        return api('POST', '/api/onboarding/complete', {});
+      }).then(function (d) {
+        setup = d.setup || setup;
+        toast('Workspace setup complete', true);
+        leaveSetup();
+      }).catch(function (e) { showError(e.message); })
+        .finally(function () { next.disabled = false; });
+    }
+
+    function skipSetup() {
+      skip.disabled = true;
+      api('POST', '/api/onboarding/dismiss', {}).then(function () {
+        toast('You can finish setup from your dashboard', true);
+        leaveSetup();
+      }).catch(function (e) {
+        skip.disabled = false;
+        showError(e.message);
+      });
+    }
+
+    function render() {
+      renderProgress();
+      body.innerHTML = '';
+      error.hidden = true;
+      if (step === 0) body.appendChild(basicsStep());
+      else if (step === 1) body.appendChild(brandStep());
+      else if (step === 2) body.appendChild(knowledgeStep());
+      else body.appendChild(reviewStep());
+      back.disabled = step === 0;
+      next.textContent = step === 3 ? 'Finish setup' : 'Save and continue';
+      nav.hidden = false;
+    }
+
+    back.onclick = function () {
+      if (step === 0) return;
+      step -= 1;
+      render();
+    };
+    next.onclick = function () {
+      if (step === 3) finishSetup();
+      else nextStep();
+    };
+    skip.onclick = skipSetup;
+
+    api('GET', '/api/onboarding').then(function (d) {
+      setup = d.setup || {};
+      profile = d.profile || {};
+      if (!profile.brand_color) profile.brand_color = '#4f46e5';
+      services = (profile.services || []).slice();
+      faq = (profile.faq || []).slice();
+      loading.remove();
+      if (!setup.can_edit) {
+        var denied = el('div', 'panel-card empty-state');
+        denied.innerHTML = '<div class="big">' + icon('alert') + '</div>' +
+          '<strong>Only a workspace admin can change setup.</strong>' +
+          '<p>You can review the business details, but changes need an admin.</p>';
+        container.appendChild(denied);
+        return;
+      }
+      render();
+    }).catch(function (e) {
+      loading.textContent = e.message || 'Setup could not be loaded.';
+      if (isOwner(state.user)) {
+        var choose = el('a', 'btn btn-ghost', 'Choose a client');
+        choose.href = '#/platform/clients';
+        container.appendChild(choose);
+      }
+    });
+
+    return container;
+  }
 
   // ---------- Agents (designatable roster) ----------
   var PROVIDER_INFO = {};
@@ -4572,6 +5063,15 @@
     }).catch(function (e) { toast(e.message, false); });
   }
 
+  function openClientSetup(org) {
+    api('POST', '/api/session/org', { org_id: Number(org.id) }).then(function () {
+      if (state.user) state.user.acting_org = Number(org.id);
+      creditCache.at = 0;
+      discardStudio();
+      location.hash = '#/app/setup';
+    }).catch(function (e) { toast(e.message, false); });
+  }
+
 
   function viewClient(orgId, tab) {
     var container = el('div', 'container');
@@ -4598,9 +5098,12 @@
       var actions = el('div', 'page-actions');
       var open = el('button', 'btn btn-primary', 'Open workspace');
       open.onclick = function () { openClientWorkspace(org); };
+      var setup = el('button', 'btn btn-ghost', 'Set up workspace');
+      setup.onclick = function () { openClientSetup(org); };
       var edit = el('button', 'btn btn-ghost', 'Edit client');
       edit.onclick = function () { showClientForm(org, load); };
       actions.appendChild(open);
+      actions.appendChild(setup);
       actions.appendChild(edit);
       head.appendChild(actions);
     }
@@ -13071,6 +13574,9 @@
     var area = parts[0];
     var tab = parts[1] || '';
     var rest = parts.slice(2);
+    // A first-run setup callback must not fire later after the user deliberately
+    // navigates away from the wizard.
+    if (tab !== 'setup') state.afterSetup = null;
 
     var shell = el('div', 'app-shell');
     shell.appendChild(sidebar(parts));
@@ -13099,6 +13605,7 @@
     else if (tab === 'bot' && rest[1] === 'conversations') view = viewConversations(rest[0]);
     else if (tab === 'bot' && rest[0]) view = viewEditor(rest[0]);
     else if (tab === 'profile') view = viewProfile();
+    else if (tab === 'setup') view = viewSetup();
     else if (tab === 'bots') view = viewBots();
     else if (tab === 'conversations') view = viewConversationsIndex();
     else if (tab === 'domains') view = viewDomains(rest[0]);
@@ -13686,18 +14193,41 @@
     card.appendChild(row);
   }
 
+  function setupGate(after) {
+    // Client admins get the setup wizard before the Studio tour. Members and the
+    // operator keep the existing first-run path; the operator's shortcut lives in
+    // Platform -> Clients and sets an acting client explicitly.
+    if (!state.user || !canAdmin(state.user) || isOwner(state.user)) {
+      after();
+      return;
+    }
+    api('GET', '/api/onboarding').then(function (d) {
+      if (d && d.setup && d.setup.auto_open) {
+        state.afterSetup = after;
+        location.hash = '#/app/setup';
+        return;
+      }
+      after();
+    }).catch(function () { after(); });
+  }
+
   function firstRun() {
     if (!state.user) return;
-    // An account that has never seen the welcome gets it first. An existing account that
-    // predates this walkthrough goes straight to the Studio guide without repeating the
-    // welcome. Completion is versioned and per account.
+    // An account that has never seen the welcome gets it first. An existing account
+    // that predates this walkthrough goes straight to the setup check and then the
+    // Studio guide without repeating the welcome. Completion is versioned and per
+    // account; setup itself is per client in users' org row.
     if (state.user.onboarded_at) {
-      if (!studioTourCurrent()) startStudioTour(false, null, true);
-      else startTour(false, { skipStudio: true });
+      setupGate(function () {
+        if (!studioTourCurrent()) startStudioTour(false, null, true);
+        else startTour(false, { skipStudio: true });
+      });
       return;
     }
     markOnboarded();
-    var after = function () { startStudioTour(false, null, true); };
+    var after = function () {
+      setupGate(function () { startStudioTour(false, null, true); });
+    };
     api('GET', '/api/voice/status').then(function (s) {
       if (s && s.available && window.AscendVoice) {
         window.AscendVoice.open({

@@ -107,6 +107,12 @@ orgs = Table(
     Column("plan", Text, nullable=False, server_default=_literal("standard")),
     Column("status", Text, nullable=False, server_default=_literal("active")),
     Column("notes", Text, nullable=False, server_default=_literal("")),
+    # Onboarding captured at the client level: the business profile belongs to the
+    # workspace, not to whichever admin happened to sign in first. A dismissal stops
+    # the wizard re-opening without pretending the profile is complete.
+    Column("setup_completed_at", Text),
+    Column("setup_dismissed_at", Text),
+
     _created_at(),
     Column("updated_at", Text, nullable=False, server_default=_now_default()),
 )
@@ -1653,6 +1659,12 @@ _ADDITIVE_COLUMNS = (
     ("users", "updated_at", "updated_at TEXT"),
     ("bots", "org_id", "org_id INTEGER"),
     ("sites", "org_id", "org_id INTEGER"),
+    # Workspace setup (migration 0046). Existing clients are backfilled as complete
+    # below only when the column is first added, so a dev database behaves like the
+    # migrated one without sending long-standing clients through a new wizard.
+    ("orgs", "setup_completed_at", "setup_completed_at TEXT"),
+    ("orgs", "setup_dismissed_at", "setup_dismissed_at TEXT"),
+
     ("jobs", "org_id", "org_id INTEGER"),
     ("jobs", "deliverable_id", "deliverable_id INTEGER"),
     ("assistant_sessions", "deliverable_id", "deliverable_id INTEGER"),
@@ -1675,6 +1687,7 @@ def _ensure_columns():
         return
 
     with get_connection() as conn:
+        setup_completed_added = False
         for table, column, ddl in _ADDITIVE_COLUMNS:
             if table not in tables:
                 continue
@@ -1684,6 +1697,20 @@ def _ensure_columns():
                 continue
             if column not in present:
                 conn.execute("ALTER TABLE %s ADD COLUMN %s" % (table, ddl))
+                if table == "orgs" and column == "setup_completed_at":
+                    setup_completed_added = True
+
+        # The migration backfills existing clients so a release does not surprise
+        # them with a setup wizard. Mirror that for a dev SQLite database created
+        # before this column existed.
+        if setup_completed_added:
+            try:
+                conn.execute(
+                    "UPDATE orgs SET setup_completed_at = created_at "
+                    "WHERE setup_completed_at IS NULL"
+                )
+            except Exception:
+                pass
 
         # A Business Profile is unique per *org*, and the creating user is no longer
         # the key (see _drop_legacy_owner_unique for why an upgraded database needs

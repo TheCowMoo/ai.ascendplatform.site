@@ -43,6 +43,7 @@ FAST_SUITES = (
     "test_caddy_reload",
     "smoke_provisioner",
     "smoke_profile",
+    "test_onboarding_setup",
     "test_launch_guards",
     "test_analytics_sources",
     "test_ga4_oauth",

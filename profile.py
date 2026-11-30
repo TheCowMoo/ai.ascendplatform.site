@@ -26,6 +26,19 @@ TEXT_FIELDS = (
 # Columns stored as JSON.
 JSON_FIELDS = ("services", "faq", "social")
 
+# The wizard needs a small, stable definition of "enough to finish". Name and
+# description are the two facts every generated page and assistant answer depends
+# on; the rest is recommended so a client can start without inventing details.
+SETUP_REQUIRED = ("name", "description")
+SETUP_RECOMMENDED = (
+    "industry", "website", "logo_url", "target_audience", "tone_of_voice",
+    "services", "faq", "support_email",
+)
+
+# The logo is shown in an <img> on a public widget. A media path keeps it
+# host-independent; https/http keeps existing hosted logos working.
+LOGO_PREFIXES = ("https://", "http://", "/media/")
+
 # Facts the AI may propose. Rules/preferences are deliberately absent: they are the
 # automatic learning path, while a business fact must be approved by the client first.
 FACT_LABELS = {
@@ -141,6 +154,8 @@ def update_profile(org_id, data, owner_id=None):
     for field in TEXT_FIELDS:
         if field in data:
             value = data.get(field)
+            if field == "logo_url":
+                value = normalise_logo_url(value)
             sets.append("%s = ?" % field)
             values.append(value.strip() if isinstance(value, str) else (value or ""))
     for field in JSON_FIELDS:
@@ -180,6 +195,46 @@ def _json_dict(raw):
     except Exception:
         return {}
     return value if isinstance(value, dict) else {}
+
+
+def normalise_logo_url(value):
+    """A logo URL safe to place in an <img>, or ``ValueError``.
+
+    Uploaded logos are stored as ``/media/...`` so they survive a host change.
+    External http(s) URLs remain allowed for older profiles; data/javascript and
+    arbitrary relative paths are not.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if len(text) > 1000:
+        raise ValueError("The logo URL is too long (1,000 characters maximum).")
+    if not text.lower().startswith(LOGO_PREFIXES):
+        raise ValueError("The logo must be an http(s) URL or a /media/ path.")
+    return text
+
+
+def _has_profile_value(profile, field):
+    if field in ("services", "faq"):
+        return bool(_json_list(profile.get(field)))
+    return bool(str(profile.get(field) or "").strip())
+
+
+def setup_missing(profile):
+    """The required and recommended fields absent from a Business Profile.
+
+    The dashboard, wizard and completion endpoint all read this one definition, so
+    "Finish setup" cannot disagree with the server about what is still missing.
+    """
+    profile = profile or {}
+    return {
+        "required": list(SETUP_REQUIRED),
+        "recommended": list(SETUP_RECOMMENDED),
+        "missing_required": [field for field in SETUP_REQUIRED
+                             if not _has_profile_value(profile, field)],
+        "missing_recommended": [field for field in SETUP_RECOMMENDED
+                                if not _has_profile_value(profile, field)],
+    }
 
 
 def _preference_lines(text):

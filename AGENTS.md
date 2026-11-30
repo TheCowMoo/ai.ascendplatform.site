@@ -78,6 +78,7 @@ They are large and contain stale snapshots.
 | Add a DB column or table | `db.py` | Alembic revision, dialect/migration tests |
 | Add a setting | `settings.py` | UI behavior, settings test, docs |
 | Add a client page | `admin/admin.js` `AREAS` + view | CSS, `tests/nav_groups.mjs`, API |
+| Add or change onboarding/setup | `admin/admin.js` `viewSetup` | `app.py` onboarding routes, `profile.py`, tests |
 | Add a Platform Console page | `AREAS.platform` + view | CSS, tests, route |
 | Add a background job | `jobs.py` | `worker.py` task registry, tests |
 | Add an agent tool | `tools/` | `tools/__init__.py`, roster/policy, tests |

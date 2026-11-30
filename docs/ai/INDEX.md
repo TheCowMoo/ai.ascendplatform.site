@@ -142,6 +142,9 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE | `/api/media/<int:media_id>` | client_admin | `delete_media` | `app.py` |
 | GET | `/api/media/<int:media_id>` | login | `get_media` | `app.py` |
 | PUT | `/api/media/<int:media_id>` | client_admin | `update_media` | `app.py` |
+| GET | `/api/onboarding` | login | `get_onboarding` | `app.py` |
+| POST | `/api/onboarding/complete` | client_admin | `complete_onboarding` | `app.py` |
+| POST | `/api/onboarding/dismiss` | client_admin | `dismiss_onboarding` | `app.py` |
 | GET | `/api/orgs` | owner | `list_orgs` | `app.py` |
 | POST | `/api/orgs` | owner | `create_org` | `app.py` |
 | DELETE | `/api/orgs/<int:org_id>` | owner | `delete_org` | `app.py` |
@@ -406,6 +409,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_caddy_reload`
 - `smoke_provisioner`
 - `smoke_profile`
+- `test_onboarding_setup`
 - `test_launch_guards`
 - `test_analytics_sources`
 - `test_ga4_oauth`
@@ -518,6 +522,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_markup_calls`
 - `test_migrations`
 - `test_model_info`
+- `test_onboarding_setup`
 - `test_opportunity_sync`
 - `test_password_reset`
 - `test_policy`
@@ -614,6 +619,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `viewResetPassword`
 - `viewServers`
 - `viewSettings`
+- `viewSetup`
 - `viewSites`
 - `viewSoon`
 - `viewStats`

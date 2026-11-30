@@ -135,6 +135,7 @@ def checks(org, bot, site, job_id, drafts, auto):
         ("Profile      ", "/api/profile", ["profile"], "ok"),
         ("Profile      ", "/api/profile/knowledge", [], "ok"),
         ("Profile      ", "/api/profile/suggestions", ["suggestions"], "ok"),
+        ("Setup        ", "/api/onboarding", ["setup", "profile"], "ok"),
         ("Settings     ", "/api/settings", [], "ok"),
         ("Team         ", "/api/users", ["users"], "ok"),
         ("Approvals    ", "/api/approvals?status=pending", [], "ok"),

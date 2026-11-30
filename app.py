@@ -553,12 +553,15 @@ def _check_new_password(password):
 def profile_org():
     """The Business Profile this request reads or writes.
 
-    The platform's own brand lives at org 0, so it is never mistaken for a client's.
-    A login with no org gets None: it belongs to no client, so it has no profile.
+    The platform owns org 0, but an operator who has picked a client must edit
+    **that client's** profile - otherwise the owner shortcut would silently write
+    the platform's brand. With no client picked, the operator still gets the
+    platform profile, which is what the existing console expects.
     """
-    if is_owner():
+    org = current_org()
+    if is_owner() and org is None:
         return profile_mod.PLATFORM_ORG
-    return current_org()
+    return org
 
 
 def bot_profile_org(bot):
@@ -1500,12 +1503,18 @@ def bot_public(bot_id):
     # the business identity without per-bot configuration.
     prof = profile_mod.get_profile(bot_profile_org(row))
     fallback_color = (prof or {}).get("brand_color") or "#4f46e5"
+    logo_url = (row["logo_url"] or "") or ((prof or {}).get("logo_url") or "")
+    # Uploaded logos are stored as a host-independent /media path. The widget is
+    # embedded on the client's own domain, so make it absolute before it reaches
+    # the browser.
+    if logo_url.startswith("/"):
+        logo_url = request.host_url.rstrip("/") + logo_url
     return jsonify({
         "id": row["id"],
         "name": row["name"],
         "assistant_name": row["assistant_name"],
         "brand_color": (row["brand_color"] or "").strip() or fallback_color,
-        "logo_url": (row["logo_url"] or "") or ((prof or {}).get("logo_url") or ""),
+        "logo_url": logo_url,
         "welcome_message": row["welcome_message"] or "",
         "quick_replies": json.loads(row["quick_replies"] or "[]"),
     })
@@ -1804,7 +1813,10 @@ def update_business_profile():
     if error:
         return error
     data = request.get_json(silent=True) or {}
-    prof = profile_mod.update_profile(org, data, session.get("user_id"))
+    try:
+        prof = profile_mod.update_profile(org, data, session.get("user_id"))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
     return jsonify({"profile": profile_out(prof)})
 
 
@@ -1845,6 +1857,98 @@ def business_profile_seed():
         return error
     prof = profile_mod.seed_sample_profile(org, session.get("user_id"))
     return jsonify({"profile": profile_out(prof)})
+
+
+# ---------------------------------------------------------------------------
+# Guided setup (client onboarding)
+#
+# The spoken welcome is per account. Setup is per client: a new client admin
+# fills the Business Profile once, and a second admin at the same client resumes
+# or reviews the same state. The client is taken from the signed session only.
+# ---------------------------------------------------------------------------
+def _setup_scope_or_403():
+    """The selected client, or a 403 when the caller has no client context.
+
+    Deliberately uses ``current_org`` rather than ``profile_org``: the owner
+    without an acting client owns the platform profile but must not be offered a
+    client's setup wizard.
+    """
+    org = current_org()
+    if org is None:
+        return None, (jsonify({
+            "error": "Pick a client in the workspace switcher before setting up a "
+                     "workspace.",
+        }), 403)
+    record = orgs_service.get_org(org)
+    if not record:
+        return None, (jsonify({"error": "That client could not be found."}), 404)
+    return record, None
+
+
+def _can_edit_setup():
+    return (user_service.is_owner_role(session.get("role"))
+            or session.get("role") == CLIENT_ADMIN_ROLE)
+
+
+def _onboarding_payload(record, prof):
+    missing = profile_mod.setup_missing(prof)
+    completed_at = (record.get("setup_completed_at") or "").strip()
+    dismissed_at = (record.get("setup_dismissed_at") or "").strip()
+    can_edit = _can_edit_setup()
+    return {
+        "org_id": record.get("id"),
+        "profile": profile_out(prof),
+        "setup": {
+            "completed_at": completed_at,
+            "dismissed_at": dismissed_at,
+            "needs_setup": not completed_at,
+            "auto_open": bool(can_edit and not completed_at and not dismissed_at
+                              and missing["missing_required"]),
+            "can_edit": can_edit,
+            **missing,
+        },
+    }
+
+
+@app.route("/api/onboarding", methods=["GET"])
+@login_required
+def get_onboarding():
+    record, error = _setup_scope_or_403()
+    if error:
+        return error
+    org = record["id"]
+    prof = profile_mod.ensure_profile(org, session.get("user_id"))
+    return jsonify(_onboarding_payload(record, prof))
+
+
+@app.route("/api/onboarding/complete", methods=["POST"])
+@client_admin_required
+def complete_onboarding():
+    record, error = _setup_scope_or_403()
+    if error:
+        return error
+    org = record["id"]
+    prof = profile_mod.ensure_profile(org, session.get("user_id"))
+    missing = profile_mod.setup_missing(prof)
+    if missing["missing_required"]:
+        return jsonify({
+            "error": "Add your business name and description before finishing setup.",
+            "missing_required": missing["missing_required"],
+        }), 400
+    saved = orgs_service.mark_setup_complete(org)
+    return jsonify(_onboarding_payload(saved or record, prof))
+
+
+@app.route("/api/onboarding/dismiss", methods=["POST"])
+@client_admin_required
+def dismiss_onboarding():
+    record, error = _setup_scope_or_403()
+    if error:
+        return error
+    org = record["id"]
+    prof = profile_mod.ensure_profile(org, session.get("user_id"))
+    saved = orgs_service.mark_setup_dismissed(org)
+    return jsonify(_onboarding_payload(saved or record, prof))
 
 
 # ---------------------------------------------------------------------------

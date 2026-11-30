@@ -67,7 +67,10 @@ responsibility:
 
 ### Identity and tenancy
 
-- `orgs.py` — clients (tenants), plans, status, first admin.
+- `orgs.py` — clients (tenants), plans, status, first admin, and the org-level
+  `setup_completed_at` / `setup_dismissed_at` flags for guided onboarding.
+- `profile.py` — the Business Profile and the AI knowledge/brief it generates;
+  `setup_missing()` is the shared definition of required vs recommended setup facts.
 - `user_service.py` — users, roles, status, password, last-owner/last-admin guards,
   `user_events`. Sign-in has a per-IP and per-(IP, email) failure throttle and pays the
   password-hash cost even for an unknown address, so response time is not an
@@ -76,6 +79,27 @@ responsibility:
 - `password_resets.py` — hashed, expiring reset tokens and email; the request route
   is also capped per caller address, on top of the per-account throttle.
 - `settings.py` — platform/client settings catalogue and resolution.
+
+### Client setup and business knowledge
+
+`GET /api/onboarding` returns the selected client's profile, setup state, required and
+recommended gaps, and whether the caller may edit it. `POST /api/onboarding/complete`
+requires the business name and description and records the first completion timestamp;
+`POST /api/onboarding/dismiss` stops the wizard auto-opening without claiming completion.
+The state is on `orgs`, so every admin at one client shares it; `users.onboarded_at` remains
+the per-account spoken-welcome flag. New clients start with no setup timestamp, while
+migration `0046_client_setup` backfills existing clients as complete.
+
+The wizard writes the existing `business_profiles` row. Those facts feed
+`profile.build_knowledge()` and the compact agent brief; there is no separate onboarding
+knowledge store. The logo picker uploads through `POST /api/media` and stores the returned
+`/media/...` path in `logo_url`, so the widget can inherit it. `GET /api/bots/<id>/public`
+converts that stored path to an absolute URL for an embedded widget, while the admin
+preview can keep using the relative path. `profile_org()` follows an
+operator's acting client when one is selected, and falls back to the platform profile
+(org 0) only when the operator has no client selected. Members may read setup state but
+cannot edit or complete it.
+
 
 ### AI and jobs
 
@@ -178,7 +202,8 @@ responsibility:
 ## Data model groups
 
 - **Tenants:** `orgs`, `users`, `user_events`, `client_settings`. `users` carries the
-  per-account onboarding and versioned Studio-tour completion flags.
+  per-account onboarding and versioned Studio-tour completion flags; `orgs` carries the
+  client-wide setup completion/dismissal timestamps.
 - **AI/runtime:** `agents`, `jobs`, `job_events`, `job_artifacts`, `assistant_sessions`,
   `assistant_messages`, `voice_sessions`, `agent_tools`, `automations`,
   `automation_runs`, `automation_proposals`, `recommendation_batches`,
@@ -243,7 +268,12 @@ a secret, token or provider key into a URL, log line or client-facing error.
   the document/page HTML. Dashboards and pickers use it; the editor and preview fetch
   the one row they open from `/api/deliverables/<id>` or `/api/sites/<id>`.
 - Hash routes map to a `view*` function; preserve old hashes when relabeling.
-- Shared helpers: `el`, `api`, `formModal`, `toast`, `empty-state`, badges.
+- `#/app/setup` is the guided Business Profile wizard. It has no sidebar leaf; the
+  dashboard's “Finish setup” card and Platform → Clients → “Set up workspace” open it.
+  Each step saves through `/api/profile`, so leaving halfway is resumable.
+- Shared helpers: `el`, `api`, `formModal`, `toast`, `empty-state`, badges. The logo
+  picker is the one upload path used by both setup and Business details; it calls the
+  Media API and stores the returned relative path.
 - The form builder exposes accent colour and submit-label settings; the site editor
   offers a dropdown of the client's chat assistants instead of a raw bot id.
 - The dashboard renders an evidence-backed **Recommended next steps** card when the user

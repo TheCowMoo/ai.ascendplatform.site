@@ -37,6 +37,8 @@ def slugify(value):
 def org_out(row):
     out = _as_dict(row)
     out["notes"] = out.get("notes") or ""
+    out["setup_completed_at"] = out.get("setup_completed_at") or ""
+    out["setup_dismissed_at"] = out.get("setup_dismissed_at") or ""
     return out
 
 
@@ -154,6 +156,36 @@ def create_org(data):
                     org_id,
                 ),
             )
+    return get_org(org_id)
+
+
+def mark_setup_complete(org_id):
+    """Record that this client finished the guided setup.
+
+    Idempotent: the first completion timestamp wins. ``None`` means the client does
+    not exist (or no client was selected), never "the platform profile".
+    """
+    if not get_org(org_id):
+        return None
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE orgs SET setup_completed_at = COALESCE(setup_completed_at, ?), "
+            "updated_at = ? WHERE id = ?",
+            (now_str(), now_str(), org_id),
+        )
+    return get_org(org_id)
+
+
+def mark_setup_dismissed(org_id):
+    """Stop the wizard auto-opening without claiming the profile is complete."""
+    if not get_org(org_id):
+        return None
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE orgs SET setup_dismissed_at = COALESCE(setup_dismissed_at, ?), "
+            "updated_at = ? WHERE id = ?",
+            (now_str(), now_str(), org_id),
+        )
     return get_org(org_id)
 
 
