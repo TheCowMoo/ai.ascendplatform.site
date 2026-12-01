@@ -10,7 +10,7 @@
   --ink-900: #0b1120;   /* headings, the rail */
   --ink-700: #1f2937;   /* body copy */
   --ink-500: #5b6472;   /* secondary - AA on --canvas; the old #6b7280 was ~4.0:1 */
-  --ink-400: #8a93a2;   /* meta, placeholders */
+  --ink-400: #646b78;   /* meta, placeholders - >=4.8:1 on every surface; #8a93a2 was 3.1:1 */
   --line: #e6e8ec;      /* hairlines */
   --line-soft: #f0f2f5; /* dividers inside a card */
   --surface: #ffffff;
@@ -213,8 +213,13 @@ a:hover { color: var(--accent-700); }
 .field { margin-bottom: 18px; }
 .field label { display: block; font-size: var(--fs-sm); font-weight: 600; margin-bottom: 7px; color: var(--ink-700); }
 .field .hint { font-size: var(--fs-micro); color: var(--ink-400); margin-top: 5px; }
+label.field { display: block; }
+label.field > span { display: block; font-size: var(--fs-sm); font-weight: 600;
+  margin-bottom: 7px; color: var(--ink-700); }
+label.field > small { display: block; margin-top: 5px; }
 input[type=text], input[type=password], input[type=email], input[type=url],
-input[type=number], input[type=tel], textarea, select {
+input[type=number], input[type=tel], input[type=date], input[type=time],
+input[type=datetime-local], textarea, select {
   width: 100%; min-height: 40px; padding: 9px 12px;
   border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--surface); color: var(--ink-700); outline: none;
@@ -595,9 +600,10 @@ input[type=color] {
 /* Section label: "Workspace" or "Platform". The one place the two areas are named. */
 .side-heading {
   font-size: 10px; text-transform: uppercase; letter-spacing: .12em;
-  color: #64748b; padding: 18px 22px 8px; font-weight: 650;
+  color: #94a3b8; padding: 18px 22px 8px; font-weight: 650;
 }
 .side-nav { flex: 1; padding: 0 10px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.side-nav > *, .side-sub > * { flex-shrink: 0; }
 .side-item {
   display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 11px;
   border-radius: 7px; color: #cbd5e1; font-size: var(--fs-body); font-weight: 500;
@@ -696,6 +702,8 @@ input[type=color] {
   .app-shell { grid-template-columns: 1fr; }
   .sidebar { position: fixed; z-index: 60; left: 0; top: 0; width: 248px; transform: translateX(-100%); transition: transform .2s ease; }
   body.nav-open .sidebar { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,.4); }
+  .side-item, .side-group { height: 44px; }
+  .side-item.side-child { height: 40px; }
   .topbar { display: block; background: var(--panel); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30; }
   .topbar-inner { padding: 12px 16px; display: flex; align-items: center; gap: 12px; }
 }
@@ -872,7 +880,7 @@ input[type=color] {
 
   --ink: #111827;
   --ink-2: #4b5563;
-  --ink-3: #9ca3af;
+  --ink-3: #646b78;     /* was #9ca3af (2.5:1); help text must stay readable */
 
   --s-1: 4px;  --s-2: 8px;  --s-3: 12px;
   --s-4: 16px; --s-5: 24px; --s-6: 32px;
@@ -1503,7 +1511,7 @@ body.graph-full { overflow: hidden; }
 .side-workspace { padding: 10px 14px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
 .side-workspace-label {
   font: 600 9.5px/1 inherit; letter-spacing: .12em; text-transform: uppercase;
-  color: #64748b; margin-bottom: 6px;
+  color: #94a3b8; margin-bottom: 6px;
 }
 .side-workspace-name { font: 600 var(--t-3)/1.3 inherit; color: #e2e8f0; }
 .side-workspace-select {

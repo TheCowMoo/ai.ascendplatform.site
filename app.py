@@ -1106,12 +1106,18 @@ def update_bot(bot_id):
         existing = conn.execute("SELECT * FROM bots WHERE id = ?", (bot_id,)).fetchone()
         if not existing:
             return jsonify({"error": "Not found"}), 404
+        # An explicit empty colour means "inherit the business brand colour" (the public
+        # widget's fallback); only an absent key keeps the stored one.
+        brand_color = str((data["brand_color"] if "brand_color" in data
+                           else existing["brand_color"]) or "").strip()
+        if brand_color and not re.match(r"^#[0-9a-fA-F]{6}$", brand_color):
+            return jsonify({"error": "Brand colour must be a hex colour such as #4f46e5."}), 400
         conn.execute(
             "UPDATE bots SET name=?, assistant_name=?, brand_color=?, logo_url=?, welcome_message=?, quick_replies=?, system_prompt=?, knowledge_base=?, webhook_url=?, updated_at=? WHERE id=?",
             (
                 (data.get("name") or existing["name"]).strip(),
                 (data.get("assistant_name") or existing["assistant_name"]).strip(),
-                (data.get("brand_color") or existing["brand_color"]).strip(),
+                brand_color,
                 (data.get("logo_url") or existing["logo_url"]).strip(),
                 (data.get("welcome_message") or existing["welcome_message"]).strip(),
                 json.dumps(data.get("quick_replies", json.loads(existing["quick_replies"] or "[]"))),

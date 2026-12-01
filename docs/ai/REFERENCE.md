@@ -294,6 +294,18 @@ a secret, token or provider key into a URL, log line or client-facing error.
 - Client language rules: no raw storage values (status enums, kind names, ids, UTC
   stamps) on client screens. Use `kindLabel`, `friendlySiteStatus`, `friendlyEvidence`
   and `shortTime`/`fmtDate`; operator-only detail is gated on `isOwner(state.user)`.
+  Forms use `FORM_KINDS`/`QUESTION_TYPES` for plain names and `labelled()` for fields.
+- Accessibility: every field needs a label. Prefer `labelled()` or `formModal`;
+  `linkLabels()` (run by a MutationObserver) ties any remaining preceding `<label>` to
+  its field and falls back to the placeholder as the accessible name. Secondary text
+  uses `--ink-400`/`--ink-3` (`#646b78`, >=4.8:1 on every surface). Sidebar rows must
+  not shrink (`flex-shrink: 0`); on phones the nav is an accordion with 40-44px rows.
+- Scheduling an email uses `scheduleEmailModal` (send time + recipients only; saving
+  sets `status=scheduled`, "Cancel scheduled send" returns it to draft), not the full
+  edit form.
+- A chatbot with no `brand_color` inherits the Business details brand colour. The
+  editor shows that colour without saving it; `PUT /api/bots/<id>` treats an explicit
+  `""` as "inherit" and an absent key as "keep" (`test_bot_brand_color`).
 - Client Team adds people by invitation only; "+ Add person" (setting someone's
   password) is the operator's support path.
 - Media uploads pre-fill alt text from the file name; "Suggest with AI"

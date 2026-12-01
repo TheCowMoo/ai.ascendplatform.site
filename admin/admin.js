@@ -209,6 +209,44 @@
     return n;
   }
 
+  // Screen readers need every field tied to its label. Many screens draw a <label> and
+  // then a sibling input without `for`, so the text is visible but not announced. This
+  // links them after each render: the nearest preceding unlinked label wins, and a field
+  // with no label at all falls back to its placeholder as its accessible name.
+  var labelSeq = 0;
+  function linkLabels(root) {
+    var fields = (root || document).querySelectorAll(
+      'input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea');
+    Array.prototype.forEach.call(fields, function (field) {
+      if (field.closest('label') || field.getAttribute('aria-label') ||
+          field.getAttribute('aria-labelledby')) return;
+      if (field.id && document.querySelector('label[for="' + field.id + '"]')) return;
+      var label = null;
+      var node = field;
+      for (var depth = 0; depth < 2 && node && !label; depth += 1) {
+        var prev = node.previousElementSibling;
+        for (var hops = 0; prev && hops < 3; hops += 1) {
+          if (prev.tagName === 'LABEL' && !prev.htmlFor &&
+              !prev.querySelector('input, select, textarea')) { label = prev; break; }
+          if (prev.matches && prev.matches('input, select, textarea')) break;
+          prev = prev.previousElementSibling;
+        }
+        node = node.parentElement;
+      }
+      if (label) {
+        if (!field.id) { labelSeq += 1; field.id = 'fld-' + labelSeq; }
+        label.htmlFor = field.id;
+      } else if (field.placeholder) {
+        field.setAttribute('aria-label', field.placeholder);
+      }
+    });
+  }
+  var labelPass = 0;
+  new MutationObserver(function () {
+    if (labelPass) return;
+    labelPass = setTimeout(function () { labelPass = 0; linkLabels(document); }, 60);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
   // Which build is this? Fetched once per page load and shown in the sidebar and Settings,
   // so "I deployed but nothing changed" is answerable without guessing.
   var versionPromise = null;
@@ -930,7 +968,10 @@
         var children = visibleChildren(item);
         if (!children.length) return;          // a member with only admin children
         var active = !!(activeGroup && activeGroup.id === item.id);
-        var open = active || openGroups.indexOf(item.id) !== -1;
+        // On a phone the drawer is short, so it behaves as an accordion: only the group
+        // you are in starts open, and opening one closes the others.
+        var narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+        var open = active || (!narrow && openGroups.indexOf(item.id) !== -1);
         if (active && openGroups.indexOf(item.id) === -1) {
           // Remember it: a group you were just in should not snap shut when you move on.
           openGroups.push(item.id);
@@ -950,6 +991,15 @@
           '<span class="side-chevron" aria-hidden="true">›</span>';
         group.onclick = function () {
           var next = !group.classList.contains('open');
+          if (next && window.matchMedia && window.matchMedia('(max-width: 900px)').matches) {
+            Array.prototype.forEach.call(nav.querySelectorAll('.side-group.open'), function (other) {
+              if (other === group) return;
+              other.classList.remove('open');
+              other.setAttribute('aria-expanded', 'false');
+              var panel = document.getElementById(other.getAttribute('aria-controls'));
+              if (panel) panel.hidden = true;
+            });
+          }
           group.classList.toggle('open', next);
           group.setAttribute('aria-expanded', next ? 'true' : 'false');
           sub.hidden = !next;
@@ -1985,10 +2035,30 @@
     var name = el('input'); name.placeholder = 'Client / business name';
     var assistant = el('input'); assistant.placeholder = 'e.g. Cheryl';
     var brandRow = el('div', 'color-row');
-    var color = el('input'); color.type = 'color'; color.value = '#4f46e5';
-    var colorText = el('input'); colorText.placeholder = '#4f46e5'; colorText.style.maxWidth = '130px';
-    color.oninput = function () { colorText.value = color.value; syncPreview(); };
-    colorText.oninput = function () { if (/^#[0-9a-fA-F]{6}$/.test(colorText.value)) { color.value = colorText.value; syncPreview(); } };
+    // A bot without its own colour inherits the Business details brand colour (the
+    // public widget does this). The editor used to put that empty value into a colour
+    // input, which shows black - and Save then stored #000000 over the inheritance.
+    var colorSet = false;
+    var inheritedColor = '#4f46e5';
+    var color = el('input'); color.type = 'color'; color.value = inheritedColor;
+    color.setAttribute('aria-label', 'Brand colour');
+    var colorText = el('input'); colorText.placeholder = 'Uses your brand colour';
+    colorText.setAttribute('aria-label', 'Brand colour code');
+    colorText.style.maxWidth = '190px';
+    color.oninput = function () { colorSet = true; colorText.value = color.value; syncPreview(); };
+    colorText.oninput = function () {
+      if (!colorText.value.trim()) { colorSet = false; color.value = inheritedColor; syncPreview(); return; }
+      if (/^#[0-9a-fA-F]{6}$/.test(colorText.value)) {
+        colorSet = true; color.value = colorText.value; syncPreview();
+      }
+    };
+    api('GET', '/api/profile').then(function (d) {
+      var brandColor = ((d && d.profile) || {}).brand_color;
+      if (brandColor && /^#[0-9a-fA-F]{6}$/.test(brandColor)) {
+        inheritedColor = brandColor;
+        if (!colorSet) { color.value = inheritedColor; syncPreview(); }
+      }
+    }).catch(function () { /* keep the default */ });
     brandRow.appendChild(color); brandRow.appendChild(colorText);
     var logo = el('input'); logo.type = 'url'; logo.placeholder = 'https://… (optional)';
     var welcome = el('textarea'); welcome.placeholder = 'Hi! How can I help you today?'; welcome.style.minHeight = '64px';
@@ -2060,7 +2130,7 @@
     function syncPreview() {
       currentBot.name = name.value;
       currentBot.assistant_name = assistant.value;
-      currentBot.brand_color = color.value;
+      currentBot.brand_color = colorSet ? color.value : inheritedColor;
       currentBot.logo_url = logo.value;
       currentBot.welcome_message = welcome.value;
       currentBot.quick_replies = quickReplies;
@@ -2078,7 +2148,7 @@
             '<div style="background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:8px 10px;max-width:88%">' + esc(b.welcome_message || 'Hi! How can I help you?') + '</div>' +
             (b.quick_replies && b.quick_replies.length ? '<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px">' + b.quick_replies.map(function (q) { return '<span style="background:#eef2ff;color:#4338ca;padding:4px 9px;border-radius:999px;font-size:11px">' + esc(q) + '</span>'; }).join('') + '</div>' : '') +
           '</div>' +
-          '<div style="padding:10px;border-top:1px solid #e5e7eb"><div style="border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;color:#9ca3af">Type your message…</div></div>' +
+          '<div style="padding:10px;border-top:1px solid #e5e7eb"><div style="border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;color:#6b7280">Type your message…</div></div>' +
         '</div>';
     }
 
@@ -2087,11 +2157,16 @@
     } else {
       api('GET', '/api/bots/' + botId).then(function (d) {
         var b = d.bot;
-        name.value = b.name; assistant.value = b.assistant_name; color.value = b.brand_color; colorText.value = b.brand_color;
+        name.value = b.name; assistant.value = b.assistant_name;
+        colorSet = !!(b.brand_color || '').trim();
+        color.value = colorSet ? b.brand_color : inheritedColor;
+        colorText.value = colorSet ? b.brand_color : '';
         logo.value = b.logo_url; welcome.value = b.welcome_message; kb.value = b.knowledge_base; prompt.value = b.system_prompt;
         webhook.value = b.webhook_url || '';
         quickReplies = (b.quick_replies || []).slice(); renderChips();
-        currentBot = b; renderPreview();
+        currentBot = b;
+        currentBot.brand_color = colorSet ? b.brand_color : inheritedColor;
+        renderPreview();
       }).catch(function (e) { toast(e.message, false); location.hash = '#/'; });
     }
 
@@ -2101,7 +2176,8 @@
       var payload = {
         name: name.value.trim(),
         assistant_name: assistant.value.trim(),
-        brand_color: color.value,
+        // Empty keeps inheriting the business brand colour.
+        brand_color: colorSet ? color.value : '',
         logo_url: logo.value.trim(),
         welcome_message: welcome.value.trim(),
         quick_replies: quickReplies,
@@ -2578,9 +2654,12 @@
   function viewConversations(botId) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Conversations</h2><p>Visitor chats and captured leads.</p></div>';
-    var back = el('button', 'btn btn-ghost', '← Back');
-    back.onclick = function () { location.hash = '#/'; };
+    head.innerHTML = '<div><h2>Conversations</h2><p>What visitors asked your chatbot, ' +
+      'newest first.</p></div>';
+    // Back to the list of chatbots - unless there is only one, in which case that list
+    // is skipped entirely, so "back" means the chatbot itself.
+    var back = el('button', 'btn btn-ghost', '\u2190 Chatbots');
+    back.onclick = function () { location.hash = '#/app/bots'; };
     head.appendChild(back);
     container.appendChild(head);
 
@@ -2630,21 +2709,50 @@
           lead.innerHTML = '<b>Lead:</b> ' + esc(c.lead.name || '(no name)') + ' &middot; ' + esc(c.lead.email);
           card.appendChild(lead);
         }
+        var leadInfo = c.lead;
         var preview = el('div', 'muted');
         preview.textContent = c.preview || '(no message)';
         preview.style.fontSize = '13px';
         card.appendChild(preview);
         var actions = el('div', 'card-actions');
-        var view = el('button', 'btn btn-ghost btn-sm', 'View transcript');
+        var view = el('button', 'btn btn-ghost btn-sm', 'Read conversation');
         view.onclick = function () { showTranscript(botId, c.conversation_id); };
         actions.appendChild(view);
+        // A lead found in a chat is only useful once it is in Contacts.
+        if (leadInfo && leadInfo.email && knownEmails[String(leadInfo.email).toLowerCase()]) {
+          var known = el('button', 'btn btn-ghost btn-sm', 'In contacts');
+          known.disabled = true;
+          actions.appendChild(known);
+        } else if (leadInfo && leadInfo.email) {
+          var keep = el('button', 'btn btn-primary btn-sm', 'Add to contacts');
+          keep.onclick = function () {
+            keep.disabled = true;
+            api('POST', '/api/contacts', {
+              name: leadInfo.name || '', email: leadInfo.email,
+              notes: 'From a chatbot conversation: ' + (c.preview || '').slice(0, 200)
+            }).then(function () {
+              knownEmails[String(leadInfo.email).toLowerCase()] = true;
+              keep.textContent = 'In contacts';
+              toast((leadInfo.name || leadInfo.email) + ' added to Contacts', true);
+            }).catch(function (e) { keep.disabled = false; toast(e.message, false); });
+          };
+          actions.appendChild(keep);
+        }
         card.appendChild(actions);
         listEl.appendChild(card);
       });
     }
 
-    api('GET', '/api/bots/' + botId + '/conversations').then(function (d) {
-      conversations = d.conversations || [];
+    // Contacts has no duplicate check, so the list knows which leads are already in it.
+    var knownEmails = {};
+    Promise.all([
+      api('GET', '/api/bots/' + botId + '/conversations'),
+      api('GET', '/api/contacts?limit=500').catch(function () { return {}; })
+    ]).then(function (results) {
+      ((results[1] || {}).contacts || []).forEach(function (row) {
+        if (row.email) knownEmails[String(row.email).toLowerCase()] = true;
+      });
+      conversations = results[0].conversations || [];
       renderList();
     }).catch(function (e) { toast(e.message, false); });
 
@@ -3034,6 +3142,11 @@
       var bots = d.bots || [];
       if (!bots.length) {
         grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' + icon('chat') + '</div><strong>No conversations yet</strong><p>They appear here as soon as someone talks to one of your chatbots.</p></div>';
+        return;
+      }
+      // Most clients have one chatbot; a picker with one choice is just an extra click.
+      if (bots.length === 1) {
+        location.replace('#/app/bot/' + bots[0].id + '/conversations');
         return;
       }
       bots.forEach(function (bot) {
@@ -5855,20 +5968,35 @@
       '<p style="font-family:system-ui;padding:24px;color:#667">Nothing to preview yet.</p>';
     modal.appendChild(frame);
     var actions = el('div', 'row-actions');
-    var copy = el('button', 'btn btn-ghost', 'Copy HTML');
-    copy.onclick = function () { copyText(item.content, copy); };
-    var history = el('button', 'btn btn-ghost', 'History');
+    // Copying raw HTML is a developer's move; the operator keeps it, a client does not
+    // need it in the main row.
+    var copy = null;
+    if (isOwner(state.user)) {
+      copy = el('button', 'btn btn-ghost', 'Copy HTML');
+      copy.onclick = function () { copyText(item.content, copy); };
+    }
+    var history = el('button', 'btn btn-ghost', 'Earlier versions');
     history.onclick = function () { showDeliverableHistory(item, frame); };
     var studio = el('button', 'btn btn-ghost', 'Open in Studio');
     studio.onclick = function () {
       document.body.removeChild(backdrop);
       openInStudio('deliverable', item.id);
     };
-    var close = el('button', 'btn btn-primary', 'Close');
+    var close = el('button', 'btn btn-ghost', 'Close');
     close.onclick = function () { document.body.removeChild(backdrop); };
-    actions.appendChild(copy);
+    if (copy) actions.appendChild(copy);
     actions.appendChild(history);
     actions.appendChild(studio);
+    // Publishing from the preview: the person is looking at exactly what will go live.
+    if ((item.kind === 'website' || item.kind === 'blog') && canAdmin(state.user)) {
+      var pub = el('button', 'btn btn-primary', 'Publish');
+      pub.onclick = function () {
+        publishDeliverable(item, function () {
+          if (backdrop.parentNode) document.body.removeChild(backdrop);
+        }, pub);
+      };
+      actions.appendChild(pub);
+    }
     actions.appendChild(close);
     modal.appendChild(actions);
 
@@ -5876,7 +6004,11 @@
     // than spawning a second version to compare by hand.
     var refineBox = el('div', 'refine-box');
     var say = el('input');
-    say.placeholder = 'Ask for a change - "make the subject shorter", "warmer tone"…';
+    // The example fits what is open: an email has a subject, a page has a headline.
+    say.placeholder = item.kind === 'email'
+      ? 'Ask for a change - "make the subject shorter", "warmer tone"\u2026'
+      : 'Ask for a change - "shorter headline", "add a photo of our team"\u2026';
+    say.setAttribute('aria-label', 'Describe a change to this draft');
     var go = el('button', 'btn btn-primary', 'Refine');
     var note = el('div', 'muted', '');
     go.onclick = function () {
@@ -6075,21 +6207,23 @@
           return;
         }
         var table = el('table', 'table');
-        table.innerHTML = '<thead><tr><th>Title</th><th>Slug</th><th>Status</th><th></th></tr></thead>';
+        // Same row pattern as the content lists: Preview, Edit with AI, Publish, and the
+        // rarely used actions behind the row menu.
+        var owner = isOwner(state.user);
+        table.innerHTML = '<thead><tr><th>Page</th><th>Status</th><th>Updated</th>' +
+          '<th></th></tr></thead>';
         var tbody = el('tbody');
         items.forEach(function (item) {
           var tr = el('tr');
           tr.innerHTML = '<td>' + esc(item.title) +
-            (item.url ? '<div class="muted">' + esc(item.url) + '</div>' : '') +
-            '</td><td class="muted">' + esc(item.slug || '') + '</td>' +
-            '<td>' + deliverableBadge(item) + '</td>';
+            '<div class="muted">' + esc(item.url || ('/' + (item.slug || ''))) + '</div></td>' +
+            '<td>' + deliverableBadge(item) + '</td>' +
+            '<td class="muted">' + esc(shortTime(item.updated_at)) + '</td>';
           var td = el('td', 'row-actions');
           var prev = el('button', 'btn btn-ghost btn-sm', 'Preview');
           prev.onclick = function () { previewDeliverable(item); };
-          var studio = el('button', 'btn btn-primary btn-sm', 'Studio');
+          var studio = el('button', 'btn btn-primary btn-sm', 'Edit with AI');
           studio.onclick = function () { openInStudio('deliverable', item.id); };
-          var edit = el('button', 'btn btn-ghost btn-sm', 'Edit');
-          edit.onclick = function () { showDeliverableForm('website', item, load); };
           td.appendChild(prev);
           td.appendChild(studio);
           // Only a website page has somewhere to be published. The button used to sit on
@@ -6099,7 +6233,16 @@
             pub.onclick = function () { publishDeliverable(item, load, pub); };
             td.appendChild(pub);
           }
-          td.appendChild(edit);
+          var menu = [{ label: 'Edit details', run: function () {
+            showDeliverableForm('website', item, load);
+          } }];
+          if (owner && item.slug) {
+            menu.push({ label: 'Copy page address', run: function () {
+              navigator.clipboard.writeText('/' + item.slug)
+                .then(function () { toast('Copied', true); });
+            } });
+          }
+          td.appendChild(rowMenu(menu));
           tr.appendChild(td);
           tbody.appendChild(tr);
         });
@@ -6380,7 +6523,7 @@
           } else if (item.kind === 'email' && canAdmin(state.user)) {
             var schedule = el('button', 'btn btn-ghost btn-sm',
               item.status === 'scheduled' ? 'Change send' : 'Schedule send');
-            schedule.onclick = function () { showDeliverableForm(item.kind, item, refresh); };
+            schedule.onclick = function () { scheduleEmailModal(item, refresh); };
             td.appendChild(schedule);
           }
           // Rarely used actions go behind one menu so each row has a clear main action.
@@ -6449,6 +6592,55 @@
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     return when.getFullYear() + '-' + pad(when.getMonth() + 1) + '-' + pad(when.getDate()) +
       'T' + pad(when.getHours()) + ':' + pad(when.getMinutes());
+  }
+
+  // Scheduling an email asks for two things: when, and to whom. The full edit form
+  // (kind, slug, raw HTML, a Status the person had to remember to change) was the
+  // wrong tool for it. Saving here sets the status itself.
+  function scheduleEmailModal(item, done) {
+    var scheduled = item.status === 'scheduled' && item.send_at;
+    var soon = new Date(Date.now() + 60 * 60 * 1000);
+    soon.setMinutes(0, 0, 0);
+    var fields = [
+      { name: 'send_at', label: 'Send at', type: 'datetime-local',
+        value: scheduled ? utcToLocalInput(item.send_at)
+                         : utcToLocalInput(soon.toISOString().slice(0, 19).replace('T', ' ')),
+        help: 'Your local time.' },
+      { name: 'recipients', label: 'Send to', type: 'textarea',
+        value: item.recipients || '', placeholder: 'ana@example.com, ben@example.com',
+        help: 'Up to 50 email addresses, separated by commas.' }
+    ];
+    var backdrop = formModal(scheduled ? 'Change scheduled send' : 'Schedule "' +
+        (item.title || 'email') + '"', fields, function (data, fail, ok) {
+      var when = new Date(data.send_at);
+      if (!data.send_at || isNaN(when.getTime())) { fail('Pick a date and time.'); return; }
+      if (when.getTime() < Date.now() - 60000) { fail('Pick a time in the future.'); return; }
+      if (!String(data.recipients || '').trim()) { fail('Add at least one email address.'); return; }
+      api('PUT', '/api/deliverables/' + item.id, {
+        status: 'scheduled', send_at: when.toISOString(), recipients: data.recipients
+      }).then(function () {
+        ok();
+        toast('Scheduled for ' + when.toLocaleString(), true);
+        done();
+      }).catch(function (e) { fail(e.message); });
+    }, scheduled ? 'Save changes' : 'Schedule');
+    if (scheduled) {
+      var stop = el('button', 'btn btn-ghost', 'Cancel scheduled send');
+      stop.type = 'button';
+      stop.onclick = function () {
+        api('PUT', '/api/deliverables/' + item.id, { status: 'draft' }).then(function () {
+          backdrop.remove();
+          toast('Not scheduled any more - it is back in drafts', true);
+          done();
+        }).catch(function (e) { toast(e.message, false); });
+      };
+      var actions = backdrop.querySelector('.modal-actions');
+      if (actions) actions.insertBefore(stop, actions.firstChild);
+    }
+    var note = el('p', 'fine-print', 'It goes out from your workspace email, and your ' +
+      'agency may need to approve it first.');
+    var form = backdrop.querySelector('form');
+    if (form) form.insertBefore(note, form.querySelector('.form-error'));
   }
 
   function showDeliverableForm(kind, item, done) {
@@ -12588,15 +12780,42 @@
   // The list is deliberately plain - name, kind, live state, answers so far - because those
   // are the three things a client checks. Editing arrives next; today a form can be created,
   // published and read, which is enough to start collecting real answers.
+  // Plain names for what forms_engine stores ("radio", "quiz"); the values stay the same.
+  var FORM_KINDS = [['form', 'Form'], ['survey', 'Survey'], ['quiz', 'Quiz']];
+  var QUESTION_TYPES = [['text', 'Short answer'], ['textarea', 'Long answer'],
+    ['email', 'Email'], ['phone', 'Phone number'], ['number', 'Number'], ['date', 'Date'],
+    ['select', 'Dropdown'], ['radio', 'Pick one'], ['checkbox', 'Pick several'],
+    ['rating', 'Rating']];
+  function formKindLabel(kind) {
+    var hit = FORM_KINDS.filter(function (pair) { return pair[0] === kind; })[0];
+    return hit ? hit[1] : (kind || 'Form');
+  }
+  function optionsSelect(pairs, value) {
+    var select = el('select');
+    pairs.forEach(function (pair) {
+      var option = el('option', null, pair[1]);
+      option.value = pair[0];
+      select.appendChild(option);
+    });
+    select.value = value;
+    return select;
+  }
+  // A visible label tied to its control, with optional help underneath.
+  function labelled(text, control, help) {
+    var wrap = el('label', 'field');
+    wrap.appendChild(el('span', null, text));
+    wrap.appendChild(control);
+    if (help) wrap.appendChild(el('small', 'muted', help));
+    return wrap;
+  }
+
   function viewForms() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
     head.innerHTML = '<div><h2>Forms</h2><p class="muted">Forms, surveys and quizzes. ' +
-      'Each one lives at its own link, and every answer lands in the list beside it.</p></div>';
-    var add = el('button', 'btn btn-primary', 'New form');
-    var refresh = el('button', 'btn btn-ghost', 'Refresh');
+      'Each one has its own link to share, and new answers also appear in Contacts.</p></div>';
+    var add = el('button', 'btn btn-primary', '+ New form');
     head.appendChild(add);
-    head.appendChild(refresh);
     container.appendChild(head);
 
     var body = el('div');
@@ -12627,7 +12846,7 @@
       var status = item.status === 'published' ? 'Live'
         : (item.status === 'archived' ? 'Archived' : 'Draft');
       box.innerHTML = '<div class="auto-head"><div><div class="auto-name">' + esc(item.name) +
-        '</div><div class="auto-meta">' + esc(item.kind) + ' · ' + item.question_count +
+        '</div><div class="auto-meta">' + esc(formKindLabel(item.kind)) + ' · ' + item.question_count +
         (item.question_count === 1 ? ' question' : ' questions') + ' · ' +
         (item.responses || 0) + ' answer' + ((item.responses || 0) === 1 ? '' : 's') +
         ' · <span class="run-status ' + esc(item.status) + '">' + esc(status) + '</span></div>' +
@@ -12635,8 +12854,6 @@
 
       var actions = el('div', 'auto-actions');
 
-      var open = el('button', 'btn btn-ghost btn-sm', 'Open');
-      open.onclick = function () { window.open(link, '_blank', 'noopener'); };
 
       var copy = el('button', 'btn btn-ghost btn-sm', 'Copy link');
       copy.onclick = function () {
@@ -12645,16 +12862,15 @@
           .catch(function () { toast('Copy failed', false); });
       };
 
-      var answers = el('button', 'btn btn-ghost btn-sm', 'Responses');
+      var answerCount = item.responses || 0;
+      var answers = el('button', 'btn btn-ghost btn-sm',
+        'Answers' + (answerCount ? ' (' + answerCount + ')' : ''));
       answers.onclick = function () { location.hash = '#/app/forms/' + item.id + '/responses'; };
 
-      var edit = el('button', 'btn btn-ghost btn-sm', 'Edit');
+      var edit = el('button', 'btn btn-primary btn-sm', 'Edit form');
       edit.onclick = function () { location.hash = '#/app/forms/' + item.id; };
 
-      var toggle = el('button', 'btn btn-sm',
-                      item.status === 'published' ? 'Unpublish' : 'Publish');
-      toggle.onclick = function () {
-        toggle.disabled = true;
+      function publishToggle() {
         api('PUT', '/api/forms/' + item.id,
             { status: item.status === 'published' ? 'draft' : 'published' })
           .then(function (saved) {
@@ -12663,68 +12879,55 @@
                  : 'Live at ' + absoluteLink(updated.public_url || link), true);
             load();
           })
-          .catch(function (e) { toggle.disabled = false; toast(e.message, false); });
-      };
+          .catch(function (e) { toast(e.message, false); });
+      }
 
-      var drop = el('button', 'btn btn-ghost btn-sm', 'Delete');
-      drop.onclick = function () {
+      function removeForm() {
         if (!window.confirm('Delete “' + item.name + '”? A form with answers is archived ' +
                             'instead of removed.')) return;
         api('DELETE', '/api/forms/' + item.id).then(function (d) {
           toast(d.archived ? 'Archived - it has ' + d.responses + ' answers' : 'Deleted', true);
           load();
         }).catch(function (e) { toast(e.message, false); });
-      };
+      }
 
-      [open, copy, answers, edit, toggle, drop].forEach(function (button) {
+      // One main action per row; the rest live behind the row menu.
+      var more = rowMenu([
+        { label: item.status === 'published' ? 'View the live form' : 'Preview the form',
+          run: function () {
+            window.open(item.status === 'published' ? link : link + '?preview=1', '_blank',
+                        'noopener');
+          } },
+        { label: item.status === 'published' ? 'Unpublish' : 'Publish', run: publishToggle },
+        { label: 'Delete', danger: true, run: removeForm }
+      ]);
+      [edit, answers, copy, more].forEach(function (button) {
         actions.appendChild(button);
       });
       box.appendChild(actions);
       return box;
     }
 
+    // The shared dialog, so labels, button order and Escape behave like every other one.
     add.onclick = function () {
-      var modal = el('div', 'auto-modal');
-      var panel = el('div', 'auto-panel');
-      panel.appendChild(el('h3', 'card-title', 'New form'));
-      var name = el('input');
-      name.placeholder = 'e.g. Trip planner quiz';
-      name.setAttribute('aria-label', 'Form name');
-      var kind = el('select');
-      ['form', 'survey', 'quiz'].forEach(function (option) {
-        var item = el('option', null, option);
-        item.value = option;
-        kind.appendChild(item);
-      });
-      panel.appendChild(name);
-      panel.appendChild(kind);
-      panel.appendChild(el('p', 'fine-print', 'It starts with one question you can edit; ' +
-        'pages, branching and scoring arrive in the builder.'));
-      var row = el('div', 'chip-input');
-      var save = el('button', 'btn btn-primary', 'Create');
-      var cancel = el('button', 'btn', 'Cancel');
-      function close() { if (modal.parentNode) modal.parentNode.removeChild(modal); }
-      cancel.onclick = close;
-      save.onclick = function () {
-        save.disabled = true;
+      formModal('New form', [
+        { name: 'name', label: 'Name', placeholder: 'e.g. Cake order request' },
+        { name: 'kind', label: 'Type', type: 'select',
+          options: FORM_KINDS.map(function (pair) { return { value: pair[0], label: pair[1] }; }),
+          value: 'form', help: 'You can add questions, pages and scoring next.' }
+      ], function (data, fail, ok) {
         api('POST', '/api/forms', {
-          name: (name.value || '').trim() || 'Untitled form',
-          kind: kind.value,
+          name: (data.name || '').trim() || 'Untitled form',
+          kind: data.kind,
           questions: [{ id: 'q1', type: 'text', label: 'What would you like to know?', page: 0 }]
         }).then(function (d) {
-          close();
-          toast('Created “' + d.form.name + '”', true);
-          load();
-        }).catch(function (e) { save.disabled = false; toast(e.message, false); });
-      };
-      row.appendChild(save);
-      row.appendChild(cancel);
-      panel.appendChild(row);
-      modal.appendChild(panel);
-      document.body.appendChild(modal);
-      name.focus();
+          ok();
+          toast('Created \u201c' + d.form.name + '\u201d', true);
+          // Straight into the builder: a new form with one placeholder question is not done.
+          location.hash = '#/app/forms/' + d.form.id;
+        }).catch(function (e) { fail(e.message); });
+      }, 'Create form');
     };
-    refresh.onclick = load;
     load();
     return container;
   }
@@ -12732,17 +12935,19 @@
   // Every answer to one form, newest first. The CSV is the same rows, so nobody has to retype
   // a report out of a table.
   function viewFormResponses(formId) {
-    var container = el('div');
-    var head = el('div');
-    container.appendChild(head);
-    var bar = el('div', 'chip-input');
-    var back = el('button', 'btn btn-ghost', 'Back to forms');
+    var container = el('div', 'container');
+    var head = el('div', 'page-head');
+    var title = el('div');
+    head.appendChild(title);
+    var bar = el('div', 'page-actions');
+    var back = el('button', 'btn btn-ghost', '\u2190 Forms');
     back.onclick = function () { location.hash = '#/app/forms'; };
-    var csv = el('a', 'btn btn-ghost', 'Download CSV');
+    var csv = el('a', 'btn btn-ghost', 'Download spreadsheet (CSV)');
     csv.href = '/api/forms/' + formId + '/responses.csv';
     bar.appendChild(back);
     bar.appendChild(csv);
-    container.appendChild(bar);
+    head.appendChild(bar);
+    container.appendChild(head);
     var body = el('div');
     container.appendChild(body);
 
@@ -12750,11 +12955,11 @@
       var item = d.form || {};
       var rows = d.responses || [];
       var questions = item.questions || [];
-      head.innerHTML = '<h2>' + esc(item.name || 'Form') + '</h2><p class="muted">' +
-        esc(item.kind || '') + ' · ' + rows.length + ' answer' +
-        (rows.length === 1 ? '' : 's') + ' · ' +
-        esc(absoluteLink(item.public_url || ('/f/' + (item.slug || '')))) + ' · ' +
-        esc(item.status || 'draft') + '</p>';
+      title.innerHTML = '<h2>' + esc(item.name || 'Form') + '</h2><p class="muted">' +
+        esc(formKindLabel(item.kind)) + ' \u00b7 ' + rows.length + ' answer' +
+        (rows.length === 1 ? '' : 's') + ' \u00b7 ' +
+        (item.status === 'published' ? 'Live' : 'Not published') + '</p>';
+      var quiz = item.kind === 'quiz';
       if (!rows.length) {
         var empty = el('div', 'panel-card empty-state');
         empty.innerHTML = '<div class="big">' + icon('form') + '</div>' +
@@ -12764,7 +12969,7 @@
         return;
       }
       var table = el('table', 'table');
-      table.innerHTML = '<thead><tr><th>When</th><th>Score</th>' +
+      table.innerHTML = '<thead><tr><th>Received</th>' + (quiz ? '<th>Score</th>' : '') +
         questions.map(function (question) {
           return '<th>' + esc(question.label || question.id) + '</th>';
         }).join('') + '</tr></thead>';
@@ -12776,9 +12981,10 @@
           return '<td>' + esc(value === undefined || value === '' ? '-' : String(value)) +
             '</td>';
         }).join('');
-        tbody.innerHTML += '<tr><td>' + esc(String(row.created_at || '').slice(0, 16)) +
-          '</td><td>' + (row.max_score ? row.score + '/' + row.max_score : '-') +
-          '</td>' + cells + '</tr>';
+        tbody.innerHTML += '<tr><td class="muted" title="' + esc(fmtDate(row.created_at)) +
+          '">' + esc(shortTime(row.created_at)) + '</td>' +
+          (quiz ? '<td>' + (row.max_score ? row.score + '/' + row.max_score : '-') + '</td>'
+                : '') + cells + '</tr>';
       });
       table.appendChild(tbody);
       body.appendChild(table);
@@ -12800,7 +13006,7 @@
   // Save writes them. Structural changes (add, delete, move) re-render; typing does not,
   // because re-rendering the field you are typing in is how a builder loses keystrokes.
   function viewFormBuilder(formId) {
-    var container = el('div');
+    var container = el('div', 'container');
     var body = el('div');
     container.appendChild(body);
     var draft = null;
@@ -12848,8 +13054,10 @@
       var title = el('strong', null, 'Question ' + (index + 1));
       head.appendChild(title);
       var tools = el('div', 'chip-input');
-      var up = el('button', 'btn btn-ghost btn-sm', '↑');
-      var down = el('button', 'btn btn-ghost btn-sm', '↓');
+      var up = el('button', 'btn btn-ghost btn-sm', '\u2191');
+      var down = el('button', 'btn btn-ghost btn-sm', '\u2193');
+      up.setAttribute('aria-label', 'Move question ' + (index + 1) + ' up');
+      down.setAttribute('aria-label', 'Move question ' + (index + 1) + ' down');
       var drop = el('button', 'btn btn-ghost btn-sm', 'Remove');
       up.disabled = index === 0;
       down.disabled = index === draft.questions.length - 1;
@@ -12866,30 +13074,26 @@
       var label = el('input');
       label.value = question.label || '';
       label.placeholder = 'The question, in the words your visitor reads';
-      label.setAttribute('aria-label', 'Question label');
       label.oninput = function () { question.label = label.value; };
-      box.appendChild(label);
+      box.appendChild(labelled('Question', label));
 
-      var line = el('div', 'chip-input');
-      var type = el('select');
-      ['text', 'email', 'phone', 'textarea', 'number', 'date', 'select', 'radio',
-       'checkbox', 'rating'].forEach(function (kind) {
-        var option = el('option', null, kind);
-        option.value = kind;
-        type.appendChild(option);
-      });
-      type.value = question.type || 'text';
+      var line = el('div', 'form-row');
+      var type = optionsSelect(QUESTION_TYPES, question.type || 'text');
       type.onchange = function () { question.type = type.value; render(); };
-      line.appendChild(type);
+      line.appendChild(labelled('Answer type', type));
 
-      var page = el('input');
-      page.type = 'number';
-      page.min = '0';
-      page.value = Number(question.page) || 0;
-      page.title = 'Page number - questions on the same page appear together';
-      page.style.width = '70px';
-      page.onchange = function () { question.page = Math.max(0, Number(page.value) || 0); };
-      line.appendChild(page);
+      // Pages only matter once a form has more than one; until then the number is noise.
+      if (highestPage() > 0) {
+        var page = el('input');
+        page.type = 'number';
+        page.min = '1';
+        page.value = (Number(question.page) || 0) + 1;
+        page.onchange = function () {
+          question.page = Math.max(0, (Number(page.value) || 1) - 1);
+        };
+        line.appendChild(labelled('Page', page));
+      }
+      box.appendChild(line);
 
       var required = el('label', 'opt');
       var check = el('input');
@@ -12897,22 +13101,21 @@
       check.checked = !!question.required;
       check.onchange = function () { question.required = check.checked; };
       required.appendChild(check);
-      required.appendChild(el('span', null, 'required'));
-      line.appendChild(required);
-      box.appendChild(line);
+      required.appendChild(el('span', null, 'Required - visitors must answer this'));
+      box.appendChild(required);
 
       if (['select', 'radio', 'checkbox'].indexOf(question.type) >= 0) {
         var options = el('input');
         options.value = (question.options || []).map(function (option) {
           return typeof option === 'string' ? option : (option.label || option.value);
         }).join(', ');
-        options.placeholder = 'Options, comma separated';
+        options.placeholder = 'e.g. Chocolate, Vanilla, Lemon';
         options.oninput = function () {
           question.options = options.value.split(',')
             .map(function (text) { return text.trim(); })
             .filter(function (text) { return text; });
         };
-        box.appendChild(options);
+        box.appendChild(labelled('Choices', options, 'Separate them with commas.'));
       }
 
       if (draft.kind === 'quiz') {
@@ -12922,7 +13125,7 @@
         points.min = '0';
         points.style.width = '70px';
         points.value = (question.score || {}).points || 0;
-        points.title = 'Points for a correct answer';
+        points.setAttribute('aria-label', 'Points for a correct answer');
         points.onchange = function () {
           question.score = question.score || {};
           question.score.points = Math.max(0, Number(points.value) || 0);
@@ -12930,6 +13133,7 @@
         var correct = el('input');
         correct.value = (question.score || {}).correct || '';
         correct.placeholder = 'Correct answer (must match an option)';
+        correct.setAttribute('aria-label', 'Correct answer');
         correct.oninput = function () {
           question.score = question.score || {};
           question.score.correct = correct.value;
@@ -12953,8 +13157,14 @@
     // question is easier to read than a rules table. The first rule wins, which is the
     // engine's rule too.
     function rule(question) {
-      var box = el('div', 'chip-input');
+      // Skip logic is an advanced tool: folded away unless this question already has a rule.
+      var fold = el('details', 'form-logic');
       var existing = (question.logic || [])[0] || {};
+      fold.open = !!existing.goto;
+      fold.appendChild(el('summary', null,
+        existing.goto ? 'Skip logic (on)' : 'Add skip logic'));
+      var box = el('div', 'chip-input');
+      fold.appendChild(box);
       var when = existing.when || {};
       box.appendChild(el('span', 'fine-print', 'If this answer'));
       var op = el('select');
@@ -12966,10 +13176,12 @@
         op.appendChild(option);
       });
       op.value = when.op || 'is_set';
+      op.setAttribute('aria-label', 'Condition');
       box.appendChild(op);
       var value = el('input');
       value.value = when.value === undefined || when.value === null ? '' : String(when.value);
       value.placeholder = 'value';
+      value.setAttribute('aria-label', 'Compared value');
       value.style.maxWidth = '160px';
       box.appendChild(value);
       box.appendChild(el('span', 'fine-print', 'then go to'));
@@ -12992,6 +13204,7 @@
         target.appendChild(jump);
       }
       target.value = existing.goto || '';
+      target.setAttribute('aria-label', 'Then go to');
       box.appendChild(target);
 
       function sync() {
@@ -13006,89 +13219,73 @@
       op.onchange = sync;
       value.oninput = sync;
       target.onchange = sync;
-      return box;
+      return fold;
     }
 
     function render() {
       body.innerHTML = '';
-      var head = el('div');
-      var live = draft.status === 'published' ? 'Live' : (draft.status || 'draft');
-      head.innerHTML = '<h2>' + esc(draft.name || 'Form') + '</h2><p class="muted">' +
-        esc(draft.kind || 'form') + ' · ' + draft.questions.length + ' question' +
-        (draft.questions.length === 1 ? '' : 's') + ' · ' + (highestPage() + 1) + ' page' +
-        (highestPage() ? 's' : '') + ' · ' + esc(live) + ' · ' +
-        esc(absoluteLink(draft.public_url || ('/f/' + (draft.slug || '')))) + '</p>';
-      body.appendChild(head);
-
-      var bar = el('div', 'chip-input');
-      var back = el('button', 'btn btn-ghost', 'Back to forms');
+      var head = el('div', 'page-head');
+      var titleBox = el('div');
+      var pages = highestPage() + 1;
+      titleBox.innerHTML = '<h2>' + esc(draft.name || 'Form') + '</h2><p class="muted">' +
+        esc(formKindLabel(draft.kind)) + ' \u00b7 ' + draft.questions.length + ' question' +
+        (draft.questions.length === 1 ? '' : 's') +
+        (pages > 1 ? ' \u00b7 ' + pages + ' pages' : '') + ' \u00b7 ' +
+        (draft.status === 'published' ? 'Live' : 'Not published yet') + '</p>';
+      head.appendChild(titleBox);
+      var bar = el('div', 'page-actions');
+      var back = el('button', 'btn btn-ghost', '\u2190 Forms');
       back.onclick = function () { location.hash = '#/app/forms'; };
       var preview = el('button', 'btn btn-ghost', 'Preview');
       preview.onclick = function () {
         window.open(location.origin + '/f/' + draft.slug + '?preview=1', '_blank', 'noopener');
       };
-      var add = el('button', 'btn', 'Add question');
-      add.onclick = function () {
-        draft.questions.push({ id: nextId(), type: 'text', label: '',
-                               page: highestPage(), required: false });
-        render();
-      };
-      var addPage = el('button', 'btn btn-ghost', 'Add page');
-      addPage.onclick = function () {
-        draft.questions.push({ id: nextId(), type: 'text', label: '',
-                               page: highestPage() + 1, required: false });
-        render();
-      };
       var saveBtn = el('button', 'btn btn-primary', 'Save');
       saveBtn.onclick = function () { save(); };
       var publish = el('button', 'btn',
-                       draft.status === 'published' ? 'Unpublish' : 'Publish');
+                       draft.status === 'published' ? 'Unpublish' : 'Save & publish');
       publish.onclick = function () {
         save({ status: draft.status === 'published' ? 'draft' : 'published' });
       };
-      [back, preview, add, addPage, saveBtn, publish].forEach(function (button) {
-        bar.appendChild(button);
-      });
-      body.appendChild(bar);
+      [back, preview, publish, saveBtn].forEach(function (button) { bar.appendChild(button); });
+      head.appendChild(bar);
+      body.appendChild(head);
 
       var meta = el('div', 'panel-card');
+      meta.appendChild(el('h3', 'card-title', 'Form settings'));
+      var top = el('div', 'form-row');
       var name = el('input');
       name.value = draft.name || '';
-      name.setAttribute('aria-label', 'Form name');
       name.oninput = function () { draft.name = name.value; };
-      meta.appendChild(name);
-      var kind = el('select');
-      ['form', 'survey', 'quiz'].forEach(function (option) {
-        var item = el('option', null, option);
-        item.value = option;
-        kind.appendChild(item);
-      });
-      kind.value = draft.kind || 'form';
+      top.appendChild(labelled('Form name', name));
+      var kind = optionsSelect(FORM_KINDS, draft.kind || 'form');
       kind.onchange = function () { draft.kind = kind.value; render(); };
-      meta.appendChild(kind);
+      top.appendChild(labelled('Type', kind, 'A quiz can score answers.'));
+      meta.appendChild(top);
       var description = el('input');
       description.value = draft.settings.description || '';
-      description.placeholder = 'A line under the title';
+      description.placeholder = 'e.g. Tell us about your order and we reply within a day';
       description.oninput = function () { draft.settings.description = description.value; };
-      meta.appendChild(description);
+      meta.appendChild(labelled('Intro line', description, 'Shown under the title.'));
+      var second = el('div', 'form-row');
       var submit = el('input');
       submit.value = draft.settings.submit_label || '';
-      submit.placeholder = 'Button label, e.g. Send enquiry';
+      submit.placeholder = 'e.g. Send enquiry';
       submit.oninput = function () { draft.settings.submit_label = submit.value; };
-      meta.appendChild(submit);
-      var brandRow = el('label', 'opt');
-      brandRow.appendChild(el('span', null, 'Accent colour'));
+      second.appendChild(labelled('Button text', submit));
       var brand = el('input');
       brand.type = 'color';
       brand.value = draft.settings.brand || '#4f46e5';
       brand.oninput = function () { draft.settings.brand = brand.value; };
-      brandRow.appendChild(brand);
-      meta.appendChild(brandRow);
+      second.appendChild(labelled('Accent colour', brand));
+      meta.appendChild(second);
       var success = el('input');
       success.value = draft.settings.success || '';
-      success.placeholder = 'Thank-you message after submitting';
+      success.placeholder = 'e.g. Thanks! We will be in touch soon.';
       success.oninput = function () { draft.settings.success = success.value; };
-      meta.appendChild(success);
+      meta.appendChild(labelled('Thank-you message', success,
+        'What people see after they submit.'));
+
       var contact = el('label', 'opt');
       var contactCheck = el('input');
       contactCheck.type = 'checkbox';
@@ -13097,20 +13294,24 @@
         draft.settings.create_contact = contactCheck.checked;
       };
       contact.appendChild(contactCheck);
-      contact.appendChild(el('span', null, 'Link submissions to CRM'));
+      contact.appendChild(el('span', null, 'Add people who answer to Contacts'));
       meta.appendChild(contact);
-      meta.appendChild(el('p', 'fine-print', 'A contact is created from the name and ' +
-        'email answers. Map the fields below when your questions use different names.'));
 
-      // The API has always accepted settings.contact as {role: question id}; this is
-      // the missing console control. Without it, a form with questions like "Who are
-      // you?" could collect a lead but never create a CRM contact.
-      var crmMap = el('div', 'chip-input');
+      // The API has always accepted settings.contact as {role: question id}. It only matters
+      // when the questions are not obviously "name" and "email", so it is folded away.
       draft.settings.contact = draft.settings.contact || {};
+      var mapped = Object.keys(draft.settings.contact).length > 0;
+      var fold = el('details', 'form-logic');
+      fold.open = mapped;
+      fold.appendChild(el('summary', null, 'Choose which answers become the contact name, ' +
+        'email and phone'));
+      fold.appendChild(el('p', 'fine-print', 'Usually detected automatically. Pick a ' +
+        'question here if yours are worded differently, e.g. \u201cWho are you?\u201d.'));
+      var crmMap = el('div', 'form-row');
       [['name', 'Name'], ['email', 'Email'], ['phone', 'Phone']].forEach(function (pair) {
         var role = pair[0];
         var select = el('select');
-        var auto = el('option', null, 'Automatic ' + pair[1].toLowerCase());
+        var auto = el('option', null, 'Detect automatically');
         auto.value = '';
         select.appendChild(auto);
         draft.questions.forEach(function (question) {
@@ -13123,20 +13324,38 @@
           if (select.value) draft.settings.contact[role] = select.value;
           else delete draft.settings.contact[role];
         };
-        select.setAttribute('aria-label', 'CRM ' + pair[1] + ' field');
-        crmMap.appendChild(select);
+        crmMap.appendChild(labelled(pair[1] + ' comes from', select));
       });
-      meta.appendChild(crmMap);
+      fold.appendChild(crmMap);
+      meta.appendChild(fold);
       body.appendChild(meta);
 
       if (!draft.questions.length) {
-        body.appendChild(el('p', 'muted', 'No questions yet - press Add question.'));
+        body.appendChild(el('p', 'muted', 'No questions yet - add the first one below.'));
       }
       draft.questions.forEach(function (question, index) {
         body.appendChild(row(question, index));
       });
-      body.appendChild(el('p', 'fine-print', 'Branching: a rule sends the visitor to ' +
-        'another question, another page, or the end. Save, then Preview to walk it.'));
+
+      // Adding happens where the list ends, not in the header far above it.
+      var adders = el('div', 'chip-input');
+      var add = el('button', 'btn', '+ Add question');
+      add.onclick = function () {
+        draft.questions.push({ id: nextId(), type: 'text', label: '',
+                               page: highestPage(), required: false });
+        render();
+      };
+      var addPage = el('button', 'btn btn-ghost', '+ Start a new page');
+      addPage.onclick = function () {
+        draft.questions.push({ id: nextId(), type: 'text', label: '',
+                               page: highestPage() + 1, required: false });
+        render();
+      };
+      adders.appendChild(add);
+      adders.appendChild(addPage);
+      body.appendChild(adders);
+      body.appendChild(el('p', 'fine-print', 'Changes are kept when you press Save. ' +
+        'Use Preview to try the form the way visitors see it.'));
     }
 
     load();

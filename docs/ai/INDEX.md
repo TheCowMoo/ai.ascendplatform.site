@@ -392,6 +392,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_observability`
 - `test_email_schedule`
 - `test_media_describe`
+- `test_bot_brand_color`
 - `smoke_tenancy`
 - `test_model_info`
 - `test_db_dialect`
@@ -496,6 +497,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_automation_copy`
 - `test_automation_graph`
 - `test_bigquery`
+- `test_bot_brand_color`
 - `test_brand_contrast`
 - `test_bugs`
 - `test_build_api`

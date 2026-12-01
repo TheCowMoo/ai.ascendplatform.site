@@ -27,6 +27,7 @@ FAST_SUITES = (
     "test_observability",
     "test_email_schedule",
     "test_media_describe",
+    "test_bot_brand_color",
     "smoke_tenancy",
     "test_model_info",
     "test_db_dialect",
