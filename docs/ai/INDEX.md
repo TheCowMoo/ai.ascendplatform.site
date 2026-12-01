@@ -128,6 +128,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | GET | `/api/forms/<int:form_id>/responses` | client_admin | `api_form_responses` | `app.py` |
 | GET | `/api/forms/<int:form_id>/responses.csv` | client_admin | `api_form_responses_csv` | `app.py` |
 | GET | `/api/health` | public | `health` | `app.py` |
+| POST | `/api/help/request` | login | `help_request` | `routes/help.py` |
 | GET | `/api/invites` | client_admin | `list_invites` | `app.py` |
 | POST | `/api/invites` | client_admin | `create_invite` | `app.py` |
 | POST | `/api/invites/<int:invite_id>/resend` | client_admin | `resend_invite` | `app.py` |
@@ -398,6 +399,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_media_describe`
 - `test_bot_brand_color`
 - `test_activity`
+- `test_help_request`
 - `smoke_tenancy`
 - `test_model_info`
 - `test_db_dialect`
@@ -528,6 +530,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_ga4_oauth`
 - `test_google_setup`
 - `test_graph_canvas`
+- `test_help_request`
 - `test_job_enqueue`
 - `test_jobs_safety`
 - `test_launch_guards`
@@ -589,6 +592,11 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `account` | Account |
 | `profile` | Business details |
 | `team` | Team |
+| `settings` | Settings |
+| `home` | Home |
+| `create` | Create |
+| `website` | My website |
+| `customers` | My customers |
 | `settings` | Settings |
 | `clients` | Clients |
 | `people` | People |

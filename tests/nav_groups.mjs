@@ -94,4 +94,31 @@ assert.ok(source.includes("aria-expanded"), 'groups are accessible disclosures')
 assert.ok(source.includes('visibleChildren(item)'), 'client links use the existing role filter');
 assert.ok(source.includes('function sidebar(parts)'), 'the sidebar shell still exists');
 
-console.log('NAV GROUPS OK - seven data rows, nineteen destinations, grouped client menu');
+// A client gets five places instead of the grouped menu. Each place lists the routes it
+// covers, and every route a client can open must belong to exactly one place, or a page
+// would light up nothing in the sidebar and have no tabs to find it from.
+const places = AREAS.app.clientNav;
+assert.ok(Array.isArray(places), 'clients have their own menu');
+assert.deepEqual(places.map((p) => p.label),
+  ['Home', 'Create', 'My website', 'My customers', 'Settings'], 'five plain places');
+const clientRoutes = leaves.filter((leaf) => !leaf.ownerOnly && !leaf.clientHidden)
+  .map((leaf) => leaf.id);
+clientRoutes.forEach((id) => {
+  const owners = places.filter((p) => p.covers.indexOf(id) !== -1);
+  assert.equal(owners.length, 1, id + ' belongs to exactly one client place');
+});
+places.forEach((place) => {
+  assert.ok(place.hash.indexOf('#/app/') === 0, place.id + ' has an app hash');
+  assert.ok(place.tabs.length >= 2, place.id + ' has tabs for what lives inside it');
+  place.tabs.forEach((tab) => {
+    tab.covers.forEach((id) => assert.ok(place.covers.indexOf(id) !== -1,
+      tab.label + ' only covers routes of its place'));
+  });
+});
+const adminTabs = places.flatMap((p) => p.tabs).filter((t) => t.adminOnly).map((t) => t.label);
+assert.deepEqual(adminTabs, ['Forms', 'Team', 'Email and more'],
+  'admin-only pages stay admin-only as tabs');
+assert.ok(source.includes('function clientSectionTabs(tab, rest)'), 'places render their tabs');
+assert.ok(source.includes("area === 'app' && !isOwner(state.user)"), 'clients get the five places');
+
+console.log('NAV GROUPS OK - seven data rows, nineteen destinations, five client places');

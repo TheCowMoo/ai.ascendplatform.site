@@ -217,7 +217,7 @@ def candidates(signals):
             "finish_site", "Website", 1,
             "Finish connecting %s" % pending[0].get("domain", "your domain"),
             "The domain is saved but is not live yet.",
-            "Check the DNS for %s and finish publishing the site." %
+            "Help me finish connecting %s so my website goes live." %
             pending[0].get("domain", "my domain"),
             _domain_href(pending[0]), ["Site status: %s" % pending[0].get("status")]))
     elif not sites:
@@ -359,7 +359,7 @@ def candidates(signals):
         out.append(_card(
             "next_content", "Content", 4,
             "Plan the next piece of content",
-            "The site is live, but there is no blog post, email or landing page yet.",
+            "The site is live, but there is no blog post, email or offer page yet.",
             "Suggest one useful blog post for this business and draft it.",
             "#/app/studio", ["No content drafts"]))
     out.sort(key=lambda item: (item.get("priority", 9), item.get("key", "")))
@@ -702,7 +702,7 @@ def turn_candidates(org_id, context):
             cards.append(_card(
                 "work_on_draft_%s" % item.get("id"), "Content", 1,
                 "Improve %s" % title,
-                "The answer is about the draft currently open on the canvas.",
+                "This is about the page you have open right now.",
                 "Improve the draft %s." % title,
                 "#/app/studio/%s/%s" % (item.get("kind") or "website", item.get("id")),
                 ["Draft status: %s" % (item.get("status") or "draft")]))

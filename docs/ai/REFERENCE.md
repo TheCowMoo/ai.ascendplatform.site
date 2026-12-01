@@ -370,6 +370,24 @@ a secret, token or provider key into a URL, log line or client-facing error.
   person cannot open (a member skips Forms and Settings). Voice is offered only when
   `/api/voice/status` says it is available. The Studio's phone Chat/Live/Preview switch sits
   above the chat (grid area `tabs`), not inside the canvas.
+- **Simple mode (every non-owner).** `render()` toggles `body.simple-ui` (larger type and
+  controls, sentence-case labels). Clients get `AREAS.app.clientNav`: five places (Home,
+  Create, My website, My customers, Settings), each with `covers` (routes that light it
+  up) and `tabs` drawn by `clientSectionTabs` above the view. The operator keeps the
+  grouped `AREAS.app.nav`. `tests/nav_groups.mjs` checks every client route belongs to
+  exactly one place and admin-only tabs stay admin-only.
+- Simple-mode rules: one primary action per row (`Open` plus a `rowMenu`), plain status
+  words (`plainStatus`), one way to create (the Create page; no blank drafts or inline
+  composers for clients), one "Your next step" on the dashboard with the rest behind
+  "See all suggestions", advanced controls inside `moreOptions(...)` (form look and
+  contact mapping, chatbot personality/webhook/picture, client settings groups, alert
+  rules once alerts are on). The Create page (`viewStudio` with `simple`) starts with
+  starter cards, hides the canvas until there is something on it (`syncCanvas`), and
+  keeps past chats behind History. The floating button reads "Ask for help".
+- `askAgency(topic, ...)` posts to `POST /api/help/request` (`routes/help.py`): a bug
+  tracker item tagged with `current_org()`, title from a fixed topic list, five a day per
+  client, best-effort email to agency owners. Offered on domain setup, the site card,
+  Email settings and the help sheet.
 - `admin/admin.css` holds the design tokens and component patterns.
 - `admin/index.html` holds the static shell and icon sprite.
 - JS role gates must mirror server gates; hidden UI is not a security boundary.

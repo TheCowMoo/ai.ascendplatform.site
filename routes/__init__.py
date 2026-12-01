@@ -4,9 +4,9 @@
 it a ``register(app)`` function; see ``routes/bugs.py`` for the pattern.
 """
 
-from routes import activity, bugs, media_ai
+from routes import activity, bugs, help, media_ai
 
-MODULES = (activity, bugs, media_ai)
+MODULES = (activity, bugs, help, media_ai)
 
 
 def register_all(app):

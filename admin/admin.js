@@ -63,6 +63,48 @@
           { id: 'settings', label: 'Settings', clientLabel: 'Settings',
             hash: '#/app/settings', adminOnly: true }
         ] }
+      ],
+      // What a client sees: five places named the way a business owner thinks. Every
+      // old page still exists; it is reached from the tabs at the top of its place, and
+      // `covers` lists the routes that light the place up in the sidebar.
+      clientNav: [
+        { id: 'home', label: 'Home', icon: 'dashboard', hash: '#/app/dashboard',
+          covers: ['dashboard', 'analytics', ''],
+          tabs: [
+            { label: 'Overview', hash: '#/app/dashboard', covers: ['dashboard', ''] },
+            { label: 'Website visitors', hash: '#/app/analytics', covers: ['analytics'] }
+          ] },
+        { id: 'create', label: 'Create', icon: 'studio', hash: '#/app/studio',
+          covers: ['studio', 'library', 'blogs', 'funnels', 'emails', 'media'],
+          tabs: [
+            { label: 'Create', hash: '#/app/studio', covers: ['studio'] },
+            { label: 'My content', hash: '#/app/library',
+              covers: ['library', 'blogs', 'funnels', 'emails'] },
+            { label: 'Images', hash: '#/app/media', covers: ['media'] }
+          ] },
+        { id: 'website', label: 'My website', icon: 'globe', hash: '#/app/sites',
+          covers: ['sites', 'domains', 'bots', 'bot'],
+          tabs: [
+            { label: 'Pages and address', hash: '#/app/sites', covers: ['sites', 'domains'] },
+            { label: 'Chatbot', hash: '#/app/bots', covers: ['bots', 'bot'] }
+          ] },
+        { id: 'customers', label: 'My customers', icon: 'user', hash: '#/app/contacts',
+          covers: ['contacts', 'forms', 'conversations'],
+          tabs: [
+            { label: 'People', hash: '#/app/contacts', covers: ['contacts'] },
+            { label: 'Forms', hash: '#/app/forms', covers: ['forms'], adminOnly: true },
+            { label: 'Chatbot conversations', hash: '#/app/conversations',
+              covers: ['conversations'] }
+          ] },
+        { id: 'settings', label: 'Settings', icon: 'sliders', hash: '#/app/profile',
+          covers: ['profile', 'team', 'usage', 'settings', 'setup'],
+          tabs: [
+            { label: 'Business details', hash: '#/app/profile', covers: ['profile', 'setup'] },
+            { label: 'Team', hash: '#/app/team', covers: ['team'], adminOnly: true },
+            { label: 'Credits', hash: '#/app/usage', covers: ['usage'] },
+            { label: 'Email and more', hash: '#/app/settings', covers: ['settings'],
+              adminOnly: true }
+          ] }
       ]
     },
     platform: {
@@ -106,6 +148,43 @@
       }
     }
     return null;
+  }
+
+  // The client place a route belongs to, or null (the operator, or an unknown route).
+  function clientPlaceFor(tab) {
+    if (!state.user || isOwner(state.user)) return null;
+    var places = AREAS.app.clientNav || [];
+    for (var i = 0; i < places.length; i += 1) {
+      if (places[i].covers.indexOf(tab) !== -1) return places[i];
+    }
+    return null;
+  }
+
+  function clientTabs(place) {
+    return (place.tabs || []).filter(function (entry) {
+      return !(entry.adminOnly && !canAdmin(state.user));
+    });
+  }
+
+  // The tabs along the top of a client place. Only on a place's own pages: a form being
+  // edited or one chatbot's settings keep their own back button instead.
+  function clientSectionTabs(tab, rest) {
+    var place = clientPlaceFor(tab);
+    if (!place || (rest && rest.length && tab !== 'studio')) return null;
+    var entries = clientTabs(place);
+    if (entries.length < 2) return null;
+    var wrap = el('div', 'container section-tabs-wrap');
+    var nav = el('nav', 'section-tabs');
+    nav.setAttribute('aria-label', place.label);
+    entries.forEach(function (entry) {
+      var current = entry.covers.indexOf(tab) !== -1;
+      var link = el('a', 'section-tab' + (current ? ' active' : ''), entry.label);
+      link.href = entry.hash;
+      if (current) link.setAttribute('aria-current', 'page');
+      nav.appendChild(link);
+    });
+    wrap.appendChild(nav);
+    return wrap;
   }
 
   function visibleChildren(item) {
@@ -514,7 +593,7 @@
       card.appendChild(box);
       var actions = el('div', 'build-actions');
       if (result.deliverable_id) {
-        var open = el('button', 'btn btn-primary', 'Open in Studio');
+        var open = el('button', 'btn btn-primary', 'Change with AI');
         open.type = 'button';
         open.onclick = function () {
           buildCloseHost(card);
@@ -951,7 +1030,23 @@
       return link;
     }
 
-    if (simpleClient) {
+    if (area === 'app' && !isOwner(state.user)) {
+      // Five places, no groups to open: everything inside a place is a tab on its page.
+      var placeNav = el('nav', 'side-nav side-nav-places');
+      placeNav.setAttribute('aria-label', 'Main');
+      var here = clientPlaceFor(tab === 'sites' ? 'sites' : tab);
+      (AREAS.app.clientNav || []).forEach(function (place) {
+        var on = here && here.id === place.id;
+        var link = el('a', 'side-item side-place' + (on ? ' active' : ''));
+        link.href = place.hash;
+        if (on) link.setAttribute('aria-current', 'page');
+        link.innerHTML = '<span class="side-icon">' + icon(place.icon) + '</span>' +
+          '<span class="side-label">' + esc(place.label) + '</span>';
+        link.onclick = function () { document.body.classList.remove('nav-open'); };
+        placeNav.appendChild(link);
+      });
+      aside.appendChild(placeNav);
+    } else if (simpleClient) {
       aside.setAttribute('data-simple-nav', 'true');
       aside.appendChild(simpleClientNav(tab, navLeaf));
     } else {
@@ -1509,6 +1604,11 @@
       });
     }
     var left = steps.filter(function (step) { return !step.done && !covered(step); });
+    // Everything left is already a next step above: the card would only repeat it.
+    if (!left.length) {
+      card.hidden = true;
+      return;
+    }
     card.hidden = false;
     card.innerHTML = '<h3>Getting started</h3>' +
       '<p class="muted">' + done + ' of ' + steps.length + ' steps done.' +
@@ -1556,9 +1656,9 @@
     // Clients get one clear action per card; the operator keeps copy and bulk tools.
     var simple = !isOwner(state.user);
     var title = el('div');
-    title.innerHTML = '<h3>Recommended next steps</h3>' +
+    title.innerHTML = (simple ? '<h3>Your next step</h3>' : '<h3>Recommended next steps</h3>') +
       '<p class="muted">' + (simple
-        ? 'Based on what is in your workspace. Nothing changes until you say so.'
+        ? 'The most useful thing to do now. Nothing changes until you say so.'
         : 'Evidence from this workspace' + (data.source === 'ai' ? ', ranked by AI' : '') +
           '. Nothing changes until you ask.') + '</p>';
     head.appendChild(title);
@@ -1614,8 +1714,8 @@
       var main = el('div', 'rec-main');
       main.appendChild(el('div', 'rec-title', item.title || 'Next step'));
       if (item.why) main.appendChild(el('div', 'rec-why', item.why));
-      var evidence = (item.evidence || []).map(simple ? friendlyEvidence : String)
-        .filter(Boolean);
+      // The reason line already says it in words; the evidence line is for the operator.
+      var evidence = simple ? [] : (item.evidence || []).map(String).filter(Boolean);
       if (evidence.length) {
         main.appendChild(el('div', 'rec-evidence', evidence.join(' - ')));
       }
@@ -1659,6 +1759,26 @@
       row.appendChild(main);
       list.appendChild(row);
     });
+    // A client sees one next step; a list of five reads like a to-do list. The rest are
+    // one click away.
+    if (simple && rows.length > 1) {
+      var extraRows = Array.prototype.slice.call(list.children, 1);
+      extraRows.forEach(function (row) { row.hidden = true; });
+      var showAll = el('button', 'btn btn-ghost btn-sm rec-more',
+        'See all suggestions (' + rows.length + ')');
+      showAll.type = 'button';
+      showAll.setAttribute('aria-expanded', 'false');
+      showAll.onclick = function () {
+        var open = showAll.getAttribute('aria-expanded') !== 'true';
+        extraRows.forEach(function (row) { row.hidden = !open; });
+        showAll.setAttribute('aria-expanded', open ? 'true' : 'false');
+        showAll.textContent = open ? 'Show fewer' : 'See all suggestions (' + rows.length + ')';
+      };
+      host.appendChild(list);
+      host.appendChild(showAll);
+      syncToolbar();
+      return;
+    }
     copySelected.onclick = function () {
       var text = picked().map(function (item) { return '- ' + (item.action_text || item.title); })
         .join('\n');
@@ -1721,7 +1841,7 @@
     var head = el('div', 'page-head');
     head.innerHTML = owner
       ? '<div><h2>Dashboard</h2><p>Your platform at a glance.</p></div>'
-      : '<div><h2>Dashboard</h2><p>Your workspace at a glance.</p></div>';
+      : '<div><h2>Home</h2><p>What is new, and what to do next.</p></div>';
     container.appendChild(head);
 
     var grid = el('div', 'stats-grid');
@@ -1862,7 +1982,7 @@
                    : "View your business's chatbots.")) + '</p>';
     head.appendChild(hwrap);
     if (manager) {
-      var newBtn = el('button', 'btn btn-primary', '+ New Chatbot');
+      var newBtn = el('button', 'btn btn-primary', isOwner(state.user) ? '+ New Chatbot' : '+ New chatbot');
       newBtn.onclick = function () { location.hash = '#/bot/new'; };
       head.appendChild(newBtn);
     }
@@ -2114,7 +2234,8 @@
     var container = el('div', 'container');
     var head = el('div', 'page-head');
     var hwrap = el('div');
-    hwrap.innerHTML = '<h2>' + (isNew ? 'New Chatbot' : 'Edit Chatbot') + '</h2>';
+    hwrap.innerHTML = '<h2>' + (isNew ? (isOwner(state.user) ? 'New Chatbot' : 'New chatbot')
+                                      : (isOwner(state.user) ? 'Edit Chatbot' : 'Your chatbot')) + '</h2>';
     head.appendChild(hwrap);
     var back = el('button', 'btn btn-ghost', '← Back');
     back.onclick = function () { location.hash = '#/'; };
@@ -2194,16 +2315,33 @@
     chipText.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addChip(chipText.value); chipText.value = ''; } };
     chipInput.appendChild(chipText); chipInput.appendChild(chipAdd);
 
-    form.appendChild(field('Name', name));
-    form.appendChild(field('Assistant name', assistant));
-    form.appendChild(field('Brand color', brandRow));
-    form.appendChild(field('Logo URL', logo, 'Optional — otherwise initials are shown'));
-    form.appendChild(field('Welcome message', welcome));
-    form.appendChild(field('Suggested questions', chipList));
+    var plainBot = !isOwner(state.user);
+    form.appendChild(field(plainBot ? 'Name (just for you)' : 'Name', name));
+    form.appendChild(field(plainBot ? 'Name your visitors see' : 'Assistant name', assistant));
+    form.appendChild(field(plainBot ? 'Colour' : 'Brand color', brandRow));
+    if (!plainBot) {
+      form.appendChild(field('Logo URL', logo, 'Optional — otherwise initials are shown'));
+    }
+    form.appendChild(field(plainBot ? 'First message' : 'Welcome message', welcome));
+    form.appendChild(field(plainBot ? 'Questions visitors can tap' : 'Suggested questions', chipList));
     form.appendChild(chipInput);
-    form.appendChild(field('Knowledge base', kb, 'The AI answers ONLY from this text.'));
-    form.appendChild(field('AI personality (optional)', prompt));
-    form.appendChild(field('Webhook URL', webhook, 'Optional — the AI posts its WEBHOOK_PAYLOAD here (instruct it via the knowledge base)'));
+    if (isOwner(state.user)) {
+      form.appendChild(field('Knowledge base', kb, 'The AI answers ONLY from this text.'));
+      form.appendChild(field('AI personality (optional)', prompt));
+      form.appendChild(field('Webhook URL', webhook, 'Optional — the AI posts its WEBHOOK_PAYLOAD here (instruct it via the knowledge base)'));
+    } else {
+      form.appendChild(field('What your chatbot knows', kb,
+        'It answers only from this text, plus your business details.'));
+      var advancedBot = moreOptions('More options',
+        'Picture, personality and connecting to other apps', null);
+      advancedBot.body.appendChild(field('Picture (optional)', logo,
+        'A web address of an image. Leave blank to show initials.'));
+      advancedBot.body.appendChild(field('Personality (optional)', prompt,
+        'For example: friendly and short, always offers to book a call.'));
+      advancedBot.body.appendChild(field('Send conversations to another app (optional)', webhook,
+        'A web address from a tool like Zapier. Leave blank if you are not sure.'));
+      form.appendChild(advancedBot.node);
+    }
 
     var save = el('button', 'btn btn-primary', isNew ? 'Create Chatbot' : 'Save Changes');
     save.onclick = saveFn;
@@ -2213,7 +2351,7 @@
     var pane = el('div', 'preview-pane');
     var frame = el('div', 'preview-frame');
     pane.appendChild(frame);
-    pane.appendChild(el('div', 'preview-note', 'Live widget preview'));
+    pane.appendChild(el('div', 'preview-note', 'How it looks on your website'));
     layout.appendChild(pane);
     container.appendChild(layout);
 
@@ -2989,7 +3127,22 @@
     return card;
   }
 
-  function clientSettingsCards(host, orgId, refresh, emptyText) {
+  // Advanced controls a client rarely needs, closed by default. The power is still
+  // there; it just does not sit in front of everyone.
+  function moreOptions(title, hint, content, open) {
+    var box = el('details', 'more-options');
+    if (open) box.open = true;
+    var summary = el('summary');
+    summary.appendChild(el('span', 'more-options-title', title));
+    if (hint) summary.appendChild(el('span', 'more-options-hint', hint));
+    box.appendChild(summary);
+    var body = el('div', 'more-options-body');
+    if (content) body.appendChild(content);
+    box.appendChild(body);
+    return { node: box, body: body };
+  }
+
+  function clientSettingsCards(host, orgId, refresh, emptyText, collapse) {
     var url = '/api/settings' + (orgId ? '?org_id=' + encodeURIComponent(orgId) : '');
     api('GET', url).then(function (d) {
       host.innerHTML = '';
@@ -3000,7 +3153,12 @@
         return;
       }
       groups.forEach(function (group) {
-        host.appendChild(clientSettingsCard(group, orgId, refresh));
+        var card = clientSettingsCard(group, orgId, refresh);
+        if (!collapse) { host.appendChild(card); return; }
+        // A client opens a setting when they want it; each is optional.
+        var wrap = moreOptions(group.label, group.blurb || '', card);
+        card.querySelector('.settings-group-head').hidden = true;
+        host.appendChild(wrap.node);
       });
     }).catch(function (e) {
       host.innerHTML = '<p class="form-error">' + esc(e.message) + '</p>';
@@ -3010,15 +3168,15 @@
   function viewClientSettings() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Workspace settings</h2><p>Both of these are optional. ' +
-      'If you leave them alone, everything still works.</p></div>';
+    head.innerHTML = '<div><h2>Email and more</h2><p>Everything here is optional. If ' +
+      'you leave it alone, everything still works.</p></div>';
     container.appendChild(head);
 
     var note = el('div', 'panel-card');
-    note.innerHTML = '<p class="muted">Your email password is stored securely and is never ' +
-      'shown again.</p>' +
-      '<p class="fine-print">Not sure what to enter? Ask your agency to set this up ' +
-      'with you.</p>';
+    note.innerHTML = '<p class="muted">Not sure what to enter? Your agency can set this ' +
+      'up for you.</p>';
+    note.appendChild(askAgencyButton('email', 'Ask my agency to set up email',
+      'Ask your agency to set up email', 'Please set up email so messages come from my own address.'));
     container.appendChild(note);
 
     var groupsWrap = el('div', 'mt');
@@ -3026,7 +3184,7 @@
 
     function refresh() {
       clientSettingsCards(groupsWrap, null, refresh,
-        'Workspace settings are managed by your agency.');
+        'Workspace settings are managed by your agency.', true);
     }
 
     refresh();
@@ -3836,7 +3994,7 @@
     }
 
     function brandStep() {
-      var box = card('Logo and brand', 'Used in your workspace, on generated pages and in the chat widget.');
+      var box = card('Logo and brand', 'Used in your workspace, on your pages and in your chatbot.');
       var logoField = field('Logo URL', 'logo_url', {
         placeholder: 'https://example.com/logo.png or upload below'
       });
@@ -4330,6 +4488,31 @@
   }
 
 
+  // ---------- Ask my agency ----------
+  // The way out of anything technical: the request lands in the agency's tracker, tagged
+  // with this client, and the agency is emailed. The topic is one of a fixed list.
+  function askAgency(topic, heading, suggestion) {
+    formModal(heading || 'Ask your agency for help', [
+      { name: 'message', label: 'Anything they should know?', type: 'textarea',
+        value: suggestion || '',
+        help: 'Optional. Your agency sees which business this is from.' }
+    ], function (data, fail, ok) {
+      api('POST', '/api/help/request', {
+        topic: topic, message: data.message, page: location.hash
+      }).then(function () {
+        ok();
+        toast('Sent. Your agency will be in touch.', true);
+      }).catch(function (e) { fail(e.message); });
+    }, 'Send request');
+  }
+
+  function askAgencyButton(topic, label, heading, suggestion, cls) {
+    var button = el('button', cls || 'btn btn-ghost', label || 'Ask my agency to do this');
+    button.type = 'button';
+    button.onclick = function () { askAgency(topic, heading, suggestion); };
+    return button;
+  }
+
   // ---------- Sites (hosting) ----------
   var SITE_STATUS_CLASS = {
     pending_dns: 'badge-queued', dns_ok: 'badge-running', live: 'badge-done', error: 'badge-failed'
@@ -4351,17 +4534,85 @@
       esc(label) + '</span>';
   }
 
+  // A client's site card says what state the website is in and offers the one thing
+  // to do next. Checking, refreshing the chat button and removing live in a menu.
+  function simpleSiteCard(site, refresh, card) {
+    var manager = canAdmin(state.user);
+    var live = site.status === 'live';
+    var almost = site.status === 'dns_ok';
+    card.appendChild(el('p', 'muted', live
+      ? (site.ssl_status === 'issued' ? 'Your website is online and secure.'
+                                      : 'Your website is online. We are finishing the secure connection.')
+      : (almost ? 'Almost there: your address is connected and we are getting the website ready.'
+                : 'Your address is saved but not connected yet. It takes a few minutes with ' +
+                  'the steps we give you.')));
+    var actions = el('div', 'card-actions');
+    if (!manager) {
+      card.appendChild(actions);
+      return card;
+    }
+    function check() {
+      api('POST', '/api/sites/' + site.id + '/check').then(function (d) {
+        toast(d.check.ok ? 'Your address is connected' : 'Not connected yet. It can take ' +
+              'up to an hour after you change the settings.', d.check.ok);
+        refresh();
+      }).catch(function (e) { toast(e.message, false); });
+    }
+    function publish(button) {
+      if (button) button.disabled = true;
+      api('POST', '/api/sites/' + site.id + '/provision').then(function () {
+        toast('We are updating your website. This can take a moment.', true);
+        refresh();
+      }).catch(function (e) { toast(e.message, false); })
+        .finally(function () { if (button) button.disabled = false; });
+    }
+    if (live || almost) {
+      var update = el('button', 'btn btn-primary btn-sm', 'Update my website');
+      update.onclick = function () { publish(update); };
+      actions.appendChild(update);
+    } else {
+      var connect = el('button', 'btn btn-primary btn-sm', 'Connect it');
+      connect.onclick = function () { location.hash = '#/app/domains/' + site.id; };
+      actions.appendChild(connect);
+      actions.appendChild(askAgencyButton('domain', 'Ask my agency', 'Ask your agency to connect ' +
+        site.domain, 'Please connect ' + site.domain + ' for me.', 'btn btn-ghost btn-sm'));
+    }
+    var more = [{ label: 'Check the connection', run: check },
+                { label: 'Connection settings', run: function () {
+                  location.hash = '#/app/domains/' + site.id; } }];
+    if (site.linked_bot_id) {
+      more.push({ label: 'Refresh the chat button', run: function () {
+        api('POST', '/api/sites/' + site.id + '/widget').then(function (d) {
+          toast(d.message || 'Chat button updated', true);
+          refresh();
+        }).catch(function (e) { toast(e.message, false); });
+      } });
+    }
+    more.push({ label: 'Remove this address', danger: true, run: function () {
+      if (!confirm('Remove ' + site.domain + '? Your website stops showing at this ' +
+                   'address. Your pages are kept.')) return;
+      api('DELETE', '/api/sites/' + site.id).then(function (res) {
+        toast(res.dry_run ? 'We could not remove the address right now. Please contact your agency.'
+                          : (res.message || 'Removed ' + site.domain), true);
+        refresh();
+      }).catch(function (e) { toast(e.message, false); });
+    } });
+    actions.appendChild(rowMenu(more));
+    card.appendChild(actions);
+    return card;
+  }
+
   function viewSites() {
     var owner = isOwner(state.user);
     var container = el('div', 'container');
     var head = el('div', 'page-head');
     head.innerHTML = owner
       ? '<div><h2>Sites</h2><p>Point a domain at this server and the platform serves it over HTTPS.</p></div>'
-      : '<div><h2>Website</h2><p>Connect your domain and we will set up the secure site for you.</p></div>';
+      : '<div><h2>My website</h2><p>Your web address and the pages on your website.</p></div>';
     var manager = canAdmin(state.user);
     if (manager) {
       var addBtn = el('button', 'btn btn-primary',
-        owner ? '+ New site' : '+ Connect a domain');
+        owner ? '+ New site' : '+ Add my web address');
       addBtn.onclick = function () { siteEditor(null, refresh); };
       head.appendChild(addBtn);
     }
@@ -4384,18 +4635,22 @@
               ? '<br>Server IP: <b>' + esc(d.server_ip) + '</b>'
               : '<br>Set <code>SERVER_IP</code> so the DNS hints are accurate.') +
             '</div>'
-          : '<h3>Your website</h3><div class="muted">Add the domain you want to use. ' +
-            'We will give you the DNS records and set up the certificate automatically.' +
-            (d.server_ip ? '<br>Point your domain at <b>' + esc(d.server_ip) + '</b>.'
-                         : '') + '</div>';
+          : '<h3>Your web address</h3><div class="muted">This is where people find your ' +
+            'website, like yourbusiness.com. We guide you through connecting it, or your ' +
+            'agency can do it for you.</div>';
         grid.innerHTML = '';
         var sites = d.sites || [];
         if (!sites.length) {
+          if (manager && !owner) {
+            banner.appendChild(askAgencyButton('domain', null, 'Ask your agency to connect your domain',
+              'My web address is: '));
+          }
           grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' +
             icon('globe') + '</div><strong>No websites yet</strong><p>' +
-            (manager
+            (owner
               ? 'Add a domain and point its DNS at this server to go live.'
-              : 'Ask a workspace admin to connect your website.') +
+              : (manager ? 'Add your web address to put your website online.'
+                         : 'Ask a workspace admin to connect your website.')) +
             '</p></div>';
           return;
         }
@@ -4419,17 +4674,13 @@
     top.appendChild(av);
     var names = el('div');
     names.innerHTML = '<div class="bot-card-name">' + esc(site.domain) + '</div>' +
-      '<div class="bot-card-assistant">' +
-      (owner ? esc(site.target) + ' target' : esc(friendlySiteStatus(site.status))) +
-      '</div>';
+      (owner ? '<div class="bot-card-assistant">' + esc(site.target) + ' target</div>' : '');
     top.appendChild(names);
     card.appendChild(top);
 
     var meta = el('div', 'bot-card-meta');
     meta.innerHTML = '<span>' + siteStatusBadge(site.status, !owner) + '</span>' +
-      '<span>' + (owner ? 'ssl: ' + esc(site.ssl_status)
-                        : (site.ssl_status === 'issued' ? 'Secure certificate ready'
-                           : 'Certificate pending')) + '</span>';
+      (owner ? '<span>ssl: ' + esc(site.ssl_status) + '</span>' : '');
     card.appendChild(meta);
 
     if (site.url) {
@@ -4441,6 +4692,8 @@
     if (owner && site.dns_last_ip) {
       card.appendChild(el('div', 'muted', 'resolves to ' + esc(site.dns_last_ip)));
     }
+
+    if (!owner) return simpleSiteCard(site, refresh, card);
 
     var actions = el('div', 'card-actions');
     var dns = el('button', 'btn btn-ghost btn-sm', owner ? 'DNS & SSL' : 'Domain setup');
@@ -4860,10 +5113,29 @@
   // URL is the honest state after an edit: the old version is still live, and this one
   // needs Publish.
   function deliverableBadge(item) {
+    if (!isOwner(state.user)) {
+      // Green for live or sent, grey for not yet, red for a problem.
+      var tone = item.status === 'draft' && item.url ? 'badge-warn'
+        : ({ published: 'badge-done', scheduled: 'badge-running', failed: 'badge-failed' }[
+            item.status] || 'badge-status');
+      return '<span class="badge ' + tone + '">' + esc(plainStatus(item)) + '</span>';
+    }
     if (item.status === 'draft' && item.url) {
       return '<span class="badge badge-warn">draft changes</span>';
     }
     return statusBadge(item.status);
+  }
+
+  // A business owner asks "is it live?", not "what is its status?".
+  function plainStatus(item) {
+    var email = item.kind === 'email';
+    if (item.status === 'draft' && item.url) return 'Changes not live yet';
+    return {
+      draft: email ? 'Not sent yet' : 'Not live yet',
+      published: email ? 'Sent' : 'Live',
+      scheduled: 'Scheduled',
+      failed: email ? 'Did not send' : 'Needs attention'
+    }[item.status] || String(item.status || '').replace(/_/g, ' ');
   }
 
   function viewJobs() {
@@ -4952,7 +5224,7 @@
     var back = el('button', 'btn btn-ghost', '← Back');
     back.onclick = function () { location.hash = '#/jobs'; };
     head.appendChild(back);
-    var studio = el('button', 'btn btn-primary', 'Open in Studio');
+    var studio = el('button', 'btn btn-primary', 'Change with AI');
     studio.onclick = function () { openInStudio('job', jobId); };
     head.appendChild(studio);
     container.appendChild(head);
@@ -5926,10 +6198,10 @@
   // kind; the Library is the same list unfiltered, because "everything the team
   // produced" is exactly the union of them.
   var CONTENT_TABS = {
-    blogs: { kind: 'blog', title: 'Blog posts', blurb: 'Articles written for you and published onto a website.' },
-    funnels: { kind: 'funnel', title: 'Landing pages', blurb: 'Opt-in pages and the steps that follow them.' },
-    emails: { kind: 'email', title: 'Emails', blurb: 'Campaigns and sequences sent to your list.' },
-    library: { kind: null, title: 'All content', blurb: 'Everything the team has produced for you, in one place.' }
+    blogs: { kind: 'blog', title: 'Blog posts', blurb: 'Articles for your website.' },
+    funnels: { kind: 'funnel', title: 'Offer pages', blurb: 'Single pages for one offer, with a way to sign up or buy.' },
+    emails: { kind: 'email', title: 'Emails', blurb: 'Emails to send to your customers.' },
+    library: { kind: null, title: 'My content', blurb: 'Everything made for you, in one place.' }
   };
 
   // ---------- AI inside the builder tabs ----------
@@ -6118,7 +6390,7 @@
     }
     var history = el('button', 'btn btn-ghost', 'Earlier versions');
     history.onclick = function () { showDeliverableHistory(item, frame); };
-    var studio = el('button', 'btn btn-ghost', 'Open in Studio');
+    var studio = el('button', 'btn btn-ghost', 'Change with AI');
     studio.onclick = function () {
       document.body.removeChild(backdrop);
       openInStudio('deliverable', item.id);
@@ -6320,16 +6592,24 @@
   }
 
   function pagesCard() {
+    var simple = !isOwner(state.user);
     var card = el('div', 'mt');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Pages</h2><p>Full pages the team has written. Preview one, then publish it to a site above.</p></div>';
-    var newBtn = el('button', 'btn btn-ghost', '+ New page');
-    newBtn.onclick = function () { showDeliverableForm('website', null, load); };
+    head.innerHTML = simple
+      ? '<div><h2>Your pages</h2><p>The pages of your website. Open one to see it or put it live.</p></div>'
+      : '<div><h2>Pages</h2><p>Full pages the team has written. Preview one, then publish it to a site above.</p></div>';
+    // A client makes a page the same way they make anything: on the Create page.
+    var newBtn = el('button', 'btn btn-ghost', simple ? '+ Add a page' : '+ New page');
+    newBtn.onclick = simple
+      ? function () { openStudioWithPrompt('Add a new page to my website: ', false); }
+      : function () { showDeliverableForm('website', null, load); };
     head.appendChild(newBtn);
     card.appendChild(head);
-    card.appendChild(aiComposer('website',
-      'Describe the page you want. It is saved as a draft here, and you choose when to publish it.',
-      load));
+    if (!simple) {
+      card.appendChild(aiComposer('website',
+        'Describe the page you want. It is saved as a draft here, and you choose when to publish it.',
+        load));
+    }
     var body = el('div');
     card.appendChild(body);
 
@@ -6344,7 +6624,9 @@
         }
         body.innerHTML = '';
         if (!items.length) {
-          body.appendChild(el('p', 'muted', 'No pages yet. Ask the team above.'));
+          body.appendChild(el('p', 'muted', simple
+            ? 'No pages yet. Press Add a page and describe the page you want.'
+            : 'No pages yet. Ask the team above.'));
           return;
         }
         var table = el('table', 'table');
@@ -6357,10 +6639,30 @@
         items.forEach(function (item) {
           var tr = el('tr');
           tr.innerHTML = '<td>' + esc(item.title) +
-            '<div class="muted">' + esc(item.url || ('/' + (item.slug || ''))) + '</div></td>' +
+            (simple ? '' : '<div class="muted">' + esc(item.url || ('/' + (item.slug || ''))) +
+              '</div>') + '</td>' +
             '<td>' + deliverableBadge(item) + '</td>' +
             '<td class="muted">' + esc(shortTime(item.updated_at)) + '</td>';
           var td = el('td', 'row-actions');
+          if (simple) {
+            var openIt = el('button', 'btn btn-primary btn-sm', 'Open');
+            openIt.onclick = function () { previewDeliverable(item); };
+            td.appendChild(openIt);
+            var extra = [
+              { label: 'Change it with AI', run: function () { openInStudio('deliverable', item.id); } },
+              { label: 'Put it live', run: function () { publishDeliverable(item, load, null); } },
+              { label: 'Rename', run: function () { showDeliverableForm('website', item, load); } }
+            ];
+            if (item.url) {
+              extra.splice(2, 0, { label: 'See it on my website', run: function () {
+                window.open(item.url, '_blank', 'noopener');
+              } });
+            }
+            td.appendChild(rowMenu(extra));
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+          }
           var prev = el('button', 'btn btn-ghost btn-sm', 'Preview');
           prev.onclick = function () { previewDeliverable(item); };
           var studio = el('button', 'btn btn-primary btn-sm', 'Edit with AI');
@@ -6486,15 +6788,33 @@
     var head = el('div', 'page-head');
     head.innerHTML = '<div><h2>' + esc(meta.title) + '</h2>' +
       '<p class="muted">' + esc(meta.blurb) + '</p></div>';
-    var createBuild = el('button', 'btn btn-primary', 'Create with AI');
+    // A client has one way to make something: the Create page. The operator keeps the
+    // build picker, blank drafts and the inline composer.
+    var simple = !isOwner(state.user);
+    var createBuild = el('button', 'btn btn-primary', simple ? '+ Create new' : 'Create with AI');
     createBuild.type = 'button';
-    createBuild.onclick = function () { openBuildPicker(); };
+    createBuild.onclick = simple
+      ? function () { location.hash = '#/app/studio'; }
+      : function () { openBuildPicker(); };
     head.appendChild(createBuild);
     var add = el('button', 'btn btn-ghost', '+ Blank draft');
     add.onclick = function () { showDeliverableForm(meta.kind || 'blog', null, refresh); };
     add.disabled = true;         // enabled once we know there is a client to own the draft
-    head.appendChild(add);
+    if (!simple) head.appendChild(add);
     container.appendChild(head);
+    if (simple) {
+      // The content types as filters on one list, instead of four menu entries.
+      var filters = el('div', 'filter-chips');
+      filters.setAttribute('aria-label', 'Show');
+      [['library', 'Everything'], ['blogs', 'Blog posts'], ['funnels', 'Offer pages'],
+       ['emails', 'Emails']].forEach(function (pair) {
+        var chip = el('a', 'filter-chip' + (pair[0] === tab ? ' active' : ''), pair[1]);
+        chip.href = '#/app/' + pair[0];
+        if (pair[0] === tab) chip.setAttribute('aria-current', 'page');
+        filters.appendChild(chip);
+      });
+      container.appendChild(filters);
+    }
     var unowned = unownedDraftsCard(refresh);
     if (unowned) container.appendChild(unowned);
     var composerHost = el('div');
@@ -6575,7 +6895,9 @@
         templatesHost.appendChild(card);
       }).catch(function () { templatesHost.style.display = 'none'; });
     }
-    if (meta.kind === 'email') loadTemplates();
+    // Reusable emails feed automations, which a client does not see; keep them for the
+    // operator.
+    if (meta.kind === 'email' && !simple) loadTemplates();
     var body = el('div');
     container.appendChild(body);
 
@@ -6584,7 +6906,7 @@
     api('GET', '/api/session/org').then(function (state) {
       if (state && state.acting_org) {
         add.disabled = false;
-        if (meta.kind) {
+        if (meta.kind && !simple) {
           composerHost.appendChild(aiComposer(meta.kind,
             'Describe what you want. The team saves it straight into this tab as a draft, ' +
             'so you can read and edit it without leaving the page.',
@@ -6615,7 +6937,7 @@
         var allKinds = !meta.kind;
         // The per-kind totals only help on the combined list; on Blog posts they repeat
         // the menu.
-        if (allKinds) {
+        if (allKinds && !simple) {
           body.appendChild(el('p', 'muted',
             'Blog posts ' + (counts.blog || 0) + ' · Landing pages ' + (counts.funnel || 0) +
             ' · Emails ' + (counts.email || 0) + ' · Web pages ' + (counts.website || 0) +
@@ -6625,8 +6947,10 @@
           var empty = el('div', 'empty-state');
           empty.innerHTML = '<div class="big">' + icon('library') + '</div>' +
             '<strong>Nothing here yet.</strong>' +
-            '<p>Describe what you want above and it appears here as a draft, or start ' +
-            'a blank one.</p>';
+            (simple ? '<p>Press Create new and describe what you want. It appears here ' +
+                      'when it is ready.</p>'
+                    : '<p>Describe what you want above and it appears here as a draft, or ' +
+                      'start a blank one.</p>');
           body.appendChild(empty);
           return;
         }
@@ -6638,7 +6962,7 @@
         items.forEach(function (item) {
           var tr = el('tr');
           tr.innerHTML = '<td>' + esc(item.title) +
-            (item.slug && item.kind !== 'email'
+            (item.slug && item.kind !== 'email' && !simple
               ? '<div class="muted">/' + esc(item.slug) + '</div>' : '') +
             (item.kind === 'email' && item.status === 'scheduled' && item.send_at
               ? '<div class="muted">Sends ' + esc(fmtDate(item.send_at)) + '</div>' : '') +
@@ -6650,6 +6974,36 @@
             '<td>' + deliverableBadge(item) + '</td>' +
             '<td class="muted">' + esc(shortTime(item.updated_at)) + '</td>';
           var td = el('td', 'row-actions');
+          if (simple) {
+            // One button: Open shows it, with Change, Publish and Send inside.
+            var openIt = el('button', 'btn btn-primary btn-sm', 'Open');
+            openIt.onclick = function () { previewDeliverable(item); };
+            td.appendChild(openIt);
+            var extra = [{ label: 'Change it with AI', run: function () {
+              openInStudio('deliverable', item.id);
+            } }];
+            if (item.kind === 'website' || item.kind === 'blog') {
+              extra.push({ label: 'Put it live', run: function () {
+                publishDeliverable(item, refresh, null);
+              } });
+            } else if (item.kind === 'email' && canAdmin(state.user)) {
+              extra.push({ label: item.status === 'scheduled' ? 'Change send time' : 'Send it later',
+                run: function () { scheduleEmailModal(item, refresh); } });
+            }
+            extra.push({ label: 'Rename', run: function () {
+              showDeliverableForm(item.kind, item, refresh);
+            } });
+            extra.push({ label: 'Delete', danger: true, run: function () {
+              if (!confirm('Delete "' + item.title + '"?')) return;
+              api('DELETE', '/api/deliverables/' + item.id)
+                .then(function () { toast('Deleted', true); refresh(); })
+                .catch(function (e) { toast(e.message, false); });
+            } });
+            td.appendChild(rowMenu(extra));
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+          }
           var preview = el('button', 'btn btn-ghost btn-sm', 'Preview');
           preview.onclick = function () { previewDeliverable(item); };
           td.appendChild(preview);
@@ -6693,7 +7047,7 @@
 
   // What a client calls each content type. "funnel" and "website" are storage names.
   var KIND_LABELS = {
-    blog: 'Blog post', funnel: 'Landing page', email: 'Email', website: 'Web page',
+    blog: 'Blog post', funnel: 'Offer page', email: 'Email', website: 'Web page',
     proposal: 'Proposal', asset: 'Image'
   };
   function kindLabel(kind) { return KIND_LABELS[kind] || kind || ''; }
@@ -9345,6 +9699,15 @@
       }
 
       if (canManage) {
+        // Once alerts are on, a client does not need the rule list in front of them: it
+        // folds into More options. Before that, the one button to turn them on stays out.
+        var rulesHost = card;
+        if (!isOwner(state.user) && alertRules.length) {
+          var rulesFold = moreOptions('Your alerts', alertRules.length === 1
+            ? '1 alert is on' : alertRules.length + ' alerts are on', null);
+          card.appendChild(rulesFold.node);
+          rulesHost = rulesFold.body;
+        }
         var head = el('div', 'panel-head');
         head.appendChild(el('h4', null, 'Tell me when\u2026'));
         // Checking on demand is an operator's test; alerts run by themselves every day.
@@ -9365,7 +9728,7 @@
         var add = el('button', 'btn btn-ghost btn-sm', '+ Add an alert');
         add.onclick = addAlertRule;
         head.appendChild(add);
-        card.appendChild(head);
+        rulesHost.appendChild(head);
         if (!alertRules.length) {
           card.appendChild(el('p', 'muted',
             'Get a heads-up when visits drop sharply or your website starts showing ' +
@@ -9409,7 +9772,7 @@
               });
           };
           row.appendChild(remove);
-          card.appendChild(row);
+          rulesHost.appendChild(row);
         });
       }
       return card;
@@ -9765,24 +10128,44 @@
   }
 
   function viewStudio(kind, id) {
+    // A client gets the simple Create page: one question, picture cards to start from,
+    // the result appearing beside the chat only once there is one, and past chats behind
+    // a History button. The operator keeps the full three-pane Studio.
+    var simple = !isOwner(state.user);
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Studio</h2><p class="muted">Ask for anything in plain ' +
-      'words: a new page, an email, a change to your website. You see the result update ' +
-      'as it is made, and nothing goes live until you say so.</p></div>';
+    head.innerHTML = simple
+      ? '<div><h2>Create</h2><p class="muted">Tell us what you need in your own words. ' +
+        'Nothing goes live until you say so.</p></div>'
+      : '<div><h2>Studio</h2><p class="muted">Ask for anything in plain ' +
+        'words: a new page, an email, a change to your website. You see the result update ' +
+        'as it is made, and nothing goes live until you say so.</p></div>';
     container.appendChild(head);
 
     var createBuild = el('button', 'btn btn-primary', 'Create something');
     createBuild.type = 'button';
     createBuild.setAttribute('data-tour', 'studio-create');
     createBuild.onclick = function () { openBuildPicker(); };
-    head.appendChild(createBuild);
-    var studioHelp = el('button', 'btn btn-ghost', 'How Studio works');
+    if (!simple) head.appendChild(createBuild);
+    var headActions = el('div', 'page-head-actions');
+    var historyBtn = el('button', 'btn btn-ghost', 'History');
+    historyBtn.type = 'button';
+    historyBtn.setAttribute('data-tour', 'studio-history');
+    historyBtn.setAttribute('aria-expanded', 'false');
+    historyBtn.onclick = function () {
+      var open = !layout.classList.contains('show-history');
+      layout.classList.toggle('show-history', open);
+      historyBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      historyBtn.textContent = open ? 'Hide history' : 'History';
+    };
+    if (simple) headActions.appendChild(historyBtn);
+    var studioHelp = el('button', 'btn btn-ghost', simple ? 'How it works' : 'How Studio works');
     studioHelp.type = 'button';
     studioHelp.onclick = function () { startStudioTour(true, null, false); };
-    head.appendChild(studioHelp);
+    headActions.appendChild(studioHelp);
+    head.appendChild(headActions);
 
-    var layout = el('div', 'studio-layout');
+    var layout = el('div', 'studio-layout' + (simple ? ' is-simple canvas-empty' : ''));
     layout.setAttribute('data-pane', 'chat');
     container.appendChild(layout);
 
@@ -9792,8 +10175,8 @@
     var rail = el('aside', 'asst-rail studio-rail');
     rail.setAttribute('data-tour', 'studio-chats');
     var railHead = el('div', 'asst-rail-head');
-    railHead.appendChild(el('h3', 'asst-rail-title', 'Chats'));
-    var newChat = el('button', 'btn btn-primary btn-sm', '+ New');
+    railHead.appendChild(el('h3', 'asst-rail-title', simple ? 'Your past requests' : 'Chats'));
+    var newChat = el('button', 'btn btn-primary btn-sm', simple ? 'Start fresh' : '+ New');
     newChat.type = 'button';
     newChat.title = 'Start a new conversation, with a blank canvas';
     railHead.appendChild(newChat);
@@ -9810,7 +10193,7 @@
     chip.setAttribute('data-tour', 'studio-working-on');
     chip.title = 'Choose the draft this conversation edits';
     chatHead.appendChild(chip);
-    var pick = el('button', 'btn btn-ghost btn-sm', 'Choose…');
+    var pick = el('button', 'btn btn-ghost btn-sm', simple ? 'Open something else' : 'Choose…');
     pick.type = 'button';
     chatHead.appendChild(pick);
     chat.appendChild(chatHead);
@@ -9841,10 +10224,12 @@
         sessionId: sessionId || ''
       });
     }
-    assistantChoices(suggestionBar, function (text) {
-      box.value = text;
-      box.focus();
-    });
+    if (!simple) {
+      assistantChoices(suggestionBar, function (text) {
+        box.value = text;
+        box.focus();
+      });
+    }
     chat.appendChild(composer);
     if (pendingStudioPrompt) {
       box.value = pendingStudioPrompt;
@@ -9902,9 +10287,10 @@
     canvasHead.appendChild(tabs);
 
     var tools = el('div', 'studio-tools');
-    var widthToggle = el('button', 'btn btn-ghost btn-sm', 'Mobile');
+    var widthToggle = el('button', 'btn btn-ghost btn-sm', simple ? 'Phone view' : 'Mobile');
     var refresh = el('button', 'btn btn-ghost btn-sm', 'Refresh');
-    var openFull = el('button', 'btn btn-ghost btn-sm', 'Open full');
+    var openFull = el('button', 'btn btn-ghost btn-sm', simple ? 'Full screen' : 'Open full');
+    if (simple) refresh.hidden = true;
     widthToggle.type = 'button';
     refresh.type = 'button';
     openFull.type = 'button';
@@ -10039,6 +10425,15 @@
       // new send is still waiting for its job id.
       busy = sending || anyRunning();
       updateComposerState();
+      syncCanvas();
+    }
+
+    // Simple mode: the chat has the room to itself until there is something to show.
+    function syncCanvas() {
+      if (!simple) return;
+      var empty = !activeArtifact && !busy && !Object.keys(watched).length;
+      layout.classList.toggle('canvas-empty', empty);
+      chatHead.hidden = !activeArtifact;
     }
 
     function bubble(who, text) {
@@ -10079,6 +10474,67 @@
           };
           chips.appendChild(button);
         });
+      }
+      if (simple && !editing) {
+        card.innerHTML = '';
+        card.appendChild(el('h3', null, 'What would you like to make?'));
+        card.appendChild(el('p', 'fine-print', 'Pick a starting point, or type your own ' +
+          'request below.'));
+        var starters = el('div', 'starter-cards');
+        starters.setAttribute('data-tour', 'studio-starters');
+        var STARTERS = [
+          { icon: 'pen', title: 'A blog post', text: 'Share news, tips or a story with your customers.' },
+          { icon: 'globe', title: 'An offer page', text: 'One page for one offer, with a way to sign up.' },
+          { icon: 'mail', title: 'An email', text: 'A newsletter or a message to your customers.' }
+        ];
+        function paintStarters(ideas) {
+          starters.innerHTML = '';
+          STARTERS.forEach(function (item, i) {
+            var button = el('button', 'starter-card');
+            button.type = 'button';
+            button.innerHTML = '<span class="starter-icon">' + icon(item.icon) + '</span>' +
+              '<span class="starter-title">' + esc(item.title) + '</span>' +
+              '<span class="starter-text">' + esc(item.text) + '</span>';
+            button.onclick = function () {
+              box.value = ideas[i] || item.title;
+              box.focus();
+              try { box.setSelectionRange(box.value.length, box.value.length); } catch (e) { /* old browser */ }
+            };
+            starters.appendChild(button);
+          });
+        }
+        paintStarters(starterIdeas(null));
+        studioProfile().then(function (prof) {
+          if (starters.isConnected) paintStarters(starterIdeas(prof));
+        });
+        card.appendChild(starters);
+        var again = el('div', 'starter-recent');
+        card.appendChild(again);
+        api('GET', '/api/deliverables?summary=1').then(function (d) {
+          var rows = (d.deliverables || []).slice().sort(function (a, b) {
+            return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+          }).slice(0, 3);
+          if (!rows.length || !again.isConnected) return;
+          again.appendChild(el('p', 'fine-print', 'Or continue with:'));
+          rows.forEach(function (row) {
+            var link = el('button', 'starter-recent-item');
+            link.type = 'button';
+            link.innerHTML = esc(row.title || 'Untitled') + ' <span class="fine-print">' +
+              esc(kindLabel(row.kind) || 'Draft') + '</span>';
+            link.onclick = function () {
+              api('GET', '/api/deliverables/' + row.id).then(function (full) {
+                if (full.deliverable) {
+                  setArtifact(full.deliverable, { announce: false });
+                  setTab('preview');
+                  welcome();
+                }
+              }).catch(function (e) { toast(e.message, false); });
+            };
+            again.appendChild(link);
+          });
+        }).catch(function () { /* the cards are enough */ });
+        thread.appendChild(card);
+        return;
       }
       paint(fallback.map(function (text) { return { title: text, action_text: text }; }));
       if (!editing) {
@@ -10345,6 +10801,7 @@
       opts = opts || {};
       var changed = (item && item.id) !== (activeArtifact && activeArtifact.id);
       activeArtifact = item || null;
+      syncCanvas();
       // Remember it outside the view: the route can be torn down at any moment, and a
       // reload or a tab switch must land back on this page.
       if (changed) writeStudioDraft(activeArtifact);
@@ -10362,7 +10819,7 @@
       // lose the link, because only a *change* was ever recorded on the session.
       if (activeArtifact && changed) rememberDraft();
       if (opts.announce && activeArtifact) {
-        toast('Draft #' + activeArtifact.id + ' is on the canvas', true);
+        toast(simple ? 'Opened ' + (activeArtifact.title || 'your page') : 'Draft #' + activeArtifact.id + ' is on the canvas', true);
       }
     }
 
@@ -10405,6 +10862,7 @@
     }
 
     function renderWatched() {
+      syncCanvas();
       var ids = Object.keys(watched);
       if (!ids.length) {
         liveSummary.textContent =
@@ -10673,7 +11131,7 @@
     function pickArtifact() {
       api('GET', '/api/deliverables').then(function (d) {
         var rows = (d.deliverables || []).slice(0, 60);
-        if (!rows.length) { toast('No drafts yet - ask the team for one', false); return; }
+        if (!rows.length) { toast(simple ? 'Nothing made yet. Ask for something first.' : 'No drafts yet - ask the team for one', false); return; }
         var options = rows.map(function (row) {
           return {
             value: String(row.id),
@@ -10681,14 +11139,14 @@
                    ' (' + row.kind + ', ' + row.status + ')'
           };
         });
-        formModal('Open a draft in the Studio', [
-          { name: 'draft', label: 'Draft', type: 'select', options: options,
+        formModal(simple ? 'Open something you made' : 'Open a draft in the Studio', [
+          { name: 'draft', label: simple ? 'What to open' : 'Draft', type: 'select', options: options,
             value: activeArtifact ? String(activeArtifact.id) : options[0].value }
         ], function (data, fail, ok) {
           var chosen = rows.filter(function (row) {
             return String(row.id) === String(data.draft);
           })[0];
-          if (!chosen) { fail('Choose a draft'); return; }
+          if (!chosen) { fail(simple ? 'Choose what to open' : 'Choose a draft'); return; }
           ok();
           setArtifact(chosen, { announce: true });
           setTab('preview');
@@ -10704,11 +11162,11 @@
     widthToggle.onclick = function () {
       previewMobile = !previewMobile;
       previewPane.className = 'studio-preview' + (previewMobile ? ' mobile' : '');
-      widthToggle.textContent = previewMobile ? 'Desktop' : 'Mobile';
+      widthToggle.textContent = previewMobile ? (simple ? 'Computer view' : 'Desktop') : (simple ? 'Phone view' : 'Mobile');
     };
     refresh.onclick = function () { refreshArtifact(); };
     openFull.onclick = function () {
-      if (!activeArtifact) { toast('Open a draft first', false); return; }
+      if (!activeArtifact) { toast(simple ? 'Open something first' : 'Open a draft first', false); return; }
       previewDeliverable(activeArtifact);
     };
     send.onclick = sendTurn;
@@ -11607,15 +12065,20 @@
       ? '<div><h2>Domains</h2><p class="muted">Point a domain at this server, watch each ' +
         'record go green, then go live. A certificate is only reported once the site ' +
         'actually answers over HTTPS.</p></div>'
-      : '<div><h2>Connect your domain</h2><p class="muted">Add these records where you ' +
-        'bought your domain, then press Check. We set up the secure website as soon as ' +
-        'they are live.</p></div>';
+      : '<div><h2>Connect your web address</h2><p class="muted">Copy these settings into ' +
+        'the website where you bought your address (like GoDaddy or Namecheap), then press ' +
+        'Check. Not comfortable doing this? Your agency can do it for you.</p></div>';
     // For a client this is one step of Website (the list lives there now), so it leads
     // back rather than standing as a separate section.
     if (!owner) {
-      var backToSite = el('button', 'btn btn-ghost', '← Back to Website');
+      var backToSite = el('button', 'btn btn-ghost', '\u2190 My website');
       backToSite.onclick = function () { location.hash = '#/app/sites'; };
       head.appendChild(backToSite);
+      if (canAdmin(state.user)) {
+        head.appendChild(askAgencyButton('domain', 'Ask my agency to do this',
+          'Ask your agency to connect your domain', 'Please connect my domain for me.',
+          'btn btn-primary'));
+      }
     }
     container.appendChild(head);
 
@@ -11623,6 +12086,8 @@
     // actually be written. A dry-run domain can show green DNS and still fail in the
     // browser, because provisioning only pretends to install the site block.
     var banner = el('div', 'panel-card mt');
+    // The heading already explains this to a client; the banner is the operator's status.
+    if (!owner) banner.hidden = true;
     container.appendChild(banner);
 
     // After a server move, a domain pointing at the old address looks healthy from here and
@@ -11679,8 +12144,11 @@
     function chip(status) {
       var map = { ok: 'badge-done', wrong: 'badge-failed', missing: 'badge-queued',
                   proxied: 'badge-running', unknown: 'badge-failed' };
+      // The operator reads the resolver's verdict; a client reads what to do about it.
+      var words = owner ? null : { ok: 'Done', wrong: 'Needs changing', missing: 'Not added yet',
+                                   proxied: 'Almost', unknown: 'Not checked yet' };
       return '<span class="badge ' + (map[status] || 'badge-queued') + '">' +
-        esc(status || 'unknown') + '</span>';
+        esc((words && words[status]) || status || 'unknown') + '</span>';
     }
 
     function copyText(text, btn) {
@@ -11803,7 +12271,7 @@
               ? '<br>Server IP: <b>' + esc(d.server_ip) + '</b>'
               : '<br>Set <code>SERVER_IP</code> so the DNS hints are accurate.') +
             '</div>'
-          : '<h3>Connecting your domain</h3><div class="muted">Add the records we show ' +
+          : '<h3>Connecting your address</h3><div class="muted">Add the settings we show ' +
             'at your domain provider. Once they are live, press Check and we will finish ' +
             'the secure setup.' + (d.server_ip
               ? '<br>Point the domain at <b>' + esc(d.server_ip) + '</b>.' : '') + '</div>';
@@ -11927,6 +12395,9 @@
 
       var provision = el('button', 'btn btn-primary btn-sm',
         owner ? 'Provision' : 'Publish website');
+      // With the setup open, the same two actions sit under the settings; a client should
+      // not be offered them twice on one screen.
+      if (!owner && isOpen) { provision.hidden = true; check.hidden = true; }
       provision.onclick = function () {
         provision.disabled = true;
         api('POST', '/api/sites/' + site.id + '/provision').then(function (d) {
@@ -11997,7 +12468,7 @@
             tr.innerHTML = '<td><span class="badge">' + esc(rec.type) + '</span></td>' +
               '<td>' + esc(rec.name) + '</td>' +
               '<td><code>' + esc(rec.value) + '</code>' +
-              (judged.note ? '<div class="fine-print">' + esc(judged.note) + '</div>' : '') +
+              (judged.note && owner ? '<div class="fine-print">' + esc(judged.note) + '</div>' : '') +
               '</td><td>' + chip(judged.status) + '</td>';
             var cell = el('td', 'row-actions');
             var copy = el('button', 'btn btn-ghost btn-sm', 'Copy');
@@ -12026,7 +12497,7 @@
               toast(probe.ok
                     ? (owner ? 'Live - certificate verified' : 'Your website is live.')
                     : (owner ? (probe.hint || ('DNS: ' + (report.reason || 'not pointed here')))
-                             : 'Your domain is not connected yet. Check the records above.'),
+                             : 'Not connected yet. Changes can take up to an hour to show up.'),
                     !!probe.ok);
               refresh();
             }).catch(function (e) { toast(e.message, false); })
@@ -12035,11 +12506,11 @@
           actions.appendChild(check);
 
           var live = el('button', 'btn btn-primary',
-            owner ? 'Go live' : 'Publish website');
+            owner ? 'Go live' : 'Put my website online');
           live.disabled = !report.ok;
           if (!report.ok) {
             live.title = owner ? (report.reason || 'DNS is not pointed here yet')
-                               : 'Your domain must be connected first';
+                               : 'Your address needs to be connected first';
           }
           live.onclick = function () {
             live.disabled = true;
@@ -12058,7 +12529,7 @@
 
           if (report.reason) {
             box.appendChild(el('p', 'form-error',
-              owner ? report.reason : 'Your domain is not connected yet.'));
+              owner ? report.reason : 'Your address is not connected yet.'));
           }
           var probe = d.probe || {};
           var cert;
@@ -12074,9 +12545,8 @@
                 'a failure yet.';
             }
           } else {
-            cert = probe.ok ? 'Security certificate ready.'
-                            : 'Security certificate pending — we finish this after your ' +
-                              'domain connects.';
+            cert = probe.ok ? 'Your website is secure (it shows a padlock in the browser).'
+                            : 'Once your address connects, we make it secure automatically.';
           }
           box.appendChild(el('p', 'fine-print', cert));
           if (owner && report.ok && !probe.ok) {
@@ -13576,7 +14046,11 @@
       description.value = draft.settings.description || '';
       description.placeholder = 'e.g. Tell us about your order and we reply within a day';
       description.oninput = function () { draft.settings.description = description.value; };
-      meta.appendChild(labelled('Intro line', description, 'Shown under the title.'));
+      // Name and type are what every form needs; the look, the wording around it and the
+      // contact mapping are More options, closed until someone wants them.
+      var extras = moreOptions('More options',
+        'Intro line, button, colour, thank-you message and contacts', null);
+      extras.body.appendChild(labelled('Intro line', description, 'Shown under the title.'));
       var second = el('div', 'form-row');
       var submit = el('input');
       submit.value = draft.settings.submit_label || '';
@@ -13588,12 +14062,12 @@
       brand.value = draft.settings.brand || '#4f46e5';
       brand.oninput = function () { draft.settings.brand = brand.value; };
       second.appendChild(labelled('Accent colour', brand));
-      meta.appendChild(second);
+      extras.body.appendChild(second);
       var success = el('input');
       success.value = draft.settings.success || '';
       success.placeholder = 'e.g. Thanks! We will be in touch soon.';
       success.oninput = function () { draft.settings.success = success.value; };
-      meta.appendChild(labelled('Thank-you message', success,
+      extras.body.appendChild(labelled('Thank-you message', success,
         'What people see after they submit.'));
 
       var contact = el('label', 'opt');
@@ -13605,7 +14079,8 @@
       };
       contact.appendChild(contactCheck);
       contact.appendChild(el('span', null, 'Add people who answer to Contacts'));
-      meta.appendChild(contact);
+      extras.body.appendChild(contact);
+      meta.appendChild(extras.node);
 
       // The API has always accepted settings.contact as {role: question id}. It only matters
       // when the questions are not obviously "name" and "email", so it is folded away.
@@ -13637,7 +14112,7 @@
         crmMap.appendChild(labelled(pair[1] + ' comes from', select));
       });
       fold.appendChild(crmMap);
-      meta.appendChild(fold);
+      extras.body.appendChild(fold);
       body.appendChild(meta);
 
       if (!draft.questions.length) {
@@ -14168,6 +14643,8 @@
     if (studioRoot && studioKept.node) { restoreStudio(app); return; }
 
     lastRoute = parts.join('/');
+    // Clients get simple mode: larger type, plain labels, one action at a time.
+    document.body.classList.toggle('simple-ui', !!state.user && !isOwner(state.user));
     if (previous === 'app/studio' && parts[0] === 'app' && parts[1] !== 'studio') {
       keepStudio(app);
     } else {
@@ -14293,6 +14770,8 @@
     else if (isSoonTab(tab)) view = viewSoon(tab);
     else view = viewDashboard();
 
+    var sectionTabs = area === 'app' ? clientSectionTabs(tab, rest) : null;
+    if (sectionTabs) content.appendChild(sectionTabs);
     content.appendChild(view);
   }
 
@@ -14301,9 +14780,15 @@
   // assistant nobody uses. Same endpoint as the Studio: it is a second door, not a
   // second brain.
   function assistOrb() {
-    var orb = el('button', 'assist-orb', '✦');
-    orb.title = 'Ask the AI';
-    orb.setAttribute('aria-label', 'Ask the AI');
+    // A symbol alone does not say what it does. A client sees the words.
+    var labelled = !!state.user && !isOwner(state.user);
+    var orb = el('button', 'assist-orb' + (labelled ? ' has-label' : ''), '✦');
+    if (labelled) {
+      orb.innerHTML = '<span aria-hidden="true">\u2726</span>' +
+        '<span class="assist-orb-label">Ask for help</span>';
+    }
+    orb.title = labelled ? 'Ask for help' : 'Ask the AI';
+    orb.setAttribute('aria-label', labelled ? 'Ask for help' : 'Ask the AI');
     document.body.appendChild(orb);
     var sheet = null;
 
@@ -14316,7 +14801,7 @@
       if (sheet) { closeAll(); return; }
       sheet = el('div', 'assist-sheet');
       var head = el('div', 'assist-head');
-      head.appendChild(el('strong', null, 'Ask the AI'));
+      head.appendChild(el('strong', null, labelled ? 'Ask for help' : 'Ask the AI'));
       var fresh = el('button', 'btn btn-ghost btn-sm', 'New');
       fresh.onclick = function () {
         // The only way to start a new thread. Typing, talking and the Studio all share
@@ -14355,6 +14840,14 @@
         input.value = text;
         input.focus();
       });
+      if (labelled && canAdmin(state.user)) {
+        // Some things are easier for a person to do: hand them to the agency.
+        var human = el('div', 'assist-human');
+        human.appendChild(el('span', 'fine-print', 'Rather a person did it?'));
+        human.appendChild(askAgencyButton('other', 'Ask my agency', 'Ask your agency for help',
+          '', 'btn btn-ghost btn-sm'));
+        sheet.appendChild(human);
+      }
       document.body.appendChild(sheet);
       input.focus();
 
@@ -14528,6 +15021,28 @@
   // fall back to its phone equivalent. `activate` is clicked first (a tab to switch to),
   // using the same first-visible rule.
   function studioTourSteps(voice) {
+    if (state.user && !isOwner(state.user)) {
+      // The simple Create page: the composer, the starting points, what happens next and
+      // where past requests live. `target: false` means a centred card, no highlight.
+      return [
+        { hash: '#/app/studio', target: '[data-tour="studio-composer"]',
+          title: 'Ask in plain words',
+          text: 'Type what you need, like “a page for our Christmas opening hours”.' +
+                (voice ? ' You can also press Talk and say it.' : '') },
+        { hash: '#/app/studio', target: '[data-tour="studio-starters"]',
+          title: 'Or pick a starting point',
+          text: 'Choose a blog post, an offer page or an email and we fill in a first idea ' +
+                'for you to change.' },
+        { hash: '#/app/studio', target: false,
+          title: 'Watch it being made',
+          text: 'What you asked for appears next to the chat as it is written. Ask for ' +
+                'changes until you are happy. Nothing goes live until you say so.' },
+        { hash: '#/app/studio', target: '[data-tour="studio-history"]',
+          title: 'Find it again later',
+          text: 'History keeps your past requests. Everything you made is also under My ' +
+                'content.' }
+      ];
+    }
     return [
       { hash: '#/app/studio',
         activate: '[data-tour="studio-mobile-chat"]',
@@ -14580,22 +15095,24 @@
                 'until every row is green, then go live.' }
       ];
     }
+    // A client's five places, each pointed at in the sidebar on a desktop.
+    function place(hash) { return '.sidebar a.side-item[href="' + hash + '"]'; }
     return [
       { hash: '#/app/studio', title: 'Ask for what you need',
-        text: 'Type or talk in plain English. The page you are working on stays on the ' +
-              'canvas beside the chat.' },
-      { hash: '#/app/sites', title: 'Your website',
-        text: 'Connect your domain and publish pages here. The secure certificate is ' +
-              'handled for you.' },
-      { hash: '#/app/library', title: 'Your content',
-        text: 'Blog posts, landing pages and emails live here, ready to review and publish.' },
-      { hash: '#/app/contacts', title: 'Your contacts',
-        text: 'Everyone who reaches you through a form or your chatbot is saved here.' },
-      { hash: '#/app/forms', title: 'Forms',
-        text: 'Build a form, share its link, and every answer arrives as a new contact.' },
-      { hash: '#/app/settings', title: 'Workspace settings',
-        text: 'Optional: send email from your own address, and choose how much the AI may ' +
-              'do in Analytics. Leave these alone and everything still works.' },
+        text: 'Type or talk in plain English. The page you are working on stays beside ' +
+              'the chat.' },
+      { hash: '#/app/dashboard', target: place('#/app/dashboard'), title: 'Home',
+        text: 'What is new since you last looked, and the one thing worth doing next.' },
+      { hash: '#/app/library', target: place('#/app/studio'), title: 'Create and My content',
+        text: 'Make something new under Create. Everything already made for you is in ' +
+              'the My content tab, ready to open and put live.' },
+      { hash: '#/app/sites', target: place('#/app/sites'), title: 'My website',
+        text: 'Your pages and your web address. Not sure how to connect it? Ask your ' +
+              'agency from there.' },
+      { hash: '#/app/contacts', target: place('#/app/contacts'), title: 'My customers',
+        text: 'Everyone who reached you through a form or your chatbot, in one list.' },
+      { hash: '#/app/profile', target: place('#/app/profile'), title: 'Settings',
+        text: 'Your business details, your team and your credits.' },
       { hash: '#/app/dashboard',
         target: ['.sidebar .bell-btn', '.topbar .bell-btn'],
         title: 'Stay up to date',
@@ -14775,6 +15292,7 @@
     }
 
     function stepTargets(step) {
+      if (step.target === false) return null;
       if (step.target) return step.target;
       // A page stop points at its own link in the sidebar.
       return step.hash ? '.sidebar a.side-item[href="' + step.hash + '"]' : null;
@@ -14902,7 +15420,7 @@
           }
         }
         var found = tourFind(stepTargets(step));
-        if (found || attempt >= 25) {
+        if (found || attempt >= 25 || step.target === false) {
           activeTarget = found;
           reveal();
           return;
@@ -14985,11 +15503,10 @@
       startTour(true, { skipStudio: true });
     });
     tourCardBody(card, {
-      label: 'Studio walkthrough',
-      title: 'You\u2019re ready to use the Studio',
-      text: 'Start with a plain request. The team works in the chat, keeps the page on ' +
-            'the canvas and asks before anything sensitive happens. Want a quick look at ' +
-            'the rest of your workspace?',
+      label: 'Quick tour',
+      title: 'You\u2019re ready to create',
+      text: 'Start with a plain request. Your AI team asks before anything goes live. ' +
+            'Want a quick look at the rest of your workspace?',
       secondary: [tourButton('btn-link tour-skip', 'Not now', done)],
       primary: [rest, start]
     });
@@ -15023,7 +15540,7 @@
 
   function runStudioTour(voice, onDone, showComplete) {
     runTour(studioTourSteps(voice), {
-      label: 'Studio walkthrough',
+      label: isOwner(state.user) ? 'Studio walkthrough' : 'Quick tour',
       voice: true,
       finishLabel: showComplete ? 'Done' : 'Finish',
       onFinish: function () {
@@ -15045,10 +15562,9 @@
   // replay it and a cleared localStorage cannot bring it back. The tour stays separate and
   // follows when the voice overlay closes.
   var INTRO_TEXT =
-    'Ask for anything - a page, an email, a whole site - and the team builds it in the ' +
-    'Studio, with the work on the canvas beside the chat. Website and Domains put a page on ' +
-    'your own domain and handle the secure certificate. Forms turn answers into leads, ' +
-    'and you choose when anything is sent.';
+    'Ask for anything in your own words - a page, an email, a whole website - and your ' +
+    'AI team makes it while you watch. Nothing goes live or gets sent until you say so, ' +
+    'and your agency is one click away if you get stuck.';
 
   function markOnboarded() {
     if (!state.user || state.user.onboarded_at) return;

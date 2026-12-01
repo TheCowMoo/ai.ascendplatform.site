@@ -29,7 +29,7 @@ KIND_PAGES = {
 }
 KIND_NOUNS = {
     "blog": "Blog post",
-    "funnel": "Landing page",
+    "funnel": "Offer page",
     "email": "Email",
     "website": "Web page",
     "proposal": "Proposal",

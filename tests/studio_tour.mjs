@@ -71,7 +71,7 @@ assert.ok(css.includes('.tour-card-sheet'), 'the phone sheet style exists');
 // Every step runner path: a person who cannot open a page is not sent there.
 const steps = source.slice(source.indexOf('function tourSteps()'),
                            source.indexOf('function tourStepAllowed'));
-assert.ok(steps.includes("'#/app/settings'"), 'settings is a client stop');
+assert.ok(steps.includes("place('#/app/profile')"), 'Settings is a client stop, pointed at in the sidebar');
 assert.ok(source.includes('tour = (tour || []).filter(tourStepAllowed)'), 'runTour filters steps');
 
 console.log('STUDIO TOUR OK - four anchors, phone tabs, spotlight, access filter, completion');
