@@ -506,7 +506,8 @@ def test_the_studio_page_is_wired():
     check("the strip shows the voice state", "phase-' + phase" in admin_js, True)
     check("the orb yields to the kept Studio",
           "studioKept.node && hash.indexOf" in admin_js, True)
-    check("the sidebar is grouped", "id: 'sites-group'" in admin_js, True)
+    # Website became one destination (Domains merged into it); Content is still a group.
+    check("the sidebar is grouped", "{ id: 'content', label: 'Content'" in admin_js, True)
     check("a group opens in place",
           "side-group" in admin_js and ".side-group" in css, True)
     check("children are first-class leaves", "function flattenNav(" in admin_js, True)

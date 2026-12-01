@@ -176,6 +176,13 @@ a:hover { color: var(--accent-700); }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .page-head h1, .page-head h2 { font-size: 22px; letter-spacing: -0.02em; }
 .page-head p { color: var(--ink-500); font-size: var(--fs-sm); margin-top: 4px; max-width: 68ch; }
+/* Narrow screens: the title and its sentence get their own full row and the buttons
+   wrap below. Without this, two header buttons squeezed the sentence into a one-word
+   column (the Studio header on a phone was ~700px tall). */
+@media (max-width: 720px) {
+  .page-head { flex-wrap: wrap; gap: 12px; }
+  .page-head > div:first-child { flex: 1 1 100%; }
+}
 
 /* ---------- Cards ---------- */
 /* One card treatment for the whole app: hairline, whisper shadow, and a hover
@@ -769,7 +776,29 @@ input[type=color] {
 /* ---------- Panel heads, row actions and inline form errors ---------- */
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .panel-head h3 { margin: 0; font-size: var(--fs-h3); }
-.row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+
+/* "⋯" overflow for a row's secondary actions (rowMenu in admin.js). */
+.row-menu { position: relative; }
+.row-menu > summary { list-style: none; cursor: pointer; min-width: 32px; text-align: center; }
+.row-menu > summary::-webkit-details-marker { display: none; }
+.row-menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 160px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2); padding: 4px; display: flex; flex-direction: column;
+}
+.row-menu-item {
+  background: none; border: 0; text-align: left; padding: 8px 10px; border-radius: 6px;
+  font: inherit; font-size: var(--fs-sm); color: var(--ink-700); cursor: pointer;
+}
+.row-menu-item:hover, .row-menu-item:focus-visible { background: var(--accent-50); }
+.row-menu-item.is-danger { color: var(--danger-700); }
+.row-menu-item.is-danger:hover { background: var(--danger-50); }
+
+/* Contacts: the embed code is a one-off setup task, folded below the list. */
+.contact-embed > summary { cursor: pointer; font-weight: 600; color: var(--ink-700); }
+.contact-embed[open] > summary { margin-bottom: 8px; }
+.contact-embed code { word-break: break-all; }
 .form-error { color: var(--danger-700); font-size: var(--fs-sm); min-height: 18px; }
 
 /* ---------- Deliverable preview and the in-tab AI composer ---------- */

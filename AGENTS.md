@@ -35,11 +35,11 @@ They are large and contain stale snapshots.
 
 | File | Approx. size | Rule |
 |---|---:|---|
-| `admin/admin.js` | ~10,900 lines | Search first, read a range. It contains every console screen. |
-| `app.py` | ~4,700 lines | Search route/service names, then read a range. |
-| `CONTEXT.md` | ~1,100 lines | Read only the relevant section. |
-| `SYSTEM_PLAN.md` | ~1,400 lines | Read only the relevant section. |
-| `admin/admin.css` | ~1,700 lines | Search by component/class. |
+| `admin/admin.js` | ~14,300 lines | Search first, read a range. It contains every console screen. |
+| `app.py` | ~7,000 lines | Search route/service names, then read a range. |
+| `CONTEXT.md` | ~1,300 lines | Read only the relevant section. |
+| `SYSTEM_PLAN.md` | ~1,700 lines | Read only the relevant section. |
+| `admin/admin.css` | ~1,900 lines | Search by component/class. |
 
 - Never read a whole large file just to orient yourself.
 - Search for a route path, function name, table name or UI label first.
@@ -52,12 +52,13 @@ They are large and contain stale snapshots.
 
 | Area | Primary files |
 |---|---|
-| Flask API, auth, routes | `app.py` |
+| Flask API, auth, routes | `app.py`, `routes/` (Blueprints: `bugs`, `media_ai`) |
+| Session, roles, tenant scope | `web_auth.py` (re-exported by `app.py`) |
 | FastAPI SSE/providers bridge | `asgi.py` |
 | Schema and query adapter | `db.py`, `alembic/versions/` |
 | Settings and scopes | `settings.py` |
 | Users, clients and roles | `orgs.py`, `user_service.py` |
-| Client workspace / Platform UI | `admin/admin.js`, `admin/admin.css`, `admin/index.html` |
+| Client workspace / Platform UI | `admin/admin.js`, `admin/views/*.js`, `admin/admin.css`, `admin/index.html` |
 | AI roster and team execution | `agents.py`, `llm.py`, `manager.py` |
 | Background jobs | `jobs.py`, `worker.py`, `scheduler.py` |
 | Agent tools | `tools/` |
@@ -67,6 +68,8 @@ They are large and contain stale snapshots.
 | CRM and forms | `contacts.py`, `forms.py`, `forms_engine.py`, `tools/forms.py`, `contact_sync.py` |
 | Analytics and GA4 | `analytics.py`, `site_logs.py`, `ga4.py`, `analytics_oauth.py` |
 | Billing / credits | `usage.py`, `rates.py` |
+| Scheduled email | `email_schedule.py` (+ `deliverables.py` send fields) |
+| Error tracking | `observability.py` (Sentry, off unless `SENTRY_DSN`) |
 | Email and invitations | `mail`, `platform_mail.py`, `notifications.py`, `invites.py` |
 | Operations docs | `docs/operations.md`, `deploy/` |
 
@@ -122,6 +125,15 @@ Detailed recipes and pitfalls are in `docs/ai/RECIPES.md`.
 
 ## Frontend rules
 
+- **Splitting the big files.** New or moved API routes go in a Blueprint module under
+  `routes/` (no url_prefix, guards from `web_auth`, listed in `routes/__init__.py`);
+  `routes/bugs.py` is the pattern. A console screen can move to `admin/views/<name>.js`
+  as a factory on `window.AscendViews` that receives the shell helpers; load it in
+  `index.html` before `admin.js`. `admin/views/bugs.js` is the pattern; preflight checks
+  the script tag and order. Move one area at a time and keep tests that read console
+  text pointed at all console sources.
+- No inline `<script>`, `on*=` attributes or `eval` in the console: it runs under
+  `script-src 'self'`. Every preview iframe must stay `sandbox=""`.
 - `admin/admin.js` is a no-build SPA. `AREAS` defines both sidebars; view functions render
   screens. Keep old hashes working when moving labels/groups.
 - Use the shared helpers (`el`, `api`, `formModal`, `toast`, `empty-state`, badges) instead

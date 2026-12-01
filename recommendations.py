@@ -159,6 +159,13 @@ def signals(org_id):
     }
 
 
+def _domain_href(site):
+    """The domain's own setup screen. A client's Domains list now lives inside Website,
+    so a card about one domain opens that domain's records directly."""
+    site_id = (site or {}).get("id")
+    return "#/app/domains/%s" % site_id if site_id else "#/app/sites"
+
+
 def _card(key, category, priority, title, why, action, href, evidence,
           audience="all"):
     return {
@@ -203,7 +210,7 @@ def candidates(signals):
             "Fix the website for %s" % broken[0].get("domain", "your domain"),
             "The last provisioning attempt for %s failed." % broken[0].get("domain", "the site"),
             "Help me fix the website for %s." % broken[0].get("domain", "my domain"),
-            "#/app/domains",
+            _domain_href(broken[0]),
             ["Provisioning status: error"]))
     elif pending:
         out.append(_card(
@@ -212,14 +219,14 @@ def candidates(signals):
             "The domain is saved but is not live yet.",
             "Check the DNS for %s and finish publishing the site." %
             pending[0].get("domain", "my domain"),
-            "#/app/domains", ["Site status: %s" % pending[0].get("status")]))
+            _domain_href(pending[0]), ["Site status: %s" % pending[0].get("status")]))
     elif not sites:
         out.append(_card(
             "get_site_live", "Website", 2,
             "Get your website live",
             "No domain is connected yet, so there is nothing for visitors to open.",
             "Help me connect my domain and publish a first page.",
-            "#/app/domains", ["No connected sites"]))
+            "#/app/sites", ["No connected sites"]))
     drafts = [item for item in (data.get("pages") or [])
               if item.get("kind") == "website" and item.get("status") == "draft"]
     if drafts:

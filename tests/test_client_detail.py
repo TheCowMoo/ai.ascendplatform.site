@@ -32,6 +32,19 @@ BETA_DOMAIN = "client-detail-beta-%s.test" % TAG
 STATE = {}
 
 
+
+def console_source(root):
+    """admin.js plus the view modules split out of it, as one text to search."""
+    import glob
+
+    parts = []
+    for path in [os.path.join(root, "admin", "admin.js")] + sorted(
+            glob.glob(os.path.join(root, "admin", "views", "*.js"))):
+        with open(path, encoding="utf-8") as handle:
+            parts.append(handle.read())
+    return "\n".join(parts)
+
+
 def login(email, password):
     client = appmod.app.test_client()
     response = client.post("/api/auth/login", json={"email": email, "password": password})
@@ -72,8 +85,7 @@ def setup():
 
 
 def test_the_page_has_six_url_addressable_tabs():
-    with open(os.path.join(ROOT, "admin", "admin.js"), encoding="utf-8") as handle:
-        script = handle.read()
+    script = console_source(ROOT)
     tabs = ["overview", "team", "websites", "usage", "support", "settings"]
     for tab in tabs:
         assert "id: '%s'" % tab in script, "%s tab is missing" % tab

@@ -97,15 +97,17 @@ def out(row, include_content=True):
         # A list of 200 drafts should not carry 200 full documents. The editor and
         # preview fetch the one row they need from /api/deliverables/<id>.
         item.pop("content", None)
-    for key in ("summary", "url", "slug"):
+    for key in ("summary", "url", "slug", "recipients", "send_result"):
         item[key] = item.get(key) or ""
+    # Internal scheduler bookkeeping; the card shows send_at and send_result.
+    item.pop("send_claimed_at", None)
     return item
 
 
 # The list projection: everything the cards use, without the document body.
 _LIST_COLUMNS = (
     "id, org_id, site_id, kind, title, slug, status, summary, url, job_id, "
-    "created_by, created_at, updated_at"
+    "created_by, created_at, updated_at, send_at, recipients, send_result"
 )
 
 
@@ -229,9 +231,91 @@ def _clean(data, partial=False):
     return kind, status, title
 
 
+MAX_RECIPIENTS = 50
+_EMAIL_RE = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
+
+
+def clean_recipients(value):
+    """A normalised ``"a@x.com, b@y.com"`` string, or DeliverableError.
+
+    Scheduled email goes to an explicit list. Sending to every contact would need an
+    unsubscribe flow first, so it is deliberately not offered here.
+    """
+    if isinstance(value, (list, tuple)):
+        parts = [str(v) for v in value]
+    else:
+        parts = re.split(r"[,;\n]+", str(value or ""))
+    seen, out_list = set(), []
+    for part in parts:
+        address = part.strip()
+        if not address:
+            continue
+        if not _EMAIL_RE.match(address):
+            raise DeliverableError("%r is not an email address" % address[:80])
+        if address.lower() not in seen:
+            seen.add(address.lower())
+            out_list.append(address)
+    if len(out_list) > MAX_RECIPIENTS:
+        raise DeliverableError("A scheduled email can go to at most %d recipients"
+                               % MAX_RECIPIENTS)
+    return ", ".join(out_list)
+
+
+def clean_send_at(value):
+    """UTC ``YYYY-MM-DD HH:MM:SS`` from an ISO timestamp, or ``None`` when blank.
+
+    The browser sends ``new Date(local).toISOString()`` (UTC, ``Z``). A value without a
+    zone is read as UTC, the same convention as every other stored timestamp.
+    """
+    import datetime as _dt
+
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        moment = _dt.datetime.fromisoformat(text.replace("Z", "+00:00").replace(" ", "T", 1))
+    except ValueError:
+        raise DeliverableError("send_at must be a date and time, e.g. 2026-12-24T09:00:00Z")
+    if moment.tzinfo is not None:
+        moment = moment.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+    return moment.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _schedule_values(data, existing, kind, status):
+    """The send columns to write, validated against the final kind and status.
+
+    Returns a dict of the columns to set (possibly empty). Any change to when, to whom
+    or whether an email is scheduled releases the previous claim, so a rescheduled
+    email is sent again rather than being treated as already handled.
+    """
+    existing = existing or {}
+    values = {}
+    if "recipients" in data:
+        values["recipients"] = clean_recipients(data.get("recipients"))
+    if "send_at" in data:
+        values["send_at"] = clean_send_at(data.get("send_at"))
+    recipients = values.get("recipients", existing.get("recipients") or "")
+    send_at = values.get("send_at", existing.get("send_at"))
+    if kind == "email" and status == "scheduled":
+        if not send_at:
+            raise DeliverableError("A scheduled email needs a send time")
+        if not recipients:
+            raise DeliverableError("A scheduled email needs at least one recipient")
+    rescheduled = (
+        values.get("recipients", existing.get("recipients")) != existing.get("recipients")
+        or values.get("send_at", existing.get("send_at")) != existing.get("send_at")
+        or (status == "scheduled" and existing.get("status") != "scheduled")
+    )
+    if rescheduled:
+        values["send_claimed_at"] = None
+        values["send_result"] = ""
+    return values
+
+
 def create_deliverable(data, org_id=None, created_by=None):
     data = data or {}
     kind, status, title = _clean(data)
+    schedule = _schedule_values(data, {}, kind, status)
     site_id = data.get("site_id")
     try:
         site_id = int(site_id) if site_id not in (None, "") else None
@@ -257,6 +341,10 @@ def create_deliverable(data, org_id=None, created_by=None):
             ),
         )
         deliverable_id = cur.lastrowid
+        if schedule.get("recipients") or schedule.get("send_at"):
+            conn.execute(
+                "UPDATE deliverables SET recipients = ?, send_at = ? WHERE id = ?",
+                (schedule.get("recipients") or "", schedule.get("send_at"), deliverable_id))
     item = get_deliverable(deliverable_id)
     _record_version(item, job_id=data.get("job_id"))
     return item
@@ -343,9 +431,13 @@ def update_deliverable(deliverable_id, data):
     merged = dict(existing)
     merged.update({k: v for k, v in data.items() if k in TEXT_FIELDS or k in ("kind", "site_id")})
     kind, status, title = _clean(merged, partial=True)
+    schedule = _schedule_values(data, existing, kind, status)
 
     sets = ["kind = ?", "status = ?", "title = ?", "updated_at = ?"]
     values = [kind, status, title, now_str()]
+    for field, value in schedule.items():
+        sets.append("%s = ?" % field)
+        values.append(value)
     for field in ("slug", "summary", "content", "url"):
         if field in data:
             sets.append("%s = ?" % field)

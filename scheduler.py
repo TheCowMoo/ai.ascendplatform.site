@@ -26,6 +26,7 @@ _started = False
 # sharing a lock would silently stop one of them.
 TICK_LOCK_KEY = 20261127
 SYNC_LOCK_KEY = 20261128
+EMAIL_LOCK_KEY = 20261201
 
 
 def scheduler_enabled():
@@ -132,6 +133,14 @@ def _run_tick_tasks(verify=True):
 
         automations.run_due()
         automations.wake_due()
+    except Exception:
+        pass
+    try:
+        import email_schedule
+
+        queued = email_schedule.run_due()
+        if queued:
+            print("[scheduler] queued %d scheduled email(s)" % queued)
     except Exception:
         pass
     try:
@@ -382,7 +391,42 @@ def start_verifier():
             time.sleep(interval * 60)
 
     threading.Thread(target=_tick, name="site-verify", daemon=True).start()
+    _start_email_loop()
     return True
+
+
+def email_interval_seconds():
+    """How often scheduled email is checked; the hourly tick is too coarse for a send time."""
+    try:
+        value = int(os.environ.get("EMAIL_SCHEDULE_SECONDS") or 60)
+    except ValueError:
+        value = 60
+    return max(15, value)
+
+
+def _start_email_loop():
+    """A one-minute loop for due scheduled email, single-owner like the tick.
+
+    The claim in ``email_schedule.claim`` is atomic, so even two owners could not send
+    the same email twice; the lock just avoids the duplicate queries.
+    """
+    interval = email_interval_seconds()
+
+    def _loop_email():
+        while True:
+            try:
+                with db.advisory_lock(EMAIL_LOCK_KEY) as owned:
+                    if owned:
+                        import email_schedule
+
+                        queued = email_schedule.run_due()
+                        if queued:
+                            print("[scheduler] queued %d scheduled email(s)" % queued)
+            except Exception as exc:  # pragma: no cover - defensive
+                print("[scheduler] email loop crashed: %s: %s" % (type(exc).__name__, exc))
+            time.sleep(interval)
+
+    threading.Thread(target=_loop_email, name="email-schedule", daemon=True).start()
 
 
 def start():

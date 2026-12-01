@@ -19,7 +19,15 @@ sys.path.insert(0, ROOT)
 # Suites must never send real lead notices from a developer's configured mailbox.
 os.environ.setdefault("NOTIFICATIONS_ENABLED", "0")
 
+SUITE_TIMEOUT = int(os.environ.get("PREFLIGHT_SUITE_TIMEOUT") or 300)
+
 FAST_SUITES = (
+    "test_policy",
+    "test_widget_fallback",
+    "test_observability",
+    "test_email_schedule",
+    "test_media_describe",
+    "smoke_tenancy",
     "test_model_info",
     "test_db_dialect",
     "test_migrations",
@@ -136,7 +144,7 @@ def check_worker_tasks():
     if not shutil.which("git") and os.name != "nt":
         pass    # keep going: this check needs no git
     expected = {"agent_team", "automation", "build", "chat", "contact_sync", "echo",
-                "site_provision", "site_review"}
+                "scheduled_email", "site_provision", "site_review"}
     code = (
         "import json, os\n"
         "os.environ.pop('ALLOW_LIVE_ACTIONS', None)\n"
@@ -274,10 +282,19 @@ def check_icons():
         return
     import re
 
-    with open(js_path, encoding="utf-8") as handle:
-        script = handle.read()
+    import glob
+
+    script = ""
+    for path in [js_path] + sorted(glob.glob(os.path.join(ROOT, "admin", "views", "*.js"))):
+        with open(path, encoding="utf-8") as handle:
+            script += handle.read() + "\n"
     with open(html_path, encoding="utf-8") as handle:
         page = handle.read()
+    # Every view module must be loaded by the shell, before admin.js.
+    for path in sorted(glob.glob(os.path.join(ROOT, "admin", "views", "*.js"))):
+        tag = '<script src="/admin/views/%s"></script>' % os.path.basename(path)
+        assert tag in page, "index.html does not load %s" % os.path.basename(path)
+        assert page.index(tag) < page.index('<script src="/admin/admin.js"></script>'),             "%s must load before admin.js" % os.path.basename(path)
     used = set(re.findall(r"icon: '([a-z0-9-]+)'", script))
     used |= set(re.findall(r"icon\('([a-z0-9-]+)'\)", script))
     have = set(re.findall(r'id="i-([a-z0-9-]+)"', page))
@@ -287,8 +304,12 @@ def check_icons():
 
 
 def check_js():
+    import glob
+
     paths = [os.path.join(ROOT, "admin", "admin.js"),
              os.path.join(ROOT, "admin", "voice.js")]
+    # View modules split out of admin.js; each must parse and load before admin.js.
+    paths += sorted(glob.glob(os.path.join(ROOT, "admin", "views", "*.js")))
     paths = [path for path in paths if os.path.exists(path)]
     if not paths:
         return
@@ -394,16 +415,28 @@ def check_js():
 
 
 def check_suites():
+    # Each suite is timed and capped, and every line is flushed, so a hung suite is
+    # named in the output instead of the whole gate going silent until CI kills it.
+    import time
+
     failures = []
     for name in FAST_SUITES:
-        result = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "tests", name + ".py")],
-            cwd=ROOT, capture_output=True, text=True,
-        )
-        status = "ok" if result.returncode == 0 else "FAILED"
-        print("  %-22s %s" % (name, status))
-        if result.returncode != 0:
-            failures.append((name, (result.stdout or "") + (result.stderr or "")))
+        started = time.time()
+        try:
+            result = subprocess.run(
+                [sys.executable, os.path.join(ROOT, "tests", name + ".py")],
+                cwd=ROOT, capture_output=True, text=True, timeout=SUITE_TIMEOUT,
+            )
+            code, output = result.returncode, (result.stdout or "") + (result.stderr or "")
+        except subprocess.TimeoutExpired as exc:
+            code = -1
+            output = "timed out after %ds\n%s" % (SUITE_TIMEOUT, (
+                exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes)
+                else (exc.stdout or "")))
+        status = "ok" if code == 0 else ("TIMEOUT" if code == -1 else "FAILED")
+        print("  %-26s %-7s %5.1fs" % (name, status, time.time() - started), flush=True)
+        if code != 0:
+            failures.append((name, output))
     if failures:
         for name, output in failures:
             print("\n--- %s ---\n%s" % (name, output[-1500:]))

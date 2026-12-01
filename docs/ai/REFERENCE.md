@@ -241,6 +241,30 @@ and is rate-limited per caller. `_client_ip()` trusts `X-Real-IP` (Caddy overwri
 with `{remote_host}`) and never the first `X-Forwarded-For` value. `MAX_REQUEST_BYTES`
 is the larger global ceiling that media uploads need.
 
+- The widget builds model context only from turns stored for its `conversation_id`
+  (`load_history`); a posted `history` is validated for old widgets but never used, so a
+  visitor cannot forge assistant turns. It calls `usage.guard()` before the model, so
+  `USAGE_ENFORCE=hard` refuses it at zero credits like any agent run.
+- Rate limits (`_rate_ok`) use a Redis fixed-window counter shared by both workers when
+  `JOB_BACKEND=redis`, and fall back to per-process memory if Redis is unreachable.
+- CORS is limited to `/api/chat`, `/api/bots/<id>/public`, `/api/public/*` and
+  `/widget.js`, without credentials. The console API sends no CORS headers.
+- `/artifacts/*` never serves the uploaded-media folder; media goes through `/media/`,
+  which checks the row, forces `nosniff` and downloads documents.
+- The console sends `CONSOLE_CSP` (`script-src 'self'`, no inline/eval, `object-src
+  'none'`, `base-uri`/`form-action`/`frame-ancestors 'self'`). Draft previews are
+  `srcdoc` iframes that inherit it; every one must stay `sandbox=""` (scripts never run
+  there), and img/style/font sources stay open for their CDN assets. Do not add inline
+  `<script>`, `on*=` attributes or `eval` to the console; `test_public_limits` pins this.
+- Widget replies fall back DeepSeek -> Gemini -> Claude (OpenAI-compatible endpoints,
+  `widget_completion`); usage is billed to the provider that answered.
+- Email deliverables with `status=scheduled`, `send_at` (UTC) and `recipients` (max 50)
+  are sent by `email_schedule.py`: a one-minute scheduler loop claims each once and
+  queues a `scheduled_email` job that sends through the normal `send_email` tool and
+  approval gate (dry-run -> back to draft; failure -> failed with `send_result`).
+- `observability.py` reports errors to Sentry only when `SENTRY_DSN` is set, scrubbing
+  cookies, bodies, credential headers and secret-looking variables.
+
 `/api/health` is a liveness probe only (`status`, `brand`). It does not expose counts,
 the job backend or the database engine. FastAPI's `/api/docs` and
 `/api/openapi.json` are off unless `API_DOCS=1`; the schema describes every route and
@@ -248,7 +272,7 @@ parameter and needs no session.
 
 - Platform scope: model/provider keys, Pexels, safety/actions, platform email/GHL,
   OAuth client credentials, hosting, usage policy, infrastructure.
-- Client scope: the client-visible SMTP group (`Email (SMTP)`) and
+- Client scope: the client-visible SMTP group (`Send email from your own address`) and
   `ANALYTICS_AUTONOMY` / `ANALYTICS_ALERTS_ENABLED`. `GHL_CLIENT_*` is a
   backend-only per-client integration and must never appear in a client panel or write.
 - Structural, `.env` only: `DATABASE_URL`, `SECRET_KEY`, `JOB_BACKEND`, `REDIS_URL`,
@@ -261,9 +285,21 @@ a secret, token or provider key into a URL, log line or client-facing error.
 
 `admin/admin.js` is a no-build SPA:
 
-- `AREAS.app` and `AREAS.platform` define nav groups and leaves. Client admins and
-  members render a Studio-first workspace menu with one **More** disclosure; the platform
-  owner keeps the full grouped workspace nav for cross-client work.
+- `AREAS.app` and `AREAS.platform` define nav groups and leaves. Everyone gets the
+  grouped workspace nav (Studio, Home, Website, Content, Leads, Account; the active group
+  open). Website is one destination: a client's old `#/app/domains` list link redirects
+  to `#/app/sites`, and a domain's setup screen (`#/app/domains/<id>`) opens from Website,
+  shows only that domain, and keeps Website highlighted. The fleet DNS audit and the
+  second add-domain form on that screen are operator-only.
+- Client language rules: no raw storage values (status enums, kind names, ids, UTC
+  stamps) on client screens. Use `kindLabel`, `friendlySiteStatus`, `friendlyEvidence`
+  and `shortTime`/`fmtDate`; operator-only detail is gated on `isOwner(state.user)`.
+- Client Team adds people by invitation only; "+ Add person" (setting someone's
+  password) is the operator's support path.
+- Media uploads pre-fill alt text from the file name; "Suggest with AI"
+  (`POST /api/media/suggest-text`, `routes/media_ai.py` -> `media_describe.py`) sends a
+  downscaled JPEG to the first configured vision provider under the credit guard and
+  falls back to the file name. Nothing is stored by the suggestion.
 - `/api/deliverables` and `/api/sites` accept `summary=1`: list metadata only, without
   the document/page HTML. Dashboards and pickers use it; the editor and preview fetch
   the one row they open from `/api/deliverables/<id>` or `/api/sites/<id>`.

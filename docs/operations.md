@@ -23,10 +23,40 @@ Suggested root cron entry:
 15 2 * * * cd /opt/ascendplatform && BACKUP_PASSPHRASE_FILE=/etc/ascendplatform-backup.pass BACKUP_DIR=/var/backups/ascendplatform bash ./deploy/backup.sh >>/var/log/ascend-backup.log 2>&1
 ```
 
-Then copy the newest archive and its `.sha256` to encrypted off-site storage. The
-script keeps 30 days by default (`BACKUP_RETENTION_DAYS`). A backup that has never been
-restored is only a hope; run the restore drill below before the first client and then
+The script keeps 30 days by default (`BACKUP_RETENTION_DAYS`).
+
+### Off-site copy
+
+Install [rclone](https://rclone.org), run `rclone config` once as root to create a remote
+(S3, Backblaze B2, Google Drive, SFTP…), and add `BACKUP_REMOTE` to the cron line, for
+example `BACKUP_REMOTE=b2:ascend-backups/prod`. After each backup the script copies the
+encrypted archive and its `.sha256`, checks the remote size matches, and applies the
+same retention off-site. It refuses to copy an unencrypted archive. A failed copy exits
+non-zero (6 = rclone missing, 7 = copy failed) and keeps the local file.
+
+### Nightly restore check
+
+`deploy/verify-backup.sh` proves the newest backup is usable without touching the live
+database: checksum, decryption, required contents (`db.dump`, `artifacts`, `sites`,
+`Caddyfile`), and `pg_restore --list` reading the dump inside the `db` container. It
+also fails when the newest backup is older than `BACKUP_MAX_AGE_HOURS` (default 30), so
+a backup cron that silently stopped is caught.
+
+```cron
+45 2 * * * cd /opt/ascendplatform && BACKUP_PASSPHRASE_FILE=/etc/ascendplatform-backup.pass BACKUP_DIR=/var/backups/ascendplatform bash ./deploy/verify-backup.sh >>/var/log/ascend-backup.log 2>&1
+```
+
+Alert on a non-zero exit (or on `VERIFY FAILED` in the log). The nightly check is not a
+full restore; still run the restore drill below before the first client and then
 quarterly.
+
+## Error tracking
+
+Set `SENTRY_DSN` in `.env` (and optionally `SENTRY_ENVIRONMENT`,
+`SENTRY_TRACES_SAMPLE_RATE`) to report unhandled errors from the app, the ASGI bridge
+and the worker, plus unexpected job failures, tagged with the release commit. It is off
+when unset. `observability.py` strips cookies, request bodies, query strings, credential
+headers, user IP/email and secret-looking variables before anything is sent.
 
 ## Restore drill
 

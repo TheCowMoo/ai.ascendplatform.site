@@ -246,7 +246,8 @@ def test_api_permissions_and_branding():
     check("a member cannot start a sync", denied.status_code, 403)
     check("the API starts a sync", started.status_code, 202)
     check("and returns a job id", (started.get_json() or {}).get("job_id"), 42)
-    check("the button is branded", "Sync with AscendPlatform" in open(
+    # Named after the configurable brand, and hidden until the agency connects it.
+    check("the button is branded", "'Sync with ' + BRAND" in open(
         os.path.join(ROOT, "admin", "admin.js"), encoding="utf-8").read(), True)
     script = open(os.path.join(ROOT, "admin", "admin.js"), encoding="utf-8").read()
     check("the old provider label is absent", "Sync with GoHighLevel" not in script, True)

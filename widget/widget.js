@@ -209,7 +209,18 @@
 
   function init(config) {
     var ui = build(config);
-    var conversationId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    // The server rebuilds context from this id, so it must not be guessable.
+    var conversationId = (function () {
+      try {
+        var bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        return Array.prototype.map.call(bytes, function (b) {
+          return ('0' + b.toString(16)).slice(-2);
+        }).join('');
+      } catch (e) {
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+    })();
     var history = [];
 
     if (config.welcome_message) appendMessage(ui.messages, 'bot', config.welcome_message);

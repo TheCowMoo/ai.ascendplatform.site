@@ -764,6 +764,12 @@ deliverables = Table(
     Column("created_by", Integer),
     _created_at(),
     Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    # Scheduled email (migration 0047): UTC send time, comma-separated recipients, the
+    # scheduler's one-time claim, and what the send reported.
+    Column("send_at", Text),
+    Column("recipients", Text, nullable=False, server_default=_literal("")),
+    Column("send_claimed_at", Text),
+    Column("send_result", Text, nullable=False, server_default=_literal("")),
 )
 
 Index("idx_deliverables_org_updated", deliverables.c.org_id, deliverables.c.updated_at)
@@ -1664,6 +1670,11 @@ _ADDITIVE_COLUMNS = (
     # migrated one without sending long-standing clients through a new wizard.
     ("orgs", "setup_completed_at", "setup_completed_at TEXT"),
     ("orgs", "setup_dismissed_at", "setup_dismissed_at TEXT"),
+    # Scheduled email (migration 0047).
+    ("deliverables", "send_at", "send_at TEXT"),
+    ("deliverables", "recipients", "recipients TEXT NOT NULL DEFAULT ''"),
+    ("deliverables", "send_claimed_at", "send_claimed_at TEXT"),
+    ("deliverables", "send_result", "send_result TEXT NOT NULL DEFAULT ''"),
 
     ("jobs", "org_id", "org_id INTEGER"),
     ("jobs", "deliverable_id", "deliverable_id INTEGER"),

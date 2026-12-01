@@ -11,8 +11,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --upgrade pip && pip install -r requirements.txt
+# constraints.txt is the exact, tested version set (generated on Linux/Python 3.12 by
+# tools/lock_deps.sh or the CI "lock" artifact). requirements.txt says what we need;
+# the constraints say which versions, so two builds months apart install the same thing.
+COPY requirements.txt constraints.tx[t] ./
+RUN pip install --upgrade pip     && if [ -f constraints.txt ]; then          pip install -r requirements.txt -c constraints.txt;        else          pip install -r requirements.txt;        fi
 
 COPY . .
 

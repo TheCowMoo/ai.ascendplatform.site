@@ -40,8 +40,17 @@ def name(node):
 
 
 def flask_routes():
+    """Routes from app.py plus every Blueprint module in routes/."""
+    rows = _flask_routes_in(ROOT / "app.py", "app.py")
+    for path in sorted((ROOT / "routes").glob("*.py")):
+        if path.name != "__init__.py":
+            rows += _flask_routes_in(path, "routes/" + path.name)
+    return rows
+
+
+def _flask_routes_in(source, label):
     rows = []
-    tree = ast.parse(read(ROOT / "app.py"))
+    tree = ast.parse(read(source))
     for node in tree.body:
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -64,7 +73,7 @@ def flask_routes():
             if node.name == "google_analytics_oauth_callback":
                 auth_text = "login (manual session check)"
             rows.append((path, "/".join(sorted(methods)),
-                         auth_text, node.name, "app.py"))
+                         auth_text, node.name, label))
     return rows
 
 

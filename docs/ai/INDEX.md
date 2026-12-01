@@ -142,6 +142,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE | `/api/media/<int:media_id>` | client_admin | `delete_media` | `app.py` |
 | GET | `/api/media/<int:media_id>` | login | `get_media` | `app.py` |
 | PUT | `/api/media/<int:media_id>` | client_admin | `update_media` | `app.py` |
+| POST | `/api/media/suggest-text` | client_admin | `media_suggest_text` | `routes/media_ai.py` |
 | GET | `/api/onboarding` | login | `get_onboarding` | `app.py` |
 | POST | `/api/onboarding/complete` | client_admin | `complete_onboarding` | `app.py` |
 | POST | `/api/onboarding/dismiss` | client_admin | `dismiss_onboarding` | `app.py` |
@@ -153,11 +154,11 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/orgs/<int:org_id>/credits` | owner | `add_org_credits` | `app.py` |
 | GET | `/api/orgs/<int:org_id>/usage` | owner | `org_usage` | `app.py` |
 | POST | `/api/orgs/<int:org_id>/users` | owner | `add_org_user` | `app.py` |
-| GET | `/api/platform/bugs` | owner | `platform_bugs` | `app.py` |
-| POST | `/api/platform/bugs` | owner | `platform_create_bug` | `app.py` |
-| GET | `/api/platform/bugs/<int:bug_id>` | owner | `platform_get_bug` | `app.py` |
-| PUT | `/api/platform/bugs/<int:bug_id>` | owner | `platform_update_bug` | `app.py` |
-| POST | `/api/platform/bugs/<int:bug_id>/comments` | owner | `platform_add_bug_comment` | `app.py` |
+| GET | `/api/platform/bugs` | owner | `platform_bugs` | `routes/bugs.py` |
+| POST | `/api/platform/bugs` | owner | `platform_create_bug` | `routes/bugs.py` |
+| GET | `/api/platform/bugs/<int:bug_id>` | owner | `platform_get_bug` | `routes/bugs.py` |
+| PUT | `/api/platform/bugs/<int:bug_id>` | owner | `platform_update_bug` | `routes/bugs.py` |
+| POST | `/api/platform/bugs/<int:bug_id>/comments` | owner | `platform_add_bug_comment` | `routes/bugs.py` |
 | GET | `/api/platform/domains` | owner | `platform_domains` | `app.py` |
 | GET | `/api/platform/email` | owner | `platform_email_status` | `app.py` |
 | POST | `/api/platform/email/send-test` | owner | `platform_email_send_test` | `app.py` |
@@ -262,12 +263,12 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `PEXELS_MAX_BYTES` | Maximum download size (bytes) | platform | no | Stock photography |
 | `ALLOW_LIVE_ACTIONS` | Allow live actions | platform | no | Safety & approvals |
 | `APPROVAL_TIMEOUT` | Approval timeout (seconds) | platform | no | Safety & approvals |
-| `SMTP_HOST` | SMTP host | client | no | Email (SMTP) |
-| `SMTP_PORT` | SMTP port | client | no | Email (SMTP) |
-| `SMTP_USER` | SMTP username | client | no | Email (SMTP) |
-| `SMTP_PASS` | SMTP password | client | yes | Email (SMTP) |
-| `SMTP_FROM` | From address | client | no | Email (SMTP) |
-| `SMTP_TLS` | Use STARTTLS | client | no | Email (SMTP) |
+| `SMTP_HOST` | Mail server (SMTP host) | client | no | Send email from your own address |
+| `SMTP_PORT` | Port | client | no | Send email from your own address |
+| `SMTP_USER` | Username | client | no | Send email from your own address |
+| `SMTP_PASS` | Password | client | yes | Send email from your own address |
+| `SMTP_FROM` | Send as | client | no | Send email from your own address |
+| `SMTP_TLS` | Secure connection (STARTTLS) | client | no | Send email from your own address |
 | `GHL_CLIENT_API_TOKEN` | GoHighLevel API token | client | yes | Client email (GoHighLevel) |
 | `GHL_CLIENT_LOCATION_ID` | Location ID | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_API_VERSION` | API version | client | no | Client email (GoHighLevel) |
@@ -296,8 +297,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GA4_ACCOUNT_TICKET_REDIRECT_URI` | Google account setup redirect URI | platform | no | Analytics |
 | `GA4_SERVICE_ACCOUNT_KEY_PATH` | GA4 service-account key path | platform | no | Analytics |
 | `GA4_SERVICE_ACCOUNT_EMAIL` | GA4 service-account email | platform | no | Analytics |
-| `ANALYTICS_AUTONOMY` | Let the AI change GA4 and Tag Manager | client | no | Analytics automation |
-| `ANALYTICS_ALERTS_ENABLED` | Enable analytics alerts | client | no | Analytics automation |
+| `ANALYTICS_AUTONOMY` | Let the AI set up Google Analytics for me | client | no | Website statistics |
+| `ANALYTICS_ALERTS_ENABLED` | Tell me about big changes in my traffic | client | no | Website statistics |
 | `SERVER_IP` | Public IP of this server | platform | no | Servers & hosting |
 | `SSH_TIMEOUT` | SSH connect timeout (seconds) | platform | no | Servers & hosting |
 | `SSH_CMD_TIMEOUT` | SSH command timeout (seconds) | platform | no | Servers & hosting |
@@ -386,6 +387,12 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 
 ## Preflight suites
 
+- `test_policy`
+- `test_widget_fallback`
+- `test_observability`
+- `test_email_schedule`
+- `test_media_describe`
+- `smoke_tenancy`
 - `test_model_info`
 - `test_db_dialect`
 - `test_migrations`
@@ -506,6 +513,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_dns_records`
 - `test_docs_gate`
 - `test_domain_removal`
+- `test_email_schedule`
 - `test_fetch_page`
 - `test_form_hosting`
 - `test_form_logic`
@@ -520,8 +528,10 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_manager_questions`
 - `test_marketing_tools`
 - `test_markup_calls`
+- `test_media_describe`
 - `test_migrations`
 - `test_model_info`
+- `test_observability`
 - `test_onboarding_setup`
 - `test_opportunity_sync`
 - `test_password_reset`
@@ -542,6 +552,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_suggestions`
 - `test_usage`
 - `test_user_management`
+- `test_widget_fallback`
 - `test_workspace_sync`
 
 ## UI navigation entries
@@ -554,9 +565,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `analytics` | Analytics |
 | `usage` | Usage |
 | `jobs` | Jobs |
-| `sites-group` | Website |
 | `sites` | Website |
-| `domains` | Domains |
 | `content` | Content |
 | `blogs` | Blog posts |
 | `funnels` | Landing pages |
@@ -591,7 +600,6 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `viewAnalytics`
 - `viewAutomations`
 - `viewBots`
-- `viewBugTracker`
 - `viewClient`
 - `viewClientSettings`
 - `viewClients`

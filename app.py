@@ -34,6 +34,12 @@ try:
 except ImportError:
     pass
 
+# Error tracking starts before the app is built so Flask's integration hooks in; it
+# is a no-op unless SENTRY_DSN is set (see observability.py for what is scrubbed).
+import observability
+
+observability.init("app")
+
 from db import (get_connection, init_db, new_bot_id, IntegrityError, now_str,
                 days_ago, seed_lock, PLATFORM_ORG)
 import meta as meta_api
@@ -73,7 +79,16 @@ app = Flask(__name__, static_folder=None)
 # When this process started: /api/version exposes it, because a container that was never
 # recreated after a deploy is otherwise invisible - the code looks new, the process is old.
 app.booted_at = __import__("time").time()
-CORS(app)
+# Cross-origin access only where a page we do not host has to call in: the chat
+# widget, its public bot profile, public forms/lead capture and the widget script.
+# The console API is same-origin and gets no CORS headers at all.
+# flask-cors keys are regular expressions matched from the start of the path.
+CORS(app, resources={
+    r"/api/chat$": {},
+    r"/api/bots/[^/]+/public$": {},
+    r"/api/public/.*": {},
+    r"/widget\.js$": {},
+})
 
 # These are read per call rather than captured at import, so a change made in the
 # Settings tab applies to the next request without restarting the app.
@@ -206,6 +221,65 @@ def get_client():
         _client_cache.clear()
         _client_cache[(api_key, base_url)] = cached
     return cached
+
+
+# Fallback order for the widget/Meta chat path. DeepSeek stays first (it is the
+# configured default); the others are reached through their OpenAI-compatible
+# endpoints, so one code path serves all three and a single provider outage no longer
+# takes every client's chatbot down.
+WIDGET_FALLBACKS = (
+    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/"),
+    ("anthropic", "https://api.anthropic.com/v1/"),
+)
+_fallback_cache = {}
+
+
+def widget_providers():
+    """``[(provider, client, model), ...]`` in the order the widget should try them."""
+    import llm
+
+    chain = []
+    primary = get_client()
+    if primary is not None:
+        chain.append(("deepseek", primary, deepseek_config()[2]))
+    for provider, default_base in WIDGET_FALLBACKS:
+        spec = llm.PROVIDERS.get(provider) or {}
+        api_key = llm._env(spec.get("env_key", "")) if spec else ""
+        if not api_key:
+            continue
+        base_url = (llm._env(spec["base_url_env"]) if spec.get("base_url_env") else "") \
+            or default_base
+        model = llm._resolve_model(spec)
+        key = (provider, api_key, base_url)
+        client = _fallback_cache.get(key)
+        if client is None:
+            client = OpenAI(api_key=api_key, base_url=base_url, max_retries=0, timeout=30)
+            _fallback_cache[key] = client
+        chain.append((provider, client, model))
+    return chain
+
+
+def widget_completion(messages, label="widget"):
+    """``(response, provider, model)`` from the first provider that answers.
+
+    Raises the last provider's error when every one fails, or RuntimeError when none
+    is configured.
+    """
+    chain = widget_providers()
+    if not chain:
+        raise RuntimeError("No chat provider is configured")
+    last_error = None
+    for provider, client, model in chain:
+        try:
+            resp = client.chat.completions.create(
+                model=model, messages=messages, temperature=0.2, max_tokens=800)
+            if last_error is not None:
+                app.logger.warning("%s answered after a fallback: %s", label, last_error)
+            return resp, provider, model
+        except Exception as exc:
+            last_error = exc
+            app.logger.warning("%s provider %s failed: %s", label, provider, exc)
+    raise last_error
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are {assistant_name}, a helpful support assistant for {name}. "
@@ -357,175 +431,36 @@ def _extract_webhook_payload(reply):
     return payload, "\n".join(cleaned).strip()
 
 
-def _refresh_session(user):
-    """Keep the signed session's identity hints in step with the user row."""
-    session["user_id"] = user["id"]
-    session["role"] = user["role"]
-    session["name"] = user["name"]
-    session["email"] = user["email"]
-    session["org_id"] = user["org_id"]
+# Session identity, roles and tenant scope live in web_auth.py so route modules
+# can share them; re-exported here so app.<name> keeps working everywhere.
+from web_auth import (  # noqa: E402,F401
+    _refresh_session,
+    _session_account,
+    login_required,
+    OWNER_ROLE,
+    CLIENT_ADMIN_ROLE,
+    MEMBER_ROLE,
+    ROLES,
+    MIN_PASSWORD_LEN,
+    STUDIO_TOUR_VERSION,
+    LEGACY_OWNER_ROLE,
+    current_org,
+    is_owner_role,
+    is_owner,
+    account_is_active,
+    _inactive_account,
+    owner_required,
+    client_admin_required,
+    can_access_org,
+    list_scope,
+)
+
+# Route modules split out of this file (one Blueprint per area, paths unchanged).
+import routes  # noqa: E402
+
+routes.register_all(app)
 
 
-def _session_account():
-    """Resolve and revalidate the caller on every request.
-
-    The returned code is ``401`` for a signed-out/deleted account and ``403`` for a
-    suspended account. Re-reading the row is what makes a role change, a client move
-    and a disable take effect immediately rather than at the next login.
-    """
-    uid = session.get("user_id")
-    if not uid:
-        return None, 401
-    user = user_service.session_user(uid)
-    if not user:
-        session.clear()
-        return None, 401
-    if user.get("status") != "active":
-        session.clear()
-        return None, 403
-    if not account_is_active(user.get("role"), user.get("org_id")):
-        session.clear()
-        return None, 403
-    _refresh_session(user)
-    return user, None
-
-
-def login_required(f):
-    @wraps(f)
-    def wrapper(*args, **kwargs):
-        _user, error = _session_account()
-        if error == 401:
-            return jsonify({"error": "Unauthorized"}), 401
-        if error:
-            return _inactive_account()
-        return f(*args, **kwargs)
-
-    return wrapper
-
-
-# Roles. `owner` is the platform operator: they belong to no org and see every
-# client's rows. The other two belong to an org and are scoped to it.
-OWNER_ROLE = "owner"
-CLIENT_ADMIN_ROLE = "client_admin"
-MEMBER_ROLE = "member"
-ROLES = (OWNER_ROLE, CLIENT_ADMIN_ROLE, MEMBER_ROLE)
-
-# Enforced when a password is set. The seeded first account uses the shorter default
-# password so a fresh install is reachable; see README.
-MIN_PASSWORD_LEN = 8
-
-# Bump this when the four Studio walkthrough steps change. The server stores the version
-# with the completion timestamp, so a new guide can re-arm without replaying it for every
-# login and a new device can tell whether this account has seen it.
-STUDIO_TOUR_VERSION = "2026-11-studio"
-
-# The pre-tenancy name for the platform operator. Migration 0005 renames these rows
-# to `owner`; the alias keeps a database that has not been migrated - and every
-# existing login - working until it is.
-LEGACY_OWNER_ROLE = "admin"
-
-
-def current_org():
-    """The tenant for this request, taken from the signed session only.
-
-    Never read the org from request input: it is the one value an attacker controls,
-    and it decides every scoped query. The operator can pick a client to act as - that
-    choice is written to the session by ``/api/session/org``, so it arrives here the same
-    way a client's own org does.
-    """
-    if is_owner():
-        return session.get("acting_org_id") or session.get("org_id")
-    return session.get("org_id")
-
-
-def is_owner_role(role):
-    """True for the platform operator. 'admin' is the pre-tenancy spelling."""
-    return role in (OWNER_ROLE, LEGACY_OWNER_ROLE)
-
-
-def is_owner():
-    return is_owner_role(session.get("role"))
-
-
-def account_is_active(role, org_id):
-    """Whether a client account may use the workspace.
-
-    Suspension is a commercial control, not decoration: a suspended client must not be
-    able to log in or keep an existing session. The platform owner is never scoped to
-    an org, and a legacy login with no org keeps its existing (empty) scope.
-    """
-    if is_owner_role(role):
-        return True
-    return orgs_service.is_active(org_id)
-
-
-def _inactive_account():
-    return jsonify({
-        "error": "This client account is paused. Contact your agency to restore access."
-    }), 403
-
-
-def owner_required(f):
-    """Platform-operator only: clients, servers, the agent roster, platform settings."""
-
-    @wraps(f)
-    def wrapper(*args, **kwargs):
-        user, error = _session_account()
-        if error == 401:
-            return jsonify({"error": "Unauthorized"}), 401
-        if error:
-            return _inactive_account()
-        if not user_service.is_owner_role(user["role"]):
-            return jsonify({"error": "Forbidden"}), 403
-        return f(*args, **kwargs)
-
-    return wrapper
-
-
-def client_admin_required(f):
-    """A client's own admin - or the platform operator, who can act for anyone."""
-
-    @wraps(f)
-    def wrapper(*args, **kwargs):
-        user, error = _session_account()
-        if error == 401:
-            return jsonify({"error": "Unauthorized"}), 401
-        if error:
-            return _inactive_account()
-        if (not user_service.is_owner_role(user["role"])
-                and user["role"] != CLIENT_ADMIN_ROLE):
-            return jsonify({"error": "Forbidden"}), 403
-        return f(*args, **kwargs)
-
-    return wrapper
-
-
-def can_access_org(row_org_id):
-    """True when the caller may touch a row owned by ``row_org_id``.
-
-    The platform owner may touch anything. Everyone else is confined to their own
-    org - and a signed-in user with *no* org (a legacy login, or one created without
-    one) is confined to nothing, so they can never reach the NULL-org rows that
-    predate tenancy. Comparing ``None != None`` would have said "yes" there.
-    """
-    if is_owner():
-        return True
-    return current_org() is not None and row_org_id == current_org()
-
-
-def list_scope():
-    """The org id a list endpoint should filter by.
-
-    ``None`` means "every client", and only the platform owner may ask for that. A
-    signed-in user with no org gets 0, which no row can have (ids start at 1) -
-    passing their ``None`` straight through would hand them the owner's unfiltered
-    view, which is the one value that must never leak.
-    """
-    if is_owner():
-        # An owner who has picked a client sees that client's rows; with nothing picked
-        # they still see everything, which is the operator's overview.
-        return session.get("acting_org_id") or None
-    return current_org() or 0
 
 
 def org_filter(column="org_id"):
@@ -1088,78 +1023,6 @@ def platform_delete_user(user_id):
 
 
 # ---------------------------------------------------------------------------
-# Internal agency bug tracker. Owner-only; client admins and members never see it.
-# ---------------------------------------------------------------------------
-def _bug_error(exc):
-    return jsonify({"error": str(exc)}), 400
-
-
-@app.route("/api/platform/bugs", methods=["GET"])
-@owner_required
-def platform_bugs():
-    try:
-        rows = bugs_service.list_bugs(
-            status=request.args.get("status") or "",
-            priority=request.args.get("priority") or "",
-            assignee_id=request.args.get("assignee_id") or request.args.get("assignee") or "",
-            org_id=request.args.get("org_id") or "",
-            q=request.args.get("q") or "",
-        )
-    except bugs_service.BugError as exc:
-        return _bug_error(exc)
-    return jsonify({
-        "bugs": rows,
-        "counts": bugs_service.counts(),
-        "assignees": bugs_service.assignees(),
-        "statuses": list(bugs_service.STATUSES),
-        "priorities": list(bugs_service.PRIORITIES),
-    })
-
-
-@app.route("/api/platform/bugs", methods=["POST"])
-@owner_required
-def platform_create_bug():
-    try:
-        bug = bugs_service.create_bug(
-            request.get_json(silent=True) or {}, session.get("user_id"))
-    except bugs_service.BugError as exc:
-        return _bug_error(exc)
-    return jsonify({"bug": bug}), 201
-
-
-@app.route("/api/platform/bugs/<int:bug_id>", methods=["GET"])
-@owner_required
-def platform_get_bug(bug_id):
-    bug = bugs_service.get_bug(bug_id)
-    if not bug:
-        return jsonify({"error": "Not found"}), 404
-    return jsonify({"bug": bug, "events": bugs_service.events(bug_id)})
-
-
-@app.route("/api/platform/bugs/<int:bug_id>", methods=["PUT"])
-@owner_required
-def platform_update_bug(bug_id):
-    try:
-        bug = bugs_service.update_bug(
-            bug_id, request.get_json(silent=True) or {}, session.get("user_id"))
-    except bugs_service.BugError as exc:
-        return _bug_error(exc)
-    return jsonify({"bug": bug, "events": bugs_service.events(bug_id)})
-
-
-@app.route("/api/platform/bugs/<int:bug_id>/comments", methods=["POST"])
-@owner_required
-def platform_add_bug_comment(bug_id):
-    data = request.get_json(silent=True) or {}
-    try:
-        bugs_service.add_comment(
-            bug_id, data.get("comment") or data.get("text"), session.get("user_id"))
-    except bugs_service.BugError as exc:
-        return _bug_error(exc)
-    return jsonify({"events": bugs_service.events(bug_id)})
-
-
-# ---------------------------------------------------------------------------
 # Bots
 # ---------------------------------------------------------------------------
 def _bot_for_request(bot_id):
@@ -1578,13 +1441,8 @@ def generate_reply(bot, user_message, history, conversation_id):
             messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": user_message})
 
-    _api_key, _base_url, model_name = deepseek_config()
-    chat_client = get_client()
-    if chat_client is None:
-        raise RuntimeError("DeepSeek API key is not configured")
-    resp = chat_client.chat.completions.create(
-        model=model_name, messages=messages, temperature=0.2, max_tokens=800
-    )
+    resp, provider_used, model_name = widget_completion(
+        messages, label="widget:%s" % (bot.get("id") or ""))
     # The widget reply is billable too, and this path does not go through AutoGen, so it
     # records its own usage. Recorded before parsing: the tokens were spent either way.
     try:
@@ -1593,7 +1451,7 @@ def generate_reply(bot, user_message, history, conversation_id):
         split = usage_service.normalise_openai(
             getattr(resp, "usage", None), getattr(resp, "model", "") or model_name)
         usage_service.record_model(
-            provider="deepseek", model_configured=model_name,
+            provider=provider_used, model_configured=model_name,
             model_returned=split.get("model") or model_name,
             label="widget:%s" % (bot.get("name") or bot.get("id")),
             split=split,
@@ -1657,7 +1515,7 @@ def chat():
     # caller keeps a single visitor from turning it into a free completion API.
     if not _chat_rate_ok(_client_ip()):
         return jsonify({"reply": "Too many messages - please wait a moment."}), 429
-    if get_client() is None:
+    if not widget_providers():
         # Public widget surface: say it is unavailable, not what the agency runs on.
         return jsonify({"reply": "The assistant is not available right now."}), 500
 
@@ -1669,9 +1527,21 @@ def chat():
     bot = bot_to_dict(row)
     if not orgs_service.is_active(bot.get("org_id")):
         return jsonify({"reply": "This assistant is unavailable right now."}), 503
+    # The widget spends the client's credits like any agent run, so it obeys the same
+    # USAGE_ENFORCE=hard refusal instead of billing past zero.
+    try:
+        import usage as usage_service
+
+        usage_service.guard(bot.get("org_id"))
+    except usage_service.CreditExhausted:
+        return jsonify({"reply": "This assistant is unavailable right now."}), 503
+    # The model sees only turns this server stored for the conversation. A history
+    # posted by the browser is still validated for older widgets, but never trusted:
+    # a visitor could otherwise forge "assistant" turns to steer the bot.
+    history = load_history(bot["id"], conversation_id, limit=MAX_CHAT_HISTORY)
     try:
         reply, conversation_id, _payload = generate_reply(
-            bot, user_message, history[-MAX_CHAT_HISTORY:], conversation_id)
+            bot, user_message, history, conversation_id)
     except Exception as exc:
         # This is a public widget surface. Log the provider detail; the visitor gets a
         # sentence they can act on, not the agency's model stack.
@@ -1706,8 +1576,8 @@ def _process_meta_event(channel, event):
     if not bot_row:
         app.logger.warning("Meta event for unknown bot %s", channel["bot_id"])
         return
-    if get_client() is None:
-        app.logger.error("Meta event dropped: DeepSeek API key is not configured")
+    if not widget_providers():
+        app.logger.error("Meta event dropped: no chat provider is configured")
         return
 
     bot = bot_to_dict(bot_row)
@@ -1897,6 +1767,9 @@ def _onboarding_payload(record, prof):
     can_edit = _can_edit_setup()
     return {
         "org_id": record.get("id"),
+        # The name the agency gave this client: the wizard's starting value for the
+        # business name, so the first field is not blank for a business we already know.
+        "org_name": record.get("name") or "",
         "profile": profile_out(prof),
         "setup": {
             "completed_at": completed_at,
@@ -4057,7 +3930,17 @@ ARTIFACTS_ROOT = os.path.abspath(os.environ.get("ARTIFACTS_DIR") or "artifacts")
 
 @app.route("/artifacts/<path:filename>", methods=["GET"])
 def artifact_file(filename):
-    return send_from_directory(ARTIFACTS_ROOT, filename, max_age=86400)
+    # Uploaded media lives under artifacts/media but is served only through /media/,
+    # which checks the row, forces nosniff and downloads documents instead of rendering
+    # them. Serving the same files here would bypass all of that.
+    first = filename.replace("\\", "/").lstrip("/").split("/", 1)[0].lower()
+    media_dir = os.path.abspath(media_service.media_root())
+    if first == "media" or os.path.abspath(
+            os.path.join(ARTIFACTS_ROOT, filename)).startswith(media_dir + os.sep):
+        return jsonify({"error": "Not found"}), 404
+    response = send_from_directory(ARTIFACTS_ROOT, filename, max_age=86400)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 # Uploaded media is public on purpose: an email or a published page loads <img src>
@@ -4204,14 +4087,62 @@ def update_automation(automation_id):
 # column) and useless for anything except adding a contact.
 # ---------------------------------------------------------------------------
 _RATE_HITS = {}
+_RATE_REDIS = {"client": None, "failed_at": 0.0}
+
+
+def _rate_redis():
+    """The shared Redis client for rate limits, or None to use process memory.
+
+    Production runs two uvicorn workers; per-process buckets doubled every limit and
+    reset on each deploy. Redis is used only when the stack runs the redis job backend
+    (it is already there and healthy). A Redis failure falls back to memory for 30
+    seconds rather than failing the request.
+    """
+    if (os.environ.get("JOB_BACKEND") or "").strip().lower() != "redis":
+        return None
+    url = (os.environ.get("REDIS_URL") or "").strip()
+    if not url or time.time() - _RATE_REDIS["failed_at"] < 30:
+        return None
+    if _RATE_REDIS["client"] is None:
+        try:
+            import redis
+
+            _RATE_REDIS["client"] = redis.Redis.from_url(
+                url, socket_timeout=0.5, socket_connect_timeout=0.5)
+        except Exception:
+            _RATE_REDIS["failed_at"] = time.time()
+            return None
+    return _RATE_REDIS["client"]
+
+
+def _rate_ok_redis(client, bucket, key, limit, window):
+    """Fixed-window counter shared by every worker; None when Redis is unreachable."""
+    slot = int(time.time() // window)
+    name = "rl:%s:%s:%d" % (bucket, key, slot)
+    try:
+        pipe = client.pipeline()
+        pipe.incr(name)
+        pipe.expire(name, int(window) + 5)
+        count = pipe.execute()[0]
+    except Exception as exc:
+        _RATE_REDIS["failed_at"] = time.time()
+        app.logger.warning("Rate limit Redis unavailable, using memory: %s", exc)
+        return None
+    return int(count) <= limit
 
 
 def _rate_ok(bucket, key, limit, window=60):
-    """A per-process token bucket shared by the public endpoints.
+    """A token bucket shared by the public endpoints.
 
+    Redis-backed (shared across workers) when available; otherwise per process.
     Bounded memory matters more than precision here: when a bucket grows past a few
     thousand keys it is cleared, which temporarily grants a fresh window.
     """
+    client = _rate_redis()
+    if client is not None:
+        result = _rate_ok_redis(client, bucket, str(key), limit, window)
+        if result is not None:
+            return result
     store = _RATE_HITS.setdefault(bucket, {})
     if len(store) > 2000:
         store.clear()
@@ -6792,6 +6723,15 @@ def admin_index():
     return redirect("/admin/")
 
 
+CONSOLE_CSP = (
+    "script-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'self'"
+)
+
+
 @app.route("/admin/")
 def admin_slash():
     """The console shell, stamped with the build that served it.
@@ -6810,6 +6750,12 @@ def admin_slash():
         "Content-Type": "text/html; charset=utf-8",
         # The console must not be framed. The public forms and widget stay embeddable.
         "X-Frame-Options": "SAMEORIGIN",
+        # Scripts only from this origin's own files: no inline script, no eval, no
+        # injected <script src>. That is what turns a missed esc() into a no-op instead
+        # of a takeover of the agency console. Draft previews are srcdoc iframes, which
+        # inherit this policy; they are sandbox="" (scripts never run in them anyway),
+        # so img/style/font sources are deliberately left open for their CDN assets.
+        "Content-Security-Policy": CONSOLE_CSP,
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
     }

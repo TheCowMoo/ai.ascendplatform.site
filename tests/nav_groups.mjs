@@ -42,14 +42,20 @@ app.filter((item) => item.children).forEach((group) => {
 });
 
 const leaves = flattenNav(app);
-assert.equal(leaves.length, 20, 'every old tab is still reachable');
-assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 20, 'leaf ids are unique');
-assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 20, 'no duplicate hashes');
+assert.equal(leaves.length, 19, 'every destination is in the nav (Domains lives in Website)');
+assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 19, 'leaf ids are unique');
+assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 19, 'no duplicate hashes');
 
-const website = app.find((item) => item.id === 'sites-group');
-assert.deepEqual(website.children.map((child) => child.id),
-  ['sites', 'domains'], 'Website holds the site and its domain');
+// Website and Domains merged: one Website row; a domain's setup screen opens from it.
+const website = app.find((item) => item.id === 'sites');
+assert.ok(website && !website.children, 'Website is a single destination');
+assert.equal(website.hash, '#/app/sites');
 assert.equal(website.label, 'Website');
+assert.ok(!leaves.some((leaf) => leaf.id === 'domains'), 'Domains is no longer its own tab');
+assert.ok(source.includes("parts[1] === 'domains' && !parts[2]"),
+          "a client's old Domains link is redirected to Website");
+assert.ok(source.includes("location.hash = '#/app/domains/' + site.id"),
+          'Website still opens the setup screen for a domain');
 
 const content = app.find((item) => item.id === 'content');
 assert.deepEqual(content.children.map((child) => child.id),
@@ -79,18 +85,13 @@ assert.equal(AREAS.platform.nav.filter((item) => item.id === 'bugs').length, 1,
 assert.equal(AREAS.platform.nav.filter((item) => item.id === 'domains').length, 1,
              'the owner-wide Domains page is one click away');
 
-// The client workspace gets a Studio-first menu and one More disclosure. The operator
-// keeps the grouped nav, so these checks are presentation contracts, not data changes.
-assert.ok(source.includes('function simpleClientNav'), 'the client nav renderer exists');
-assert.ok(source.includes("area === 'app' && !isOwner(state.user)"),
-          'only non-owners get the simple workspace menu');
-assert.ok(source.includes("data-simple-nav"), 'the simple nav is marked for styling');
-assert.ok(source.includes("side-primary"), 'Studio is the primary client link');
-assert.ok(source.includes("side-more"), 'the client menu has one disclosure');
-assert.ok(source.includes("aria-expanded"), 'the disclosure is accessible');
-assert.ok(source.includes("side-more-panel"), 'the disclosure has a panel');
-assert.ok(source.includes("More · '"), 'the disclosure names the active page');
+// Clients now get the same grouped nav as the operator: six short rows, the active
+// group open, no "More" layer hiding every section. The old renderer is kept but unused.
+assert.ok(source.includes('var simpleClient = false;'), 'clients get the grouped nav');
+assert.ok(source.includes("if (area === 'app' && tab === 'domains') tab = 'sites';"),
+          'the domain setup screen highlights Website');
+assert.ok(source.includes("aria-expanded"), 'groups are accessible disclosures');
 assert.ok(source.includes('visibleChildren(item)'), 'client links use the existing role filter');
 assert.ok(source.includes('function sidebar(parts)'), 'the sidebar shell still exists');
 
-console.log('NAV GROUPS OK - seven data rows, twenty destinations, Studio-first client menu');
+console.log('NAV GROUPS OK - seven data rows, nineteen destinations, grouped client menu');

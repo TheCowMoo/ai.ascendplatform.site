@@ -26,6 +26,19 @@ ORG_NAME = "Bug Tracker Client %s" % TAG
 STATE = {}
 
 
+
+def console_source(root):
+    """admin.js plus the view modules split out of it, as one text to search."""
+    import glob
+
+    parts = []
+    for path in [os.path.join(root, "admin", "admin.js")] + sorted(
+            glob.glob(os.path.join(root, "admin", "views", "*.js"))):
+        with open(path, encoding="utf-8") as handle:
+            parts.append(handle.read())
+    return "\n".join(parts)
+
+
 def login(email, password):
     client = appmod.app.test_client()
     response = client.post("/api/auth/login", json={"email": email, "password": password})
@@ -163,8 +176,7 @@ def test_validation_and_permissions():
 
 def test_the_console_exposes_the_tracker():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "admin", "admin.js"), encoding="utf-8") as handle:
-        script = handle.read()
+    script = console_source(root)
     for needle in ("id: 'bugs', label: 'Bug tracker'", "#/platform/bugs",
                    "function viewBugTracker", "+ Report bug", "bug-timeline",
                    "Add comment", "Bug tracker"):

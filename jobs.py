@@ -370,6 +370,14 @@ async def run_job(job_id):
             detail = traceback.format_exc()
             add_event(job_id, "system", "error", detail)
             _mark_finished(job_id, "failed", error=str(exc))
+            # Only unexpected failures are reported; a friendly one is a known state.
+            try:
+                import observability
+
+                observability.capture(exc, job_id=str(job_id), task=str(name),
+                                      org_id=str(job.get("org_id") or ""))
+            except Exception:
+                pass
         _report_usage(job_id)          # a failed run still spent what it spent
         return None
 

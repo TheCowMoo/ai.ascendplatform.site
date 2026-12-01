@@ -34,10 +34,10 @@
           { id: 'usage', label: 'Usage', hash: '#/app/usage' },
           { id: 'jobs', label: 'Jobs', hash: '#/app/jobs', ownerOnly: true }
         ] },
-        { id: 'sites-group', label: 'Website', icon: 'globe', children: [
-          { id: 'sites', label: 'Website', hash: '#/app/sites' },
-          { id: 'domains', label: 'Domains', hash: '#/app/domains' }
-        ] },
+        // One Website destination. Domain setup (#/app/domains/<id>) is a screen opened
+        // from a site's "Domain setup" button; #/app/domains on its own still works for
+        // the operator and sends a client to Website (see render()).
+        { id: 'sites', label: 'Website', icon: 'globe', hash: '#/app/sites' },
         { id: 'content', label: 'Content', icon: 'library', children: [
           { id: 'blogs', label: 'Blog posts', hash: '#/app/blogs' },
           { id: 'funnels', label: 'Landing pages', hash: '#/app/funnels' },
@@ -893,7 +893,12 @@
 
     var openGroups = readOpenGroups();
     var activeGroup = groupFor(AREAS[area].nav, tab);
-    var simpleClient = area === 'app' && !isOwner(state.user);
+    // Clients used to get Studio plus one "More" disclosure, which hid every section
+    // one click deeper. They now get the grouped nav (six short rows, the active group
+    // open); simpleClientNav stays available but is no longer the default.
+    var simpleClient = false;
+    // The domain setup screen belongs to Website, so Website stays highlighted there.
+    if (area === 'app' && tab === 'domains') tab = 'sites';
 
     function navLeaf(item, child) {
       var link = el('a', 'side-item' + (child ? ' side-child' : '') +
@@ -995,13 +1000,16 @@
       api('POST', '/api/auth/logout').then(function () { location.reload(); });
     };
     foot.appendChild(logout);
-    var build = el('div', 'side-build', 'Version …');
-    buildInfo().then(function (v) {
-      build.textContent = 'Version ' + (v.version || 'unknown');
-      build.title = 'commit ' + (v.commit || '?') + ' · built ' + (v.build_time || '?') +
-        ' · process started ' + (v.started_at || '?');
-    });
-    foot.appendChild(build);
+    // The build stamp is an operator's deploy check; a client has no use for it.
+    if (isOwner(state.user)) {
+      var build = el('div', 'side-build', 'Version …');
+      buildInfo().then(function (v) {
+        build.textContent = 'Version ' + (v.version || 'unknown');
+        build.title = 'commit ' + (v.commit || '?') + ' · built ' + (v.build_time || '?') +
+          ' · process started ' + (v.started_at || '?');
+      });
+      foot.appendChild(build);
+    }
     aside.appendChild(foot);
     return aside;
   }
@@ -1374,12 +1382,15 @@
   function loadSetupCard(host) {
     api('GET', '/api/onboarding').then(function (d) {
       var setup = (d && d.setup) || {};
-      if (!setup.can_edit || setup.completed_at) {
+      var missing = setup.missing_required || [];
+      // Only when something the AI needs is actually missing. A workspace whose
+      // required details are filled is set up as far as the client can tell; showing
+      // "Set up your workspace" above "You are set up" contradicted itself.
+      if (!setup.can_edit || setup.completed_at || !missing.length) {
         host.hidden = true;
         return;
       }
       host.hidden = false;
-      var missing = setup.missing_required || [];
       host.innerHTML = '<h3>' + (setup.dismissed_at
         ? 'Finish setting up your workspace'
         : 'Set up your workspace') + '</h3>' +
@@ -1397,7 +1408,12 @@
     var steps = [
       { label: 'Add your business details', done: !!(prof.name && prof.description),
         href: '#/app/profile' },
-      { label: 'Connect your domain', done: sites.length > 0, href: '#/app/domains' },
+      // Done means visitors can reach it, not that a domain was typed in: a saved but
+      // unconnected domain is exactly what the first recommendation asks to finish.
+      sites.some(function (site) { return site.status === 'live'; })
+        ? { label: 'Connect your domain', done: true, href: '#/app/sites' }
+        : { label: sites.length ? 'Finish connecting your domain' : 'Connect your domain',
+            done: false, href: '#/app/sites' },
       { label: 'Create your first page', done: content.length > 0, href: '#/app/studio' },
       { label: 'Create a chatbot', done: bots.length > 0, href: '#/app/bots' }
     ];
@@ -1442,10 +1458,14 @@
     host.hidden = !rows.length;
     if (!rows.length) return;
     var head = el('div', 'rec-head');
+    // Clients get one clear action per card; the operator keeps copy and bulk tools.
+    var simple = !isOwner(state.user);
     var title = el('div');
     title.innerHTML = '<h3>Recommended next steps</h3>' +
-      '<p class="muted">Evidence from this workspace' +
-      (data.source === 'ai' ? ', ranked by AI' : '') + '. Nothing changes until you ask.</p>';
+      '<p class="muted">' + (simple
+        ? 'Based on what is in your workspace. Nothing changes until you say so.'
+        : 'Evidence from this workspace' + (data.source === 'ai' ? ', ranked by AI' : '') +
+          '. Nothing changes until you ask.') + '</p>';
     head.appendChild(title);
     var refresh = el('button', 'btn btn-ghost btn-sm', 'Refresh');
     refresh.onclick = function () {
@@ -1482,34 +1502,40 @@
     }
     rows.forEach(function (item) {
       var row = el('div', 'rec-row');
-      var check = el('input');
-      check.type = 'checkbox';
-      check.className = 'rec-check';
-      check.setAttribute('aria-label', 'Select ' + (item.title || 'recommendation'));
-      check.onchange = function () {
-        selected[item.key] = check.checked;
-        syncToolbar();
-      };
-      row.appendChild(check);
+      if (!simple) {
+        var check = el('input');
+        check.type = 'checkbox';
+        check.className = 'rec-check';
+        check.setAttribute('aria-label', 'Select ' + (item.title || 'recommendation'));
+        check.onchange = function () {
+          selected[item.key] = check.checked;
+          syncToolbar();
+        };
+        row.appendChild(check);
+      }
       var main = el('div', 'rec-main');
       main.appendChild(el('div', 'rec-title', item.title || 'Next step'));
       if (item.why) main.appendChild(el('div', 'rec-why', item.why));
-      if ((item.evidence || []).length) {
-        main.appendChild(el('div', 'rec-evidence', item.evidence.join(' - ')));
+      var evidence = (item.evidence || []).map(simple ? friendlyEvidence : String)
+        .filter(Boolean);
+      if (evidence.length) {
+        main.appendChild(el('div', 'rec-evidence', evidence.join(' - ')));
       }
       var actions = el('div', 'rec-actions');
-      var copy = el('button', 'btn btn-ghost btn-sm', 'Copy');
-      copy.onclick = function () { recommendationCopy(item.action_text || item.title, copy); };
-      var ask = el('button', 'btn btn-primary btn-sm', 'Ask AI');
+      var ask = el('button', 'btn btn-primary btn-sm', simple ? 'Do this with AI' : 'Ask AI');
       ask.onclick = function () { openStudioWithPrompt(item.action_text || item.title, true); };
-      actions.appendChild(copy);
+      if (!simple) {
+        var copy = el('button', 'btn btn-ghost btn-sm', 'Copy');
+        copy.onclick = function () { recommendationCopy(item.action_text || item.title, copy); };
+        actions.appendChild(copy);
+      }
       actions.appendChild(ask);
       if (item.href) {
-        var open = el('button', 'btn btn-ghost btn-sm', 'Open');
+        var open = el('button', 'btn btn-ghost btn-sm', simple ? 'Show me' : 'Open');
         open.onclick = function () { location.hash = item.href; };
         actions.appendChild(open);
       }
-      var dismiss = el('button', 'btn btn-ghost btn-sm', 'Not useful');
+      var dismiss = el('button', 'btn btn-ghost btn-sm', simple ? 'Dismiss' : 'Not useful');
       dismiss.onclick = function () {
         api('POST', '/api/recommendations/' + encodeURIComponent(item.key) + '/dismiss')
           .then(function (next) {
@@ -1535,9 +1561,30 @@
     };
     toolbar.appendChild(copySelected);
     toolbar.appendChild(askSelected);
-    host.appendChild(toolbar);
+    if (!simple) host.appendChild(toolbar);
     host.appendChild(list);
     syncToolbar();
+  }
+
+  // Recommendation evidence is written for the model and the operator ("Site status:
+  // pending_dns"). A client reads the same fact in plain words; unknown lines pass
+  // through unchanged, and the raw storage values never reach the client.
+  var EVIDENCE_STATUS = {
+    pending_dns: 'not connected yet', dns_ok: 'almost live',
+    live: 'live', error: 'needs attention', draft: 'not published yet',
+    published: 'published', scheduled: 'scheduled', unknown: 'not checked yet'
+  };
+  function friendlyEvidence(line) {
+    var text = String(line || '');
+    var match = /^(Site|Form|Draft) status:\s*([a-z_]+)$/i.exec(text);
+    if (match) {
+      var noun = { site: 'Website', form: 'Form', draft: 'Draft' }[match[1].toLowerCase()];
+      return noun + ' is ' + (EVIDENCE_STATUS[match[2]] || match[2].replace(/_/g, ' '));
+    }
+    if (/^Insight severity:/i.test(text)) return '';
+    return text.replace(/\b[a-z]+_[a-z_]+\b/g, function (word) {
+      return EVIDENCE_STATUS[word] || word.replace(/_/g, ' ');
+    });
   }
 
   function loadDashboardRecommendations(host) {
@@ -1592,8 +1639,9 @@
     if (owner) container.appendChild(panel);
 
     var extras = owner
-      ? [Promise.resolve({}), Promise.resolve({})]
-      : [api('GET', '/api/sites?summary=1'), api('GET', '/api/deliverables?summary=1')];
+      ? [Promise.resolve({}), Promise.resolve({}), Promise.resolve({})]
+      : [api('GET', '/api/sites?summary=1'), api('GET', '/api/deliverables?summary=1'),
+         api('GET', '/api/contacts?limit=500').catch(function () { return {}; })];
     Promise.all([api('GET', '/api/bots'), api('GET', '/api/jobs'),
                  api('GET', '/api/profile')].concat(extras))
       .then(function (results) {
@@ -1605,11 +1653,27 @@
         var messages = bots.reduce(function (sum, b) { return sum + (b.message_count || 0); }, 0);
 
         grid.innerHTML = '';
-        grid.appendChild(statCard(bots.length, 'Chatbots'));
-        grid.appendChild(statCard(messages, 'Messages'));
-        if (owner) grid.appendChild(statCard(jobs.length, 'Agent jobs'));
-        grid.appendChild(statCard(prof.name && prof.description ? 'Ready' : 'Empty',
-                                  owner ? 'Business Profile' : 'Business details'));
+        if (owner) {
+          grid.appendChild(statCard(bots.length, 'Chatbots'));
+          grid.appendChild(statCard(messages, 'Messages'));
+          grid.appendChild(statCard(jobs.length, 'Agent jobs'));
+          grid.appendChild(statCard(prof.name && prof.description ? 'Ready' : 'Empty',
+                                    'Business Profile'));
+        } else {
+          // What a business owner checks first: are people reaching out, and is my
+          // content out there? Chatbot counts and profile state are setup details.
+          var people = (results[5] || {}).contacts || [];
+          var weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+          var fresh = people.filter(function (row) {
+            var when = parseStamp(row.created_at);
+            return when && when.getTime() >= weekAgo;
+          }).length;
+          var live = content.filter(function (row) { return row.status === 'published'; });
+          grid.appendChild(statCard(fresh, 'New leads this week'));
+          grid.appendChild(statCard(people.length >= 500 ? '500+' : people.length, 'Contacts'));
+          grid.appendChild(statCard(messages, 'Chatbot messages'));
+          grid.appendChild(statCard(live.length, 'Published pages & posts'));
+        }
 
         if (!owner) {
           renderChecklist(checklist, prof, sites, content, bots);
@@ -1674,7 +1738,11 @@
         top.appendChild(names);
         card.appendChild(top);
         var meta = el('div', 'bot-card-meta');
-        meta.innerHTML = '<span>' + (bot.message_count || 0) + ' msgs</span><span>ID ' + esc(bot.id.slice(0, 10)) + '</span>';
+        var count = bot.message_count || 0;
+        // The id is what the operator greps for; a client sees the conversation count.
+        meta.innerHTML = '<span>' + count + (count === 1 ? ' message' : ' messages') +
+          '</span>' + (isOwner(state.user)
+            ? '<span>ID ' + esc(bot.id.slice(0, 10)) + '</span>' : '');
         card.appendChild(meta);
         var actions = el('div', 'card-actions');
         var embed = el('button', 'btn btn-ghost btn-sm', 'Embed');
@@ -2397,11 +2465,17 @@
     var head = el('div', 'page-head');
     head.innerHTML = '<div><h2>Team</h2><p>People who can sign in to this workspace.</p></div>';
     var actions = el('div', 'page-actions');
-    var add = el('button', 'btn btn-primary', '+ Add person');
-    add.onclick = function () { personModal(null, false, [], load); };
-    var invite = el('button', 'btn btn-ghost', 'Invite someone');
+    // A client invites people: the person picks their own password from the email link.
+    // Typing a password for somebody else (and then telling it to them) is the operator's
+    // support path, so "+ Add person" stays on the agency side only.
+    if (isOwner(state.user)) {
+      var add = el('button', 'btn btn-primary', '+ Add person');
+      add.onclick = function () { personModal(null, false, [], load); };
+      actions.appendChild(add);
+    }
+    var invite = el('button', isOwner(state.user) ? 'btn btn-ghost' : 'btn btn-primary',
+      isOwner(state.user) ? 'Invite someone' : '+ Invite someone');
     invite.onclick = function () { invitePersonModal(false, [], null, load); };
-    actions.appendChild(add);
     actions.appendChild(invite);
     head.appendChild(actions);
     container.appendChild(head);
@@ -2469,11 +2543,20 @@
     return isNaN(d.getTime()) ? s : d.toLocaleString();
   }
 
-  // Short, human time for a chat row: "just now", "3h ago", "Yesterday", "4d ago".
+  // A server timestamp ("YYYY-MM-DD HH:MM:SS", UTC) as a Date, or null.
+  function parseStamp(value) {
+    if (!value) return null;
+    var text = String(value).trim().replace(' ', 'T');
+    var d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : text + 'Z');
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  // Short, human time in the viewer's own time zone: "just now", "3h ago",
+  // "Yesterday", "4d ago", then a local date such as "3 Dec" or "3 Dec 2025".
   function shortTime(value) {
     if (!value) return '';
-    var d = new Date(String(value).replace(' ', 'T') + 'Z');
-    if (isNaN(d.getTime())) return String(value).slice(0, 10);
+    var d = parseStamp(value);
+    if (!d) return String(value).slice(0, 10);
     var minutes = Math.floor((Date.now() - d.getTime()) / 60000);
     if (minutes < 1) return 'just now';
     if (minutes < 60) return minutes + 'm ago';
@@ -2482,7 +2565,14 @@
     var days = Math.floor(hours / 24);
     if (days === 1) return 'Yesterday';
     if (days < 7) return days + 'd ago';
-    return String(value).slice(0, 10);
+    try {
+      var sameYear = d.getFullYear() === new Date().getFullYear();
+      return d.toLocaleDateString(undefined, sameYear
+        ? { day: 'numeric', month: 'short' }
+        : { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) {
+      return String(value).slice(0, 10);
+    }
   }
 
   function viewConversations(botId) {
@@ -2532,7 +2622,8 @@
       shown.forEach(function (c) {
         var card = el('div', 'bot-card');
         var meta = el('div', 'bot-card-meta');
-        meta.innerHTML = '<span>' + fmtDate(c.last_at) + '</span><span>' + c.message_count + ' msgs</span>';
+        meta.innerHTML = '<span>' + esc(shortTime(c.last_at)) + '</span><span>' +
+          c.message_count + (c.message_count === 1 ? ' message' : ' messages') + '</span>';
         card.appendChild(meta);
         if (c.lead) {
           var lead = el('div', 'bot-card-assistant');
@@ -2710,17 +2801,15 @@
   function viewClientSettings() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Workspace settings</h2><p>Choose the mailbox the platform ' +
-      'uses when it sends email for you, and control how much the AI can do in ' +
-      'Analytics. Email is optional: leave it blank and we will use the agency ' +
-      'default.</p></div>';
+    head.innerHTML = '<div><h2>Workspace settings</h2><p>Both of these are optional. ' +
+      'If you leave them alone, everything still works.</p></div>';
     container.appendChild(head);
 
     var note = el('div', 'panel-card');
     note.innerHTML = '<p class="muted">Your email password is stored securely and is never ' +
-      'shown again. Analytics automation needs full setup consent on the Analytics page ' +
-      'and can be switched off here or there at any time.</p>' +
-      '<p class="fine-print">Need help? Ask your agency to set this up with you.</p>';
+      'shown again.</p>' +
+      '<p class="fine-print">Not sure what to enter? Ask your agency to set this up ' +
+      'with you.</p>';
     container.appendChild(note);
 
     var groupsWrap = el('div', 'mt');
@@ -3761,6 +3850,7 @@
     api('GET', '/api/onboarding').then(function (d) {
       setup = d.setup || {};
       profile = d.profile || {};
+      if (!profile.name && d.org_name) profile.name = d.org_name;
       if (!profile.brand_color) profile.brand_color = '#4f46e5';
       services = (profile.services || []).slice();
       faq = (profile.faq || []).slice();
@@ -3992,12 +4082,17 @@
   };
   var SITE_TARGETS = [];
 
+  // One client-facing word per site state, used by Website, Domains and the
+  // recommendation cards so the same domain never has two different labels.
+  var SITE_STATUS_WORDS = { pending_dns: 'Not connected yet', dns_ok: 'Almost live',
+                            live: 'Live', error: 'Needs attention' };
+  function friendlySiteStatus(status) {
+    return SITE_STATUS_WORDS[status] || 'Not connected yet';
+  }
+
   function siteStatusBadge(status, friendly) {
     var label = status;
-    if (friendly) {
-      label = ({ pending_dns: 'Setting up', dns_ok: 'Connecting', live: 'Live',
-                 error: 'Needs attention' })[status] || 'Setting up';
-    }
+    if (friendly) label = friendlySiteStatus(status);
     return '<span class="badge ' + (SITE_STATUS_CLASS[status] || 'badge-status') + '">' +
       esc(label) + '</span>';
   }
@@ -4071,9 +4166,7 @@
     var names = el('div');
     names.innerHTML = '<div class="bot-card-name">' + esc(site.domain) + '</div>' +
       '<div class="bot-card-assistant">' +
-      (owner ? esc(site.target) + ' target'
-             : (site.status === 'live' ? 'Live website'
-                : (site.status === 'error' ? 'Needs attention' : 'Setting up'))) +
+      (owner ? esc(site.target) + ' target' : esc(friendlySiteStatus(site.status))) +
       '</div>';
     top.appendChild(names);
     card.appendChild(top);
@@ -4321,7 +4414,16 @@
       save.disabled = true;
       var request = isNew ? api('POST', '/api/sites', payload) : api('PUT', '/api/sites/' + site.id, payload);
       request
-        .then(function () { toast('Saved', true); backdrop.remove(); if (onSaved) onSaved(); })
+        .then(function (res) {
+          toast('Saved', true);
+          backdrop.remove();
+          if (onSaved) onSaved();
+          // A client who just added a domain needs its records next, not a list.
+          var created = (res && res.site) || {};
+          if (isNew && !isOwner(state.user) && created.id) {
+            location.hash = '#/app/domains/' + created.id;
+          }
+        })
         .catch(function (e) { toast(e.message, false); })
         .finally(function () { save.disabled = false; });
     };
@@ -5826,7 +5928,7 @@
         var tbody = el('tbody');
         versions.forEach(function (version) {
           var tr = el('tr');
-          tr.innerHTML = '<td>' + esc((version.created_at || '').slice(0, 16)) + '</td>' +
+          tr.innerHTML = '<td>' + esc(fmtDate(version.created_at)) + '</td>' +
             '<td>' + esc(version.status || '') + '</td>' +
             '<td class="muted">' + (version.job_id ? '#' + esc(version.job_id) : '') + '</td>' +
             '<td class="muted">' + esc(version.bytes || 0) + ' chars</td>';
@@ -6122,20 +6224,20 @@
       api('GET', '/api/templates').then(function (d) {
         templatesHost.innerHTML = '';
         var card = el('div', 'panel-card');
-        card.appendChild(el('h3', 'card-title', 'Templates'));
-        card.appendChild(el('p', 'fine-print', 'A send step points at one of these. ' +
-          '{{contact.name}} and {{contact.email}} are filled in from the contact.'));
+        card.appendChild(el('h3', 'card-title', 'Reusable emails'));
+        card.appendChild(el('p', 'fine-print', 'Emails your automations can send again and ' +
+          'again, such as a welcome or a thank-you. Write {{contact.name}} where the ' +
+          'person’s name should go.'));
         var rows = d.templates || [];
         if (!rows.length) {
-          card.appendChild(el('p', 'muted', 'No templates yet - a sequence can only send ' +
-            'freehand text until you add one.'));
+          card.appendChild(el('p', 'muted', 'None yet. Add one for messages you send ' +
+            'often, like a welcome email for new contacts.'));
         }
         rows.forEach(function (t) {
           var row = el('div', 'auto-proposal');
           var label = el('div');
           label.innerHTML = '<strong>' + esc(t.name) + '</strong>' +
-            '<div class="fine-print">' + esc(t.subject || '(no subject)') + ' · #' +
-            esc(String(t.id)) + '</div>';
+            '<div class="fine-print">' + esc(t.subject || '(no subject)') + '</div>';
           row.appendChild(label);
           // A template you cannot read is a template you cannot trust: preview renders it
           // through the same function a send uses, with a sample contact in the placeholders.
@@ -6170,12 +6272,13 @@
           row.appendChild(drop);
           card.appendChild(row);
         });
-        var add = el('button', 'btn btn-ghost btn-sm', '+ New template');
+        var add = el('button', 'btn btn-ghost btn-sm', '+ New reusable email');
         add.onclick = function () {
-          formModal('New email template', [
-            { name: 'name', label: 'Name', help: 'What a send step picks from' },
-            { name: 'subject', label: 'Subject', help: '{{contact.name}} works here' },
-            { name: 'body', label: 'Body', help: 'Placeholders are filled from the contact' }
+          formModal('New reusable email', [
+            { name: 'name', label: 'Name', help: 'Just for you, e.g. "Welcome email"' },
+            { name: 'subject', label: 'Subject', help: 'You can use {{contact.name}} here' },
+            { name: 'body', label: 'Message', type: 'textarea',
+              help: '{{contact.name}} and {{contact.email}} are filled in for each person' }
           ], function (data, fail, ok) {
             api('POST', '/api/templates', data).then(function () {
               ok();
@@ -6225,53 +6328,74 @@
             'Showing the 200 most recent. Older drafts are in the client Library view.'));
         }
         var counts = d.counts || {};
-        body.appendChild(el('p', 'muted',
-          'Blog posts ' + (counts.blog || 0) + ' · Landing pages ' + (counts.funnel || 0) +
-          ' · Emails ' + (counts.email || 0) + ' · Websites ' + (counts.website || 0) +
-          ' · Everything ' + (counts.all || 0)));
+        var allKinds = !meta.kind;
+        // The per-kind totals only help on the combined list; on Blog posts they repeat
+        // the menu.
+        if (allKinds) {
+          body.appendChild(el('p', 'muted',
+            'Blog posts ' + (counts.blog || 0) + ' · Landing pages ' + (counts.funnel || 0) +
+            ' · Emails ' + (counts.email || 0) + ' · Web pages ' + (counts.website || 0) +
+            ' · Everything ' + (counts.all || 0)));
+        }
         if (!items.length) {
           var empty = el('div', 'empty-state');
           empty.innerHTML = '<div class="big">' + icon('library') + '</div>' +
             '<strong>Nothing here yet.</strong>' +
-            '<p>The team writes these, and you can add a draft yourself.</p>';
+            '<p>Describe what you want above and it appears here as a draft, or start ' +
+            'a blank one.</p>';
           body.appendChild(empty);
           return;
         }
+        var owner = isOwner(state.user);
         var table = el('table', 'table');
-        table.innerHTML = '<thead><tr><th>Title</th><th>Kind</th><th>Status</th>' +
-          '<th>Updated</th><th></th></tr></thead>';
+        table.innerHTML = '<thead><tr><th>Title</th>' + (allKinds ? '<th>Type</th>' : '') +
+          '<th>Status</th><th>Updated</th><th></th></tr></thead>';
         var tbody = el('tbody');
         items.forEach(function (item) {
           var tr = el('tr');
           tr.innerHTML = '<td>' + esc(item.title) +
-            (item.slug ? '<div class="muted">/' + esc(item.slug) + '</div>' : '') +
-            (item.job_id ? '<div class="muted">from job #' + esc(item.job_id) + '</div>' : '') + '</td>' +
-            '<td><span class="badge">' + esc(item.kind) + '</span></td>' +
+            (item.slug && item.kind !== 'email'
+              ? '<div class="muted">/' + esc(item.slug) + '</div>' : '') +
+            (item.kind === 'email' && item.status === 'scheduled' && item.send_at
+              ? '<div class="muted">Sends ' + esc(fmtDate(item.send_at)) + '</div>' : '') +
+            // The job id is an operator's debugging handle, not something a client acts on.
+            (owner && item.job_id ? '<div class="muted">from job #' + esc(item.job_id) +
+              '</div>' : '') + '</td>' +
+            (allKinds ? '<td><span class="badge">' + esc(kindLabel(item.kind)) +
+              '</span></td>' : '') +
             '<td>' + deliverableBadge(item) + '</td>' +
-            '<td class="muted">' + esc((item.updated_at || '').slice(0, 16)) + '</td>';
+            '<td class="muted">' + esc(shortTime(item.updated_at)) + '</td>';
           var td = el('td', 'row-actions');
           var preview = el('button', 'btn btn-ghost btn-sm', 'Preview');
           preview.onclick = function () { previewDeliverable(item); };
           td.appendChild(preview);
-          var studio = el('button', 'btn btn-primary btn-sm', 'Studio');
+          var studio = el('button', 'btn btn-primary btn-sm', 'Edit with AI');
+          studio.title = 'Open in the Studio and describe the change';
           studio.onclick = function () { openInStudio('deliverable', item.id); };
           td.appendChild(studio);
-          var open = el('button', 'btn btn-ghost btn-sm', 'Open');
-          open.onclick = function () { showDeliverableForm(item.kind, item, refresh); };
-          td.appendChild(open);
           if (item.kind === 'website' || item.kind === 'blog') {
-            var pub = el('button', 'btn btn-primary btn-sm', 'Publish');
+            var pub = el('button', 'btn btn-ghost btn-sm', 'Publish');
             pub.onclick = function () { publishDeliverable(item, refresh, pub); };
             td.appendChild(pub);
+          } else if (item.kind === 'email' && canAdmin(state.user)) {
+            var schedule = el('button', 'btn btn-ghost btn-sm',
+              item.status === 'scheduled' ? 'Change send' : 'Schedule send');
+            schedule.onclick = function () { showDeliverableForm(item.kind, item, refresh); };
+            td.appendChild(schedule);
           }
-          var del = el('button', 'btn btn-danger btn-sm', 'Delete');
-          del.onclick = function () {
-            if (!confirm('Delete "' + item.title + '"?')) return;
-            api('DELETE', '/api/deliverables/' + item.id)
-              .then(function () { toast('Deleted', true); refresh(); })
-              .catch(function (e) { toast(e.message, false); });
-          };
-          td.appendChild(del);
+          // Rarely used actions go behind one menu so each row has a clear main action.
+          var more = rowMenu([
+            { label: 'Edit details', run: function () {
+              showDeliverableForm(item.kind, item, refresh);
+            } },
+            { label: 'Delete', danger: true, run: function () {
+              if (!confirm('Delete "' + item.title + '"?')) return;
+              api('DELETE', '/api/deliverables/' + item.id)
+                .then(function () { toast('Deleted', true); refresh(); })
+                .catch(function (e) { toast(e.message, false); });
+            } }
+          ]);
+          td.appendChild(more);
           tr.appendChild(td);
           tbody.appendChild(tr);
         });
@@ -6281,6 +6405,50 @@
     }
     refresh();
     return container;
+  }
+
+  // What a client calls each content type. "funnel" and "website" are storage names.
+  var KIND_LABELS = {
+    blog: 'Blog post', funnel: 'Landing page', email: 'Email', website: 'Web page',
+    proposal: 'Proposal', asset: 'Image'
+  };
+  function kindLabel(kind) { return KIND_LABELS[kind] || kind || ''; }
+
+  // A small "⋯" menu for a table row's secondary actions. Closes on pick or outside click.
+  function rowMenu(items) {
+    var wrap = el('details', 'row-menu');
+    var summary = el('summary', 'btn btn-ghost btn-sm', '⋯');
+    summary.setAttribute('aria-label', 'More actions');
+    summary.title = 'More actions';
+    wrap.appendChild(summary);
+    var list = el('div', 'row-menu-list');
+    items.forEach(function (item) {
+      var button = el('button', 'row-menu-item' + (item.danger ? ' is-danger' : ''), item.label);
+      button.type = 'button';
+      button.onclick = function () { wrap.open = false; item.run(); };
+      list.appendChild(button);
+    });
+    wrap.appendChild(list);
+    return wrap;
+  }
+
+  // One listener for every row menu: close any open menu the click was not inside.
+  document.addEventListener('click', function (event) {
+    var open = document.querySelectorAll('details.row-menu[open]');
+    for (var i = 0; i < open.length; i++) {
+      if (!open[i].contains(event.target)) open[i].open = false;
+    }
+  });
+
+  // A stored UTC "YYYY-MM-DD HH:MM:SS" as the value a datetime-local input expects,
+  // in the viewer's own time zone.
+  function utcToLocalInput(stamp) {
+    if (!stamp) return '';
+    var when = new Date(String(stamp).replace(' ', 'T') + 'Z');
+    if (isNaN(when.getTime())) return '';
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    return when.getFullYear() + '-' + pad(when.getMonth() + 1) + '-' + pad(when.getDate()) +
+      'T' + pad(when.getHours()) + ':' + pad(when.getMinutes());
   }
 
   function showDeliverableForm(kind, item, done) {
@@ -6314,7 +6482,31 @@
       { name: 'url', label: 'Published URL', value: item ? item.url : '',
         placeholder: 'https://acme.com/blog/post' }
     );
+    // Scheduled email: with status "scheduled", the server sends it at this time to
+    // these addresses (through the approval gate, like any outgoing email).
+    var isEmail = (item ? item.kind : kind) === 'email';
+    if (isEmail) {
+      fields.push(
+        { name: 'send_at', label: 'Send at', type: 'datetime-local',
+          value: utcToLocalInput(item && item.send_at),
+          help: 'Your local time. Set Status to "scheduled" to send it then.' },
+        { name: 'recipients', label: 'Recipients', type: 'textarea',
+          value: item ? (item.recipients || '') : '',
+          placeholder: 'ana@example.com, ben@example.com',
+          help: 'Up to 50 addresses, separated by commas.' +
+            (item && item.send_result ? ' Last send: ' + item.send_result : '') }
+      );
+    }
     formModal(isNew ? 'New ' + kind : item.title, fields, function (data, fail, ok) {
+      if (isEmail) {
+        if (data.send_at) {
+          var when = new Date(data.send_at);
+          if (isNaN(when.getTime())) { fail('Pick a valid send time.'); return; }
+          data.send_at = when.toISOString();
+        } else {
+          data.send_at = '';
+        }
+      }
       var request = isNew
         ? api('POST', '/api/deliverables', data)
         : api('PUT', '/api/deliverables/' + item.id, data);
@@ -6457,8 +6649,9 @@
     var card = el('div', 'panel-card media-form');
     card.appendChild(el('h3', 'card-title', 'Upload media'));
     card.appendChild(el('p', 'muted',
-      'Images, video or PDFs for emails, sites and posts. Alt text and a description ' +
-      'are required before the upload can be saved.'));
+      'Images, video or PDFs for emails, sites and posts. Each file needs a short label ' +
+      'and a description; we fill them in from the file name, and for images AI can ' +
+      'suggest better ones.'));
     var file = null;
     var objectUrl = '';
     var previewImg = null;
@@ -6487,9 +6680,13 @@
     altField.appendChild(el('span', null, 'Alt text / accessible label'));
     altField.appendChild(alt);
     altField.appendChild(el('small', 'muted',
-      'Required. For images this becomes the alt attribute; for video/PDF it is the ' +
-      'accessible label or link text.'));
+      'Required. Read aloud by screen readers, and shown if the image cannot load.'));
     card.appendChild(altField);
+    // Optional, on request only: a vision model reads a small copy of the image.
+    var suggest = el('button', 'btn btn-ghost btn-sm', '✨ Suggest with AI');
+    suggest.type = 'button';
+    suggest.style.display = 'none';
+    card.appendChild(suggest);
 
     var desc = el('textarea');
     desc.placeholder = 'What it shows and where it can be used';
@@ -6500,6 +6697,46 @@
     descField.appendChild(el('small', 'muted',
       'Required. The team and the AI use this to choose the right file.'));
     card.appendChild(descField);
+    // The description copies the label until the person writes their own, so one
+    // field is enough for a quick upload.
+    var descTouched = false;
+    desc.addEventListener('input', function () { descTouched = true; });
+    alt.addEventListener('input', function () {
+      if (!descTouched) desc.value = alt.value;
+    });
+    function fileLabel(name) {
+      var stem = String(name || '').replace(/\.[^.]+$/, '').replace(/[_\-.]+/g, ' ')
+        .replace(/\s+/g, ' ').trim();
+      if (!stem || /^(img|dsc|pxl|photo|image|screenshot|scan)?[\s\d]*$/i.test(stem)) return '';
+      stem = stem.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+      return stem.charAt(0).toUpperCase() + stem.slice(1);
+    }
+    suggest.onclick = function () {
+      if (!file) return;
+      var form = new FormData();
+      form.append('file', file);
+      suggest.disabled = true;
+      suggest.textContent = 'Looking at the image…';
+      fetch('/api/media/suggest-text', { method: 'POST', body: form, credentials: 'same-origin' })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) throw new Error(data.error || 'Could not suggest text.');
+            return data;
+          });
+        })
+        .then(function (data) {
+          if (data.alt) alt.value = data.alt;
+          if (data.description) { desc.value = data.description; descTouched = true; }
+          sync();
+          toast(data.source === 'ai' ? 'Suggested - check it reads right'
+                                     : 'No AI available - filled in from the file name', true);
+        })
+        .catch(function (e) { toast(e.message, false); })
+        .then(function () {
+          suggest.disabled = false;
+          suggest.textContent = '✨ Suggest with AI';
+        });
+    };
 
     var hint = el('p', 'fine-print', 'Up to ' + formatBytes(getLimit()) + '.');
     card.appendChild(hint);
@@ -6580,6 +6817,11 @@
       }
       file = chosen;
       showPreview(chosen);
+      if (!alt.value.trim()) {
+        alt.value = fileLabel(chosen.name);
+        if (!descTouched) desc.value = alt.value;
+      }
+      suggest.style.display = chosen.type.indexOf('image/') === 0 ? '' : 'none';
       sync();
     };
     alt.addEventListener('input', sync);
@@ -6612,6 +6854,8 @@
           file = null;
           alt.value = '';
           desc.value = '';
+          descTouched = false;
+          suggest.style.display = 'none';
           clearPreview();
           bar.hidden = true;
           sync();
@@ -6699,9 +6943,8 @@
   function viewMedia() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Media</h2><p class="muted">Images, video and PDFs ' +
-      'for emails, sites and posts. Every file needs alt text and a description ' +
-      'before it can be uploaded.</p></div>';
+    head.innerHTML = '<div><h2>Media</h2><p class="muted">Your images, videos and PDFs, ' +
+      'ready to use in emails, pages and posts.</p></div>';
     container.appendChild(head);
 
     var maxBytes = 50000000;
@@ -7061,342 +7304,15 @@
   }
 
   // ---------- Platform: internal agency bug tracker ----------
-  function bugStatusBadge(status) {
-    var cls = status === 'resolved' || status === 'closed' ? 'badge-done'
-      : (status === 'in_progress' ? 'badge-running' : 'badge-warn');
-    var labels = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved',
-                   closed: 'Closed' };
-    return '<span class="badge ' + cls + '">' + esc(labels[status] || status) + '</span>';
-  }
-
-  function bugPriorityBadge(priority) {
-    var cls = priority === 'urgent' ? 'badge-danger'
-      : (priority === 'high' ? 'badge-warn'
-        : (priority === 'normal' ? 'badge-admin' : 'badge-member'));
-    return '<span class="badge ' + cls + '">' +
-      esc(String(priority || '').replace(/^[a-z]/, function (c) { return c.toUpperCase(); })) +
-      '</span>';
-  }
-
-  function bugEventText(event) {
-    var detail = event.detail || {};
-    if (event.action === 'commented') return detail.comment || 'Comment';
-    if (event.action === 'created') return 'Reported this bug';
-    if (event.action === 'status') {
-      return 'Status: ' + String(detail.from || '') + ' → ' + String(detail.to || '');
-    }
-    if (event.action === 'priority') {
-      return 'Priority: ' + String(detail.from || '') + ' → ' + String(detail.to || '');
-    }
-    if (event.action === 'assigned') {
-      return detail.to ? 'Assigned to #' + detail.to : 'Unassigned';
-    }
-    var fields = [];
-    if (detail.title) fields.push('title');
-    if (detail.description) fields.push('description');
-    if (detail.page) fields.push('page');
-    if (detail.field) fields.push(String(detail.field).replace(/_/g, ' '));
-    return fields.length ? 'Updated ' + fields.join(', ') : 'Updated';
-  }
-
-  function openBugDetail(bugId, options) {
-    api('GET', '/api/platform/bugs/' + bugId).then(function (d) {
-      openBugModal(d.bug, d.events || [], options || {});
-    }).catch(function (e) { toast(e.message, false); });
-  }
-
-  // One bug editor for the tracker and the client Support tab. `options` carries
-  // the shared org/assignee lists, and `lockClient` keeps an issue reported from a
-  // client page attached to that client instead of offering every tenant.
-  function openBugModal(bug, events, options) {
-    options = options || {};
-    var orgs = options.orgs || [];
-    var assignees = options.assignees || [];
-    var lockClient = !!options.lockClient;
-    var defaultOrgId = options.defaultOrgId || null;
-    var editing = !!bug;
-    var backdrop = el('div', 'modal-backdrop');
-    var modal = el('div', 'modal modal-wide bug-modal');
-    modal.appendChild(el('h3', null, editing ? 'Bug #' + bug.id : 'Report a bug'));
-    var form = el('form', 'form bug-form');
-    var error = el('div', 'form-error');
-    var title = el('input');
-    title.value = editing ? bug.title : '';
-    title.placeholder = 'A short summary, e.g. Publish button does nothing';
-    var description = el('textarea');
-    description.value = editing ? bug.description : '';
-    description.placeholder = 'What happened, what you expected, and anything you tried';
-    function field(labelText, input, help) {
-      var wrap = el('label', 'field');
-      wrap.appendChild(el('span', null, labelText));
-      wrap.appendChild(input);
-      if (help) wrap.appendChild(el('small', 'muted', help));
-      return wrap;
-    }
-    function select(optionsList, current) {
-      var node = el('select');
-      optionsList.forEach(function (pair) {
-        var option = el('option', null, pair[1]);
-        option.value = pair[0];
-        node.appendChild(option);
-      });
-      node.value = current || '';
-      return node;
-    }
-    var statusSelect = select([
-      ['open', 'Open'], ['in_progress', 'In progress'],
-      ['resolved', 'Resolved'], ['closed', 'Closed']], editing ? bug.status : 'open');
-    var prioritySelect = select([
-      ['urgent', 'Urgent'], ['high', 'High'], ['normal', 'Normal'], ['low', 'Low']],
-      editing ? bug.priority : 'normal');
-
-    var clientOptions = [['', 'No client']].concat(orgs.map(function (org) {
-      return [String(org.id), org.name];
-    }));
-    var currentOrg = editing && bug.org_id ? String(bug.org_id)
-      : (defaultOrgId ? String(defaultOrgId) : '');
-    if (lockClient) {
-      var locked = orgs.filter(function (org) {
-        return String(org.id) === currentOrg;
-      })[0];
-      clientOptions = currentOrg
-        ? [[currentOrg, (locked && locked.name) || 'This client']]
-        : [['', 'No client']];
-    }
-    var clientSelect = select(clientOptions, currentOrg);
-    if (lockClient) clientSelect.disabled = true;
-    var assigneeSelect = select([['', 'Unassigned']].concat(assignees.map(function (person) {
-      return [String(person.id), person.name || person.email];
-    })), editing && bug.assignee_id ? String(bug.assignee_id) : '');
-    var page = el('input');
-    page.value = editing ? (bug.page || '') : (location.hash || '');
-    page.placeholder = '#/platform/clients or a screen name';
-    form.appendChild(field('Title', title));
-    form.appendChild(field('Description', description));
-    var row = el('div', 'form-row');
-    row.appendChild(field('Status', statusSelect));
-    row.appendChild(field('Priority', prioritySelect));
-    form.appendChild(row);
-    row = el('div', 'form-row');
-    row.appendChild(field('Client', clientSelect,
-      lockClient ? 'This issue stays attached to this client.' : ''));
-    row.appendChild(field('Assignee', assigneeSelect));
-    form.appendChild(row);
-    form.appendChild(field('Page or screen', page, 'Optional context for whoever fixes it.'));
-    form.appendChild(error);
-    var buttons = el('div', 'modal-actions');
-    var cancel = el('button', 'btn btn-ghost', 'Close');
-    cancel.type = 'button';
-    cancel.onclick = function () { backdrop.remove(); };
-    var save = el('button', 'btn btn-primary', editing ? 'Save changes' : 'Report bug');
-    save.type = 'submit';
-    buttons.appendChild(cancel); buttons.appendChild(save);
-    form.appendChild(buttons);
-    form.onsubmit = function (event) {
-      event.preventDefault();
-      var payload = {
-        title: title.value, description: description.value,
-        status: statusSelect.value, priority: prioritySelect.value,
-        org_id: clientSelect.value || null, assignee_id: assigneeSelect.value || null,
-        page: page.value
-      };
-      save.disabled = true;
-      api(editing ? 'PUT' : 'POST',
-          '/api/platform/bugs' + (editing ? '/' + bug.id : ''), payload)
-        .then(function (d) {
-          backdrop.remove();
-          toast(editing ? 'Bug updated' : 'Bug reported', true);
-          if (options.onSaved) options.onSaved(d.bug);
-          if (!editing && d.bug && options.openAfterSave) {
-            openBugDetail(d.bug.id, options);
-          }
-        }).catch(function (e) {
-          save.disabled = false;
-          error.textContent = e.message;
-        });
-    };
-    modal.appendChild(form);
-
-
-    if (editing) {
-      var timeline = el('div', 'bug-timeline');
-      timeline.appendChild(el('h4', null, 'Activity'));
-      if (!events.length) timeline.appendChild(el('p', 'muted', 'No activity yet.'));
-      events.forEach(function (ev) {
-        var line = el('div', 'bug-event ' + (ev.action === 'commented' ? 'is-comment' : ''));
-        line.innerHTML = '<div class="bug-event-head"><strong>' +
-          esc(ev.actor_name || ev.actor_email || 'Agency') + '</strong>' +
-          '<span class="muted">' + esc(shortTime(ev.created_at)) + '</span></div>' +
-          '<div>' + esc(bugEventText(ev)) + '</div>';
-        timeline.appendChild(line);
-      });
-      var comment = el('textarea');
-      comment.placeholder = 'Add a comment for the agency';
-      var addComment = el('button', 'btn btn-ghost', 'Add comment');
-      addComment.type = 'button';
-      addComment.onclick = function () {
-        if (!comment.value.trim()) return;
-        addComment.disabled = true;
-        api('POST', '/api/platform/bugs/' + bug.id + '/comments',
-            { comment: comment.value }).then(function () {
-          backdrop.remove();
-          if (options.onSaved) options.onSaved(bug);
-          openBugDetail(bug.id, options);
-        }).catch(function (e) {
-          addComment.disabled = false;
-          error.textContent = e.message;
-        });
-      };
-      timeline.appendChild(comment);
-      timeline.appendChild(addComment);
-      modal.appendChild(timeline);
-    }
-
-    backdrop.appendChild(modal);
-    backdrop.onclick = function (e) { if (e.target === backdrop) backdrop.remove(); };
-    document.body.appendChild(backdrop);
-    title.focus();
-  }
-
-
-  function viewBugTracker() {
-    var container = el('div', 'container');
-    var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Bug tracker</h2><p class="muted">Internal issues for the ' +
-      'agency. Optional client context never makes a bug visible to that client.</p></div>';
-    var actions = el('div', 'page-actions');
-    var add = el('button', 'btn btn-primary', '+ Report bug');
-    var refresh = el('button', 'btn btn-ghost', 'Refresh');
-    actions.appendChild(add);
-    actions.appendChild(refresh);
-    head.appendChild(actions);
-    container.appendChild(head);
-
-    var orgs = [];
-    var assignees = [];
-    var counts = {};
-    var bugs = [];
-    var summary = el('div', 'bug-summary');
-    var bar = el('div', 'chip-input');
-    var search = el('input');
-    search.type = 'search';
-    search.placeholder = 'Search bugs';
-    search.className = 'search-input';
-    var status = el('select');
-    status.innerHTML = '<option value="">All statuses</option>' +
-      '<option value="open">Open</option><option value="in_progress">In progress</option>' +
-      '<option value="resolved">Resolved</option><option value="closed">Closed</option>';
-    var priority = el('select');
-    priority.innerHTML = '<option value="">All priorities</option>' +
-      '<option value="urgent">Urgent</option><option value="high">High</option>' +
-      '<option value="normal">Normal</option><option value="low">Low</option>';
-    var assignee = el('select');
-    var client = el('select');
-    bar.appendChild(search); bar.appendChild(status); bar.appendChild(priority);
-    bar.appendChild(assignee); bar.appendChild(client);
-    container.appendChild(summary);
-    container.appendChild(bar);
-    var body = el('div', 'mt');
-    container.appendChild(body);
-
-    function drawPeopleFilters() {
-      var selectedAssignee = assignee.value;
-      var selectedClient = client.value;
-      assignee.innerHTML = '<option value="">All assignees</option>' +
-        '<option value="unassigned">Unassigned</option>' +
-        assignees.map(function (person) {
-          return '<option value="' + esc(String(person.id)) + '">' +
-            esc(person.name || person.email) + '</option>';
-        }).join('');
-      client.innerHTML = '<option value="">All clients</option>' +
-        orgs.map(function (org) {
-          return '<option value="' + esc(String(org.id)) + '">' + esc(org.name) + '</option>';
-        }).join('');
-      assignee.value = selectedAssignee;
-      client.value = selectedClient;
-    }
-
-    function drawSummary() {
-      summary.innerHTML = '';
-      [['Open', 'open'], ['In progress', 'in_progress'], ['Resolved', 'resolved'],
-       ['Total', 'all']].forEach(function (pair) {
-        var chip = el('div', 'bug-count');
-        chip.innerHTML = '<strong>' + esc(String(counts[pair[1]] || 0)) + '</strong>' +
-          '<span>' + pair[0] + '</span>';
-        summary.appendChild(chip);
-      });
-    }
-
-    function draw() {
-      body.innerHTML = '';
-      if (!bugs.length) {
-        body.innerHTML = '<div class="panel-card empty-state"><div class="big">' +
-          icon('alert') + '</div><strong>No bugs match this view.</strong>' +
-          '<p>Report the first issue, or clear a filter.</p></div>';
-        return;
-      }
-      var table = el('table', 'table bug-table');
-      table.innerHTML = '<thead><tr><th>Bug</th><th>Priority</th><th>Status</th>' +
-        '<th>Client</th><th>Assignee</th><th>Updated</th></tr></thead>';
-      var tbody = el('tbody');
-      bugs.forEach(function (bug) {
-        var tr = el('tr');
-        tr.className = 'bug-row';
-        tr.title = 'Open bug #' + bug.id;
-        tr.innerHTML = '<td><strong>#' + esc(String(bug.id)) + ' ' + esc(bug.title) +
-          '</strong><div class="muted">' + esc(bug.reporter_name || 'Agency') +
-          (bug.page ? ' · ' + esc(bug.page) : '') + '</div></td>' +
-          '<td>' + bugPriorityBadge(bug.priority) + '</td>' +
-          '<td>' + bugStatusBadge(bug.status) + '</td>' +
-          '<td class="muted">' + esc(bug.org_name || '—') + '</td>' +
-          '<td class="muted">' + esc(bug.assignee_name || 'Unassigned') + '</td>' +
-          '<td class="muted">' + esc(shortTime(bug.updated_at)) + '</td>';
-        tr.onclick = function () {
-          openBugDetail(bug.id, { orgs: orgs, assignees: assignees, onSaved: load });
-        };
-        tbody.appendChild(tr);
-      });
-      table.appendChild(tbody);
-      body.appendChild(table);
-    }
-
-    function load() {
-      var query = [];
-      if (search.value.trim()) query.push('q=' + encodeURIComponent(search.value.trim()));
-      if (status.value) query.push('status=' + encodeURIComponent(status.value));
-      if (priority.value) query.push('priority=' + encodeURIComponent(priority.value));
-      if (assignee.value) query.push('assignee=' + encodeURIComponent(assignee.value));
-      if (client.value) query.push('org_id=' + encodeURIComponent(client.value));
-      api('GET', '/api/platform/bugs' + (query.length ? '?' + query.join('&') : ''))
-        .then(function (d) {
-          bugs = d.bugs || [];
-          counts = d.counts || {};
-          assignees = d.assignees || [];
-          drawPeopleFilters();
-          drawSummary();
-          draw();
-        }).catch(function (e) { toast(e.message, false); });
-    }
-
-    function newBug() {
-      openBugModal(null, [], {
-        orgs: orgs, assignees: assignees, onSaved: load, openAfterSave: true
-      });
-    }
-
-    add.onclick = newBug;
-    refresh.onclick = load;
-    search.oninput = load;
-    [status, priority, assignee, client].forEach(function (node) {
-      node.onchange = load;
-    });
-    api('GET', '/api/orgs').then(function (d) {
-      orgs = d.orgs || [];
-      drawPeopleFilters();
-      load();
-    }).catch(function (e) { toast(e.message, false); });
-    return container;
-  }
+  // Bug tracker lives in admin/views/bugs.js (loaded before this file).
+  var bugsView = window.AscendViews.bugs({
+    api: api, el: el, esc: esc, icon: icon, shortTime: shortTime, state: state, toast: toast
+  });
+  var bugStatusBadge = bugsView.bugStatusBadge;
+  var bugPriorityBadge = bugsView.bugPriorityBadge;
+  var openBugDetail = bugsView.openBugDetail;
+  var openBugModal = bugsView.openBugModal;
+  var viewBugTracker = bugsView.viewBugTracker;
 
   // ---------- Platform: email and invitations ----------
   function viewPlatformEmail() {
@@ -8721,6 +8637,9 @@
       card.appendChild(el('h3', 'card-title', 'Google connection'));
       var status = el('p', 'fine-print');
       if (!oauthReady) {
+        // The fix (OAuth client credentials) is a platform setting only the agency can
+        // reach, so a client is told who acts, not which keys are missing.
+        if (!owner) return null;
         status.textContent = 'Google sign-in is not configured. Add the OAuth client ID ' +
           'and secret in Settings, then connect this client.';
         card.appendChild(status);
@@ -9458,9 +9377,9 @@
   function viewStudio(kind, id) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Studio</h2><p class="muted">Every job is a conversation. ' +
-      'The chat on the left is the thread; the page it changes stays on the right - live ' +
-      'while the team works, and as a preview once it saves.</p></div>';
+    head.innerHTML = '<div><h2>Studio</h2><p class="muted">Ask for anything in plain ' +
+      'words: a new page, an email, a change to your website. You see the result update ' +
+      'as it is made, and nothing goes live until you say so.</p></div>';
     container.appendChild(head);
 
     var createBuild = el('button', 'btn btn-primary', 'Create something');
@@ -9510,7 +9429,7 @@
     chat.appendChild(thread);
 
     var box = el('textarea', 'prompt-box');
-    box.placeholder = 'Make the headline shorter…';
+    box.placeholder = 'Describe what you want…';
     var send = el('button', 'btn btn-primary', 'Send');
     var composer = el('div', 'asst-composer');
     composer.setAttribute('data-tour', 'studio-composer');
@@ -9581,7 +9500,7 @@
     var canvas = el('section', 'studio-canvas');
     var canvasHead = el('div', 'studio-canvas-head');
     var tabs = el('div', 'studio-tabs');
-    var liveTab = el('button', 'studio-tab active', 'Live job');
+    var liveTab = el('button', 'studio-tab active', 'Progress');
     var previewTab = el('button', 'studio-tab', 'Preview');
     liveTab.type = 'button';
     previewTab.type = 'button';
@@ -9628,7 +9547,7 @@
 
     var livePane = el('div', 'studio-live');
     var liveSummary = el('p', 'fine-print',
-      'No job is running. Ask for a change and it will appear here.');
+      'Nothing in progress. Ask for something and you can watch it being made here.');
     livePane.appendChild(liveSummary);
     var approvalsHost = el('div');
     livePane.appendChild(approvalsHost);
@@ -9651,8 +9570,7 @@
     frame.setAttribute('title', 'Draft preview');
     previewPane.appendChild(frame);
     previewPane.appendChild(el('p', 'fine-print',
-      'Previews update when the team saves the draft; the live transcript is the part ' +
-      'that is continuous.'));
+      'The preview updates each time a new version is saved.'));
     canvas.appendChild(previewPane);
     layout.appendChild(canvas);
 
@@ -9734,14 +9652,22 @@
     function welcome() {
       thread.innerHTML = '';
       var card = el('div', 'asst-welcome');
-      card.appendChild(el('h3', null, 'What should we change?'));
-      card.appendChild(el('p', 'fine-print',
-        'Open a draft on the right, then say what to change. Voice and typing share ' +
-        'this thread, and the team\u2019s questions arrive here and on the canvas.'));
+      // Edit suggestions only make sense with a draft open; otherwise suggest
+      // something to create.
+      var editing = !!activeArtifact;
+      card.appendChild(el('h3', null, editing ? 'What should we change?'
+                                              : 'What would you like to make?'));
+      card.appendChild(el('p', 'fine-print', editing
+        ? 'Say what to change and the page on the right updates. If anything is ' +
+          'unclear, you will be asked here.'
+        : 'Describe it in your own words, or open something you already have with ' +
+          '\u201cChoose\u2026\u201d above.'));
       var chips = el('div', 'asst-suggest');
-      var fallback = ['Make the headline shorter',
-                      'Move the sign-up form to the top',
-                      'Warmer tone, same structure'];
+      var fallback = editing
+        ? ['Make the headline shorter', 'Move the sign-up form to the top',
+           'Warmer tone, same structure']
+        : ['Write a blog post for my customers', 'Create a landing page for an offer',
+           'Draft a newsletter email'];
       function paint(items) {
         chips.innerHTML = '';
         items.forEach(function (item) {
@@ -9923,14 +9849,19 @@
     }
 
     function renderChip() {
+      // An empty chat's welcome depends on whether a draft is open; repaint it when
+      // that changes, but never touch a thread that already has messages.
+      if (thread.children.length === 1 && thread.firstChild.className === 'asst-welcome') {
+        welcome();
+      }
       if (!activeArtifact) {
         chip.className = 'studio-chip empty';
         chip.textContent = 'Working on: nothing yet';
         return;
       }
       chip.className = 'studio-chip';
-      chip.textContent = 'Working on: Page #' + activeArtifact.id + ' \u00b7 ' +
-        (activeArtifact.title || activeArtifact.kind || 'draft');
+      chip.textContent = 'Working on: ' + (activeArtifact.title ||
+        kindLabel(activeArtifact.kind) || 'draft');
     }
 
     function flashPreview() {
@@ -9952,7 +9883,7 @@
       previewTitle.textContent = 'Page #' + item.id + ' \u00b7 ' +
         (item.title || 'untitled');
       previewMeta.textContent = [item.kind, item.status,
-        item.updated_at ? 'updated ' + String(item.updated_at).slice(0, 16) : '']
+        item.updated_at ? 'updated ' + shortTime(item.updated_at) : '']
         .filter(Boolean).join(' \u00b7 ');
       var content = item.content || '';
       if (content !== renderedContent) {
@@ -10031,7 +9962,7 @@
       var ids = Object.keys(watched);
       if (!ids.length) {
         liveSummary.textContent =
-          'No job is running. Ask for a change and it will appear here.';
+          'Nothing in progress. Ask for something and you can watch it being made here.';
         return;
       }
       liveSummary.textContent = 'Following ' + ids.map(function (key) {
@@ -10396,7 +10327,12 @@
 
     api('GET', '/api/voice/status').then(function (s) {
       if (!s.available) {
-        voiceNote.textContent = s.reason;
+        // A client who has used today's minutes should know why Talk is gone. A
+        // workspace where voice was never set up gets no permanent warning under the
+        // main input: typing works, and the operator sees the real reason.
+        if (isOwner(state.user) || /minute/i.test(s.reason || '')) {
+          voiceNote.textContent = s.reason;
+        }
         return;
       }
       talk.style.display = '';
@@ -10604,7 +10540,7 @@
           items.forEach(function (item) {
             var tr = el('tr');
             var when = '<td class="muted">' +
-              esc((item.created_at || '').slice(0, 16)) + '</td>';
+              esc(shortTime(item.created_at)) + '</td>';
             var credits = '<td>' + (item.credits_milli === null && owner
               ? '<span class="badge badge-queued">unpriced</span>'
               : esc(fmtCredits((item.credits_milli || 0) / 1000))) + '</td>';
@@ -10880,14 +10816,20 @@
   function viewContacts() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Contacts</h2><p class="muted">Leads captured by a form, ' +
-      'the widget, a webhook or by hand.</p></div>';
+    head.innerHTML = '<div><h2>Contacts</h2><p class="muted">People who reached out ' +
+      'through your forms, your chatbot, or that you added yourself.</p></div>';
     var add = el('button', 'btn btn-primary', '+ New contact');
     var canSync = canAdmin(state.user);
     var sync = null;
     if (canSync) {
-      sync = el('button', 'btn btn-ghost', 'Sync with AscendPlatform');
+      // The agency CRM sync, named after the platform brand. Shown only once the agency
+      // has connected it: a button that can only answer "not set up" is noise.
+      sync = el('button', 'btn btn-ghost', 'Sync with ' + BRAND);
+      sync.hidden = true;
       head.appendChild(sync);
+      api('GET', '/api/contacts/sync').then(function (d) {
+        sync.hidden = !(d && d.configured);
+      }).catch(function () { /* stays hidden */ });
     }
     head.appendChild(add);
     container.appendChild(head);
@@ -10898,42 +10840,47 @@
     syncBox.hidden = true;
     container.appendChild(syncBox);
 
-    var capture = el('div', 'panel-card');
+    // The list comes first: it is what people open this page for. The embed code for
+    // a form on another website is a one-off setup task, so it waits below, folded.
+    var body = el('div', 'mt');
+    container.appendChild(body);
+
+    var capture = el('details', 'panel-card mt contact-embed');
+    capture.appendChild(el('summary', null, 'Add a contact form to another website'));
     container.appendChild(capture);
     api('GET', '/api/contacts/lead-token').then(function (d) {
-      capture.innerHTML = '<h3 class="card-title">Form endpoint</h3>' +
-        '<p class="fine-print">POST JSON here and the contact appears below. Safe to paste ' +
-        'into a page: it can add a contact and read nothing.</p>';
-      capture.appendChild(el('code', null, d.url));
-      var copy = el('button', 'btn btn-ghost btn-sm', 'Copy URL');
-      copy.onclick = function () {
-        navigator.clipboard.writeText(d.url).then(function () {
-          copy.textContent = 'Copied';
-          setTimeout(function () { copy.textContent = 'Copy URL'; }, 1200);
-        }).catch(function () { toast('Copy failed', false); });
-      };
-      capture.appendChild(copy);
+      capture.appendChild(el('p', 'fine-print', 'Already have a website built somewhere ' +
+        'else? Paste this form into it and new enquiries appear in this list. It can only ' +
+        'add contacts; it cannot read anything. Easier option: build a form under Forms ' +
+        'and share its link.'));
       if (d.snippet) {
-        capture.appendChild(el('p', 'fine-print', 'Or paste a ready-made form into an ' +
-          'existing page - it posts to the URL above and hides a honeypot field from bots.'));
         var code = el('pre', 'code-block', d.snippet);
         code.style.whiteSpace = 'pre-wrap';
         code.style.maxHeight = '220px';
         code.style.overflow = 'auto';
         capture.appendChild(code);
-        var copyForm = el('button', 'btn btn-ghost btn-sm', 'Copy form');
+        var copyForm = el('button', 'btn btn-ghost btn-sm', 'Copy form code');
         copyForm.onclick = function () {
           navigator.clipboard.writeText(d.snippet).then(function () {
             copyForm.textContent = 'Copied';
-            setTimeout(function () { copyForm.textContent = 'Copy form'; }, 1200);
+            setTimeout(function () { copyForm.textContent = 'Copy form code'; }, 1200);
           }).catch(function () { toast('Copy failed', false); });
         };
         capture.appendChild(copyForm);
       }
+      // The raw endpoint is for a web developer wiring their own form.
+      var dev = el('p', 'fine-print', 'For your web developer: the form posts JSON to ');
+      dev.appendChild(el('code', null, d.url));
+      capture.appendChild(dev);
+      var copy = el('button', 'btn btn-ghost btn-sm', 'Copy address');
+      copy.onclick = function () {
+        navigator.clipboard.writeText(d.url).then(function () {
+          copy.textContent = 'Copied';
+          setTimeout(function () { copy.textContent = 'Copy address'; }, 1200);
+        }).catch(function () { toast('Copy failed', false); });
+      };
+      capture.appendChild(copy);
     }).catch(function () { capture.style.display = 'none'; });
-
-    var body = el('div', 'mt');
-    container.appendChild(body);
 
     var shown = 200;      // grows with Load more; the server caps one request at 500
     function refresh() {
@@ -10944,7 +10891,8 @@
           body.innerHTML = '<div class="empty-state">' +
             '<div class="big">' + icon('user') + '</div>' +
             '<strong>No contacts yet</strong>' +
-            '<p>Post a form to the endpoint above, or add one by hand.</p></div>';
+            '<p>When someone fills in one of your forms or chats with your assistant, ' +
+            'they appear here. You can also add someone by hand.</p></div>';
           return;
         }
         var table = el('table', 'table');
@@ -10957,7 +10905,7 @@
             '<td class="muted">' + esc(row.email || '—') + '</td>' +
             '<td><span class="badge">' + esc(row.source) + '</span></td>' +
             '<td><span class="badge">' + esc(row.status) + '</span></td>' +
-            '<td class="muted">' + esc(String(row.created_at || '').slice(0, 16)) + '</td>';
+            '<td class="muted">' + esc(shortTime(row.created_at)) + '</td>';
           tr.style.cursor = 'pointer';
           tr.title = 'Edit status, tags and notes';
           tr.onclick = function () {
@@ -10999,7 +10947,7 @@
 
     function renderSyncReport(result) {
       result = result || {};
-      syncBox.innerHTML = '<h3 class="card-title">Sync with AscendPlatform</h3>' +
+      syncBox.innerHTML = '<h3 class="card-title">Sync with ' + esc(BRAND) + '</h3>' +
         '<p class="muted">' + (result.pushed || 0) + ' sent | ' +
         (result.pulled || 0) + ' received | ' + (result.conflicts || []).length +
         ' conflict' + ((result.conflicts || []).length === 1 ? '' : 's') + ' | ' +
@@ -11157,8 +11105,16 @@
       ? '<div><h2>Domains</h2><p class="muted">Point a domain at this server, watch each ' +
         'record go green, then go live. A certificate is only reported once the site ' +
         'actually answers over HTTPS.</p></div>'
-      : '<div><h2>Domains</h2><p class="muted">Connect a domain you own. We will show ' +
-        'you the exact records to add, then set up the secure website.</p></div>';
+      : '<div><h2>Connect your domain</h2><p class="muted">Add these records where you ' +
+        'bought your domain, then press Check. We set up the secure website as soon as ' +
+        'they are live.</p></div>';
+    // For a client this is one step of Website (the list lives there now), so it leads
+    // back rather than standing as a separate section.
+    if (!owner) {
+      var backToSite = el('button', 'btn btn-ghost', '← Back to Website');
+      backToSite.onclick = function () { location.hash = '#/app/sites'; };
+      head.appendChild(backToSite);
+    }
     container.appendChild(head);
 
     // The one thing the Sites tab says and this tab did not: whether anything will
@@ -11173,8 +11129,11 @@
     var auditBtn = el('button', 'btn', 'Check all domains');
     var auditHost = el('div');
     auditBar.appendChild(auditBtn);
-    container.appendChild(auditBar);
-    container.appendChild(auditHost);
+    // The whole-fleet DNS audit is a server-move tool for the operator.
+    if (owner) {
+      container.appendChild(auditBar);
+      container.appendChild(auditHost);
+    }
 
     auditBtn.onclick = function () {
       auditBtn.disabled = true;
@@ -11319,7 +11278,9 @@
         toast(e.message, false);
       });
     };
-    container.insertBefore(addCard, body);
+    // A client adds a domain from Website ("+ Connect a domain"); a second add form here
+    // was the duplicate that made Website and Domains look like two products.
+    if (owner) container.insertBefore(addCard, body);
 
     function refresh() {
       // The job list is what turns "dns_ok" into "provisioning queued": the site row
@@ -11360,6 +11321,10 @@
             'pointed here.</p></div>';
           return;
         }
+        if (!owner && openId) {
+          // A client arrives here for one domain; the others are on Website.
+          sites = sites.filter(function (site) { return String(site.id) === String(openId); });
+        }
         sites.forEach(function (site) {
           var key = String(site.domain || '').trim().toLowerCase();
           body.appendChild(row(site, latest[key]));
@@ -11380,8 +11345,7 @@
       card.innerHTML = '<div><div class="dom-name">' + esc(site.domain) + '</div>' +
         '<div class="dom-meta"><span class="badge ' + cls + '">' +
         esc(owner ? String(site.status || 'pending').replace('_', ' ')
-                  : (site.status === 'live' ? 'Live'
-                     : (site.status === 'error' ? 'Needs attention' : 'Connecting'))) +
+                  : friendlySiteStatus(site.status)) +
         '</span>' +
         (owner && site.dns_last_ip ? ' · resolves to ' + esc(site.dns_last_ip) : '') +
         (owner && site.ssl_status ? ' · ssl ' + esc(site.ssl_status) : '') +
@@ -11391,11 +11355,12 @@
         '</div>';
 
       var actions = el('div', 'row-actions');
+      var isOpen = String(openId) === String(site.id);
       var open = el('button', 'btn btn-ghost btn-sm',
-        String(openId) === String(site.id) ? 'Hide' : 'Records');
+        isOpen ? (owner ? 'Hide' : 'Done') : 'Records');
       open.onclick = function () {
-        location.hash = String(openId) === String(site.id)
-          ? '#/app/domains' : '#/app/domains/' + site.id;
+        location.hash = isOpen
+          ? (owner ? '#/app/domains' : '#/app/sites') : '#/app/domains/' + site.id;
       };
       actions.appendChild(open);
 
@@ -11408,7 +11373,7 @@
       // The row is where someone looks when a domain is not detected, so the two things
       // they need next belong here: a fresh lookup, and the way to publish or remove it.
       // Before this, a typo could only be deleted from the Websites tab.
-      var check = el('button', 'btn btn-ghost btn-sm', 'Check DNS');
+      var check = el('button', 'btn btn-ghost btn-sm', owner ? 'Check DNS' : 'Check connection');
       check.onclick = function () {
         check.disabled = true;
         api('POST', '/api/sites/' + site.id + '/check').then(function (d) {
@@ -13557,6 +13522,13 @@
       location.replace('#/app/studio');
       return;
     }
+    // Website and Domains were merged for clients. The list moved into Website; a
+    // per-domain setup link (#/app/domains/<id>) still opens its own screen.
+    if (parts[0] === 'app' && parts[1] === 'domains' && !parts[2] &&
+        !isOwner(state.user)) {
+      location.replace('#/app/sites');
+      return;
+    }
     // Settings and Team are admin-only (nav hides them); a bookmark should not collect
     // a 403 toast.
     if (parts[0] === 'app' && (parts[1] === 'settings' || parts[1] === 'team')
@@ -13859,7 +13831,7 @@
               'while you talk about it.' },
       { hash: '#/app/studio', target: '[data-tour="studio-live"]',
         title: 'Watch the team work',
-        text: 'Live job shows each step, any question the team needs answered, and the ' +
+        text: 'Progress shows each step, any question the team needs answered, and the ' +
               'approvals that keep sensitive actions in your hands. Answer in the chat, ' +
               'or by voice.' },
       { hash: '#/app/studio', target: '[data-tour="studio-preview"]',
@@ -14219,8 +14191,15 @@
     // account; setup itself is per client in users' org row.
     if (state.user.onboarded_at) {
       setupGate(function () {
-        if (!studioTourCurrent()) startStudioTour(false, null, true);
-        else startTour(false, { skipStudio: true });
+        if (!studioTourCurrent()) {
+          startStudioTour(false, null, true);
+        } else if (isOwner(state.user)) {
+          // The page-by-page tour moves between screens, so it only starts by itself
+          // for the operator. A client asked for it with "Show me the rest" at the end
+          // of the Studio walkthrough, and was not marched through the app on every
+          // new browser (the tour is remembered per browser, not per account).
+          startTour(false, { skipStudio: true });
+        }
       });
       return;
     }
@@ -14258,8 +14237,9 @@
     state.user = d.user;
     navVeil();
     // The Ask sheet is the single floating entry point. Its header links to the full
-    // Studio, so the old manager panel is no longer booted alongside it.
-    assistOrb();
+    // Studio, so the old manager panel is no longer booted alongside it. Signed out,
+    // /api/auth/me still answers (with no user), so the orb must wait for a person.
+    if (state.user) assistOrb();
     render();
     // A first login gets the short spoken welcome, then the tour.
     firstRun();

@@ -601,7 +601,9 @@ def test_owner_only_surfaces_are_shut(alpha):
 
     # The voice status is white-labelled too: minutes and availability, no model names.
     status = a.get("/api/voice/status").get_json()
-    for hidden in ("model", "default_model", "voice", "api_version", "endpoint"):
+    # "endpoint" is deliberately kept for clients: it is the public WebSocket URL the
+    # browser must open (see _voice_public in app.py), not a secret.
+    for hidden in ("model", "default_model", "voice", "api_version"):
         assert hidden not in status, hidden
     owner_status = owner_login().get("/api/voice/status").get_json()
     assert "model" in owner_status, owner_status

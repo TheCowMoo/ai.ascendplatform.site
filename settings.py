@@ -161,20 +161,22 @@ SPEC = [
     },
     {
         "id": "email",
-        "label": "Email (SMTP)",
+        "label": "Send email from your own address",
         "icon": "mail",
-        "blurb": "How the team sends mail.",
+        "blurb": "Optional. Leave blank and email goes out from your agency's address. "
+                 "Your email provider (Google Workspace, Microsoft 365, your host) can "
+                 "give you these details.",
         "test": "smtp",
         # The one client-visible group: a client sends from their own domain, so
         # these resolve per org. Everything else here configures the deployment.
         "scope": CLIENT,
         "fields": [
-            _f("SMTP_HOST", "SMTP host"),
-            _f("SMTP_PORT", "SMTP port", kind="int", default="587"),
-            _f("SMTP_USER", "SMTP username"),
-            _f("SMTP_PASS", "SMTP password", secret=True),
-            _f("SMTP_FROM", "From address", help="Defaults to the username."),
-            _f("SMTP_TLS", "Use STARTTLS", kind="bool", default="1"),
+            _f("SMTP_HOST", "Mail server (SMTP host)", help="For example smtp.gmail.com"),
+            _f("SMTP_PORT", "Port", kind="int", default="587", help="Usually 587."),
+            _f("SMTP_USER", "Username", help="Usually your full email address."),
+            _f("SMTP_PASS", "Password", secret=True, help="Often an app password from your email provider."),
+            _f("SMTP_FROM", "Send as", help="The address people see. Defaults to the username."),
+            _f("SMTP_TLS", "Secure connection (STARTTLS)", kind="bool", default="1", help="Leave on unless your provider says otherwise."),
         ],
     },
     {
@@ -279,24 +281,22 @@ SPEC = [
     },
     {
         "id": "analytics_automation",
-        "label": "Analytics automation",
+        "label": "Website statistics",
         "icon": "trend",
         "scope": CLIENT,
-        "blurb": "Let the AI create GA4 properties and publish Tag Manager changes without "
-                 "a click. Off by default. Live writes still require ALLOW_LIVE_ACTIONS, "
-                 "and every action is recorded in Recent Google setup actions.",
+        "blurb": "How much the AI may do on its own to set up and watch your website "
+                 "statistics (Google Analytics). Every change it makes is listed on the "
+                 "Analytics page.",
         "fields": [
-            _f("ANALYTICS_AUTONOMY", "Let the AI change GA4 and Tag Manager", kind="bool",
-               default="0",
-               help="When off, the AI drafts the setup and a person approves it in "
-                    "Approvals. When on, it can create the property, publish the container "
-                    "and install the snippet directly. Turn it off to stop autonomous "
-                    "writes."),
-            _f("ANALYTICS_ALERTS_ENABLED", "Enable analytics alerts", kind="bool",
-               default="1",
-               help="When on, the default traffic/error rules and your own rules create "
-                    "in-app alerts; email rules still need client mail configured. Turn "
-                    "it off to stop new alerts without deleting the rules."),
+            _f("ANALYTICS_AUTONOMY", "Let the AI set up Google Analytics for me",
+               kind="bool", default="0",
+               help="Off: the AI prepares the setup and waits for someone to approve it. "
+                    "On: it connects Google Analytics to your website by itself. You can "
+                    "switch this off at any time."),
+            _f("ANALYTICS_ALERTS_ENABLED", "Tell me about big changes in my traffic",
+               kind="bool", default="1",
+               help="For example a sudden drop in visitors or a page that stops working. "
+                    "Turning this off keeps your alert rules but stops new alerts."),
         ],
     },
     {

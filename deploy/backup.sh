@@ -102,3 +102,36 @@ find "$BACKUP_DIR" -maxdepth 1 -type f \
 
 echo "backup: $archive"
 echo "sha256: $archive.sha256"
+
+# Offsite copy. A backup on the same disk as the database does not survive the server.
+# BACKUP_REMOTE is any rclone remote path (S3, Backblaze B2, Google Drive, SFTP...),
+# for example "b2:ascend-backups/prod". Configure the remote once with `rclone config`.
+# Only the encrypted archive and its checksum leave the server.
+if [ -n "${BACKUP_REMOTE:-}" ]; then
+  if [ "${archive##*.}" != "enc" ]; then
+    echo "refusing to copy an unencrypted archive offsite" >&2
+    exit 5
+  fi
+  if ! command -v rclone >/dev/null 2>&1; then
+    echo "BACKUP_REMOTE is set but rclone is not installed; the local copy is kept" >&2
+    exit 6
+  fi
+  echo "== copying offsite to $BACKUP_REMOTE"
+  remote_name="$BACKUP_REMOTE/$(basename "$archive")"
+  offsite_ok=1
+  rclone copyto "$archive" "$remote_name" || offsite_ok=0
+  rclone copyto "$archive.sha256" "$remote_name.sha256" || offsite_ok=0
+  # Confirm the remote really holds a file of the same size before calling it done.
+  local_size="$(stat -c %s "$archive")"
+  remote_size="$(rclone size --json "$remote_name" 2>/dev/null | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')"
+  [ "$remote_size" = "$local_size" ] || offsite_ok=0
+  if [ "$offsite_ok" != "1" ]; then
+    echo "offsite copy FAILED; the local copy is kept" >&2
+    exit 7
+  fi
+  # Offsite retention mirrors local retention. --min-age keeps anything newer.
+  rclone delete --min-age "${RETENTION_DAYS}d" \
+    --include 'ascendplatform-*' "$BACKUP_REMOTE/" || \
+    echo "offsite retention cleanup failed (the copy itself succeeded)" >&2
+  echo "offsite: $BACKUP_REMOTE/$(basename "$archive")"
+fi

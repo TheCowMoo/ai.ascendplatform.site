@@ -21,6 +21,10 @@ try:
 except ImportError:
     pass
 
+import observability
+
+observability.init("worker")
+
 from arq.connections import RedisSettings
 
 from db import init_db
@@ -33,6 +37,7 @@ import analytics_alerts  # noqa: F401  (registers analytics_alerts)
 import recommendations  # noqa: F401  (registers recommendations)
 import build_service  # noqa: F401  (registers the guided build task)
 import contact_sync  # noqa: F401  (registers the contact mirror task)
+import email_schedule  # noqa: F401  (registers scheduled_email)
 
 REDIS_URL = (os.environ.get("REDIS_URL") or "redis://localhost:6379/0").strip()
 JOB_TIMEOUT = int(os.environ.get("JOB_TIMEOUT", "900"))
