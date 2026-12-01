@@ -9888,6 +9888,7 @@
 
     // ----- right: the canvas -----
     var canvas = el('section', 'studio-canvas');
+    canvas.setAttribute('data-tour', 'studio-canvas');
     var canvasHead = el('div', 'studio-canvas-head');
     var tabs = el('div', 'studio-tabs');
     var liveTab = el('button', 'studio-tab active', 'Progress');
@@ -9924,6 +9925,7 @@
     ['Chat', 'Live', 'Preview'].forEach(function (label) {
       var button = el('button', 'studio-tab' + (label === 'Chat' ? ' active' : ''), label);
       button.type = 'button';
+      button.setAttribute('data-tour', 'studio-mobile-' + label.toLowerCase());
       button.onclick = function () {
         markMobileTab(label);
         if (label === 'Chat') { layout.setAttribute('data-pane', 'chat'); return; }
@@ -9933,7 +9935,12 @@
       mobileButtons[label] = button;
       mobileTabs.appendChild(button);
     });
-    canvas.appendChild(mobileTabs);
+    mobileTabs.setAttribute('data-tour', 'studio-mobile-tabs');
+    mobileTabs.setAttribute('role', 'tablist');
+    mobileTabs.setAttribute('aria-label', 'Studio view');
+    // Above the chat, not inside the canvas: inside it, the switch disappeared with the
+    // canvas and a phone could never get from Chat to Live or Preview.
+    layout.insertBefore(mobileTabs, chat);
 
     var livePane = el('div', 'studio-live');
     var liveSummary = el('p', 'fine-print',
@@ -10274,7 +10281,7 @@
     function renderPreview(item, opts) {
       if (!item) {
         previewTitle.textContent = 'Pick up where you left off';
-        previewMeta.textContent = 'Or ask for something new on the left.';
+        previewMeta.textContent = 'Or ask for something new in the chat.';
         frame.hidden = true;
         renderedContent = '';
         paintRecentWork();
@@ -10765,6 +10772,7 @@
     };
 
     api('GET', '/api/voice/status').then(function (s) {
+      voiceStatusCache = Promise.resolve(!!(s && s.available && window.AscendVoice));
       if (!s.available) {
         // A client who has used today's minutes should know why Talk is gone. A
         // workspace where voice was never set up gets no permanent warning under the
@@ -10793,7 +10801,9 @@
     renderPreview(null);
     renderWatched();
     renderSessions();
-    setTab('live');
+    // Nothing is running on a fresh mount, so open on Preview: it lists recent work to
+    // pick up. Starting a job switches to Progress by itself.
+    setTab('preview');
     updateComposerState();
     var sessionsReady = loadSessions();
 
@@ -14501,34 +14511,53 @@
   // appears, where the result is reviewed) and then gets out of the way.
   var STUDIO_TOUR_VERSION = '2026-11-studio';
 
-  function studioTourSteps() {
+  // Whether this workspace can talk right now, asked once per page load. The tour only
+  // mentions or offers voice when the answer is yes.
+  var voiceStatusCache = null;
+  function voiceAvailable() {
+    if (!voiceStatusCache) {
+      voiceStatusCache = api('GET', '/api/voice/status').then(function (s) {
+        return !!(s && s.available && window.AscendVoice);
+      }, function () { return false; });
+    }
+    return voiceStatusCache;
+  }
+
+  // Each step names one thing to recognise. `target` is a selector or a list of them; the
+  // first one that is on screen wins, so a step can point at the desktop control and
+  // fall back to its phone equivalent. `activate` is clicked first (a tab to switch to),
+  // using the same first-visible rule.
+  function studioTourSteps(voice) {
     return [
-      { hash: '#/app/studio', target: '[data-tour="studio-composer"]',
-        title: 'Start with a plain request',
-        text: 'Tell the team what you want in plain English: build a page, rewrite a ' +
-              'headline, add a form. Type here, or press Talk and say it. Both go into ' +
-              'the same conversation.' },
-      { hash: '#/app/studio', target: '[data-tour="studio-working-on"]',
-        title: 'Name the page',
-        text: 'Working on shows the draft the team is editing. Create something starts ' +
-              'a new page; Choose opens an existing draft. The page stays on the canvas ' +
-              'while you talk about it.' },
-      { hash: '#/app/studio', target: '[data-tour="studio-live"]',
-        title: 'Watch the team work',
-        text: 'Progress shows each step, any question the team needs answered, and the ' +
-              'approvals that keep sensitive actions in your hands. Answer in the chat, ' +
-              'or by voice.' },
-      { hash: '#/app/studio', target: '[data-tour="studio-preview"]',
-        title: 'Review the result',
-        text: 'Preview updates when the team saves. Use Mobile to check the phone ' +
-              'layout and Open full to see the page properly. Chats on the left keep ' +
-              'each job separate; New starts a blank canvas.' }
+      { hash: '#/app/studio',
+        activate: '[data-tour="studio-mobile-chat"]',
+        target: '[data-tour="studio-composer"]',
+        title: 'Ask in plain words',
+        text: 'Tell the team what you want: build a page, rewrite a headline, add a ' +
+              'form.' + (voice ? ' You can also press Talk and say it.' : '') },
+      { hash: '#/app/studio',
+        activate: '[data-tour="studio-mobile-chat"]',
+        target: '[data-tour="studio-working-on"]',
+        title: 'See what you’re working on',
+        text: 'This shows the draft the team is changing. Create something starts a new ' +
+              'one, and Choose… opens one you already have.' },
+      { hash: '#/app/studio',
+        activate: ['[data-tour="studio-mobile-live"]', '[data-tour="studio-live"]'],
+        target: ['[data-tour="studio-mobile-tabs"]', '[data-tour="studio-canvas"]'],
+        title: 'Watch the work happen',
+        text: 'Progress shows each step as it happens and any question the team needs ' +
+              'answered. Nothing sensitive happens until you approve it.' },
+      { hash: '#/app/studio',
+        activate: ['[data-tour="studio-mobile-preview"]', '[data-tour="studio-preview"]'],
+        target: ['[data-tour="studio-mobile-tabs"]', '[data-tour="studio-canvas"]'],
+        title: 'Check the result',
+        text: 'Preview shows the page as visitors will see it, and updates each time the ' +
+              'team saves. Nothing goes live until you publish it.' }
     ];
   }
 
-  // A first-timer's five stops. Shown once per browser; the Studio walkthrough has its
-  // own versioned, per-account completion so a new device and a new guide behave
-  // predictably.
+  // The rest of the workspace, one screen at a time. On a desktop each stop points at its
+  // link in the sidebar, so people learn where it lives, not just what it is.
   function tourSteps() {
     if (isOwner(state.user)) {
       return [
@@ -14556,54 +14585,183 @@
         text: 'Type or talk in plain English. The page you are working on stays on the ' +
               'canvas beside the chat.' },
       { hash: '#/app/sites', title: 'Your website',
-        text: 'Connect your domain and publish pages. We handle the secure certificate.' },
+        text: 'Connect your domain and publish pages here. The secure certificate is ' +
+              'handled for you.' },
       { hash: '#/app/library', title: 'Your content',
         text: 'Blog posts, landing pages and emails live here, ready to review and publish.' },
-      { hash: '#/app/forms', title: 'Forms and leads',
-        text: 'Build a form, share its link, and new answers appear under Leads.' },
+      { hash: '#/app/contacts', title: 'Your contacts',
+        text: 'Everyone who reaches you through a form or your chatbot is saved here.' },
+      { hash: '#/app/forms', title: 'Forms',
+        text: 'Build a form, share its link, and every answer arrives as a new contact.' },
       { hash: '#/app/settings', title: 'Workspace settings',
-        text: 'Add a mailbox if you want email to come from your own domain, and choose ' +
-              'how much Analytics automation you want. Leave email blank to use the ' +
-              'agency default.' }
+        text: 'Optional: send email from your own address, and choose how much the AI may ' +
+              'do in Analytics. Leave these alone and everything still works.' },
+      { hash: '#/app/dashboard',
+        target: ['.sidebar .bell-btn', '.topbar .bell-btn'],
+        title: 'Stay up to date',
+        text: 'The bell shows new contacts, form answers and finished drafts. Tick the box ' +
+              'inside it to get a weekly summary by email.' }
     ];
+  }
+
+  // A step a person cannot open is left out: a team member is not sent to Settings.
+  function tourStepAllowed(step) {
+    if (!step.hash) return true;
+    var allowed = true;
+    (AREAS.app.nav || []).forEach(function (item) {
+      [item].concat(item.children || []).forEach(function (entry) {
+        if (entry.hash !== step.hash) return;
+        if (entry.adminOnly && !canAdmin(state.user)) allowed = false;
+        if ((entry.ownerOnly || entry.clientHidden) && !isOwner(state.user)) allowed = false;
+      });
+    });
+    return allowed;
+  }
+
+  function tourViewport() {
+    return { w: document.documentElement.clientWidth || window.innerWidth,
+             h: window.innerHeight };
+  }
+
+  // On screen and big enough to point at. A closed phone drawer is laid out off-canvas,
+  // so "has a size" is not enough.
+  function tourVisible(node) {
+    if (!node || !node.isConnected) return false;
+    var rect = node.getBoundingClientRect();
+    var view = tourViewport();
+    return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < view.w;
+  }
+
+  function tourFind(selectors) {
+    var list = [].concat(selectors || []);
+    for (var i = 0; i < list.length; i++) {
+      var nodes = document.querySelectorAll(list[i]);
+      for (var j = 0; j < nodes.length; j++) {
+        if (tourVisible(nodes[j])) return nodes[j];
+      }
+    }
+    return null;
+  }
+
+  // One card shape for every tour screen: a label and position, a title, the text, and
+  // the actions. Used by the steps, the welcome and the closing card.
+  function tourCardBody(card, opts) {
+    card.innerHTML = '';
+    var meta = el('div', 'tour-meta');
+    meta.appendChild(el('span', 'tour-label', opts.label || ''));
+    if (opts.total) {
+      meta.appendChild(el('span', 'tour-count', (opts.index + 1) + ' of ' + opts.total));
+    }
+    card.appendChild(meta);
+    if (opts.total) {
+      var dots = el('div', 'tour-dots');
+      dots.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < opts.total; i++) {
+        dots.appendChild(el('span', i === opts.index ? 'is-current' : (i < opts.index ? 'is-done' : '')));
+      }
+      card.appendChild(dots);
+    }
+    var title = el('h3', 'tour-title', opts.title);
+    title.id = 'tour-title';
+    card.appendChild(title);
+    var text = el('p', 'tour-text', opts.text);
+    text.id = 'tour-text';
+    card.appendChild(text);
+    card.setAttribute('aria-labelledby', 'tour-title');
+    card.setAttribute('aria-describedby', 'tour-text');
+    var row = el('div', 'tour-actions');
+    var left = el('div', 'tour-actions-left');
+    var right = el('div', 'tour-actions-right');
+    (opts.secondary || []).forEach(function (button) { left.appendChild(button); });
+    (opts.primary || []).forEach(function (button) { right.appendChild(button); });
+    row.appendChild(left);
+    row.appendChild(right);
+    card.appendChild(row);
+  }
+
+  function tourButton(cls, label, onClick) {
+    var button = el('button', cls, label);
+    button.type = 'button';
+    button.onclick = onClick;
+    return button;
   }
 
   function runTour(tour, options) {
     options = options || {};
-    if (!tour || !tour.length) {
+    tour = (tour || []).filter(tourStepAllowed);
+    if (!tour.length) {
       if (options.onDone) options.onDone();
       return;
     }
     var index = 0;
     var completed = false;
     var activeTarget = null;
+    var stepToken = 0;
+    var voiceOn = false;
+    var stepShownAt = 0;
+    if (options.voice) {
+      voiceAvailable().then(function (yes) {
+        if (yes && !completed) { voiceOn = true; show(); }
+      });
+    }
+    // The veil takes the clicks; the spotlight is a hole drawn with a huge shadow, so the
+    // highlighted control stays bright whatever stacking context it lives in.
     var veil = el('div', 'tour-veil');
+    var spot = el('div', 'tour-spot');
+    spot.setAttribute('aria-hidden', 'true');
     var card = el('div', 'tour-card');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('tabindex', '-1');
+    veil.appendChild(spot);
     veil.appendChild(card);
     document.body.appendChild(veil);
 
+    var frame = 0;
+    function schedule() {
+      if (frame) return;
+      frame = requestAnimationFrame(function () { frame = 0; position(); });
+    }
     function onKey(event) {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      markSeen();
-      close(true);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        markSeen();
+        close(true);
+      } else if (event.key === 'ArrowRight' && event.target === card) {
+        go(1);
+      } else if (event.key === 'ArrowLeft' && event.target === card) {
+        go(-1);
+      }
     }
     document.addEventListener('keydown', onKey);
-
-    function clearTarget() {
-      if (!activeTarget) return;
-      try { activeTarget.classList.remove('tour-focus'); } catch (e) { /* detached */ }
-      activeTarget = null;
-    }
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scroll', schedule, true);
+    // A route change re-renders the shell and replaces the element being pointed at, so
+    // the target is looked up again whenever it falls out of the page.
+    var watcher = setInterval(function () {
+      if (completed) return;
+      var step = tour[index];
+      if (step && (!activeTarget || !activeTarget.isConnected || !tourVisible(activeTarget))) {
+        var found = tourFind(stepTargets(step));
+        if (found !== activeTarget) { activeTarget = found; reveal(); return; }
+      }
+      // Just after a step opens, the screen is still settling (chips load, a pane
+      // switches): keep the target in view then, but never fight someone scrolling later.
+      if (activeTarget && Date.now() - stepShownAt < 1500) {
+        var box = activeTarget.getBoundingClientRect();
+        if (box.top < 8 || box.bottom > tourViewport().h - 8) { reveal(); return; }
+      }
+      schedule();
+    }, 250);
 
     function close(skipped) {
       if (completed) return;
       completed = true;
-      clearTarget();
+      clearInterval(watcher);
+      if (frame) cancelAnimationFrame(frame);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', schedule, true);
       if (window.AscendVoice && window.AscendVoice.running()) window.AscendVoice.stop();
       if (veil.parentNode) veil.parentNode.removeChild(veil);
       var callback = skipped ? options.onSkip : options.onFinish;
@@ -14616,95 +14774,142 @@
       try { localStorage.setItem(options.storeKey, '1'); } catch (e) { /* private mode */ }
     }
 
-    function centreCard() {
-      card.className = 'tour-card';
-      card.style.left = '';
-      card.style.top = '';
-      card.style.right = '';
-      card.style.bottom = '';
+    function stepTargets(step) {
+      if (step.target) return step.target;
+      // A page stop points at its own link in the sidebar.
+      return step.hash ? '.sidebar a.side-item[href="' + step.hash + '"]' : null;
     }
 
-    function placeCard(step) {
-      clearTarget();
-      if (!step.target) { centreCard(); return; }
-      var target = document.querySelector(step.target);
-      if (!target) { centreCard(); return; }
-      activeTarget = target;
-      try { target.classList.add('tour-focus'); } catch (e) { /* detached */ }
-      try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
-      catch (e) { /* older browser */ }
-      card.className = 'tour-card tour-card-anchored';
-      // Measure after the card has painted, then choose above or below the target.
-      requestAnimationFrame(function () {
-        var rect = target.getBoundingClientRect();
-        var width = card.offsetWidth || 440;
-        var height = card.offsetHeight || 220;
-        var gap = 16;
-        var left = Math.min(Math.max(gap, rect.left), window.innerWidth - width - gap);
-        var top = rect.bottom + gap;
-        if (top + height > window.innerHeight - gap) {
-          top = Math.max(gap, rect.top - height - gap);
+    // Bring the target into view at once (a smooth scroll would move it after the card
+    // was placed), then place the card.
+    function reveal() {
+      if (activeTarget) {
+        var rect = activeTarget.getBoundingClientRect();
+        var view = tourViewport();
+        if (rect.top < 8 || rect.bottom > view.h - 8) {
+          try { activeTarget.scrollIntoView({ block: 'center', behavior: 'auto' }); }
+          catch (e) { /* older browser */ }
         }
-        card.style.left = left + 'px';
-        card.style.top = top + 'px';
-        card.style.right = 'auto';
-        card.style.bottom = 'auto';
-      });
+      }
+      position();
     }
 
-    function waitForTarget(step, attempt) {
-      if (!step.target || document.querySelector(step.target) || attempt >= 25) {
-        placeCard(step);
+    function position() {
+      if (completed) return;
+      var view = tourViewport();
+      var narrow = view.w <= 600;
+      var target = activeTarget && tourVisible(activeTarget) ? activeTarget : null;
+      card.style.left = card.style.top = card.style.right = card.style.bottom = '';
+      if (!target) {
+        veil.className = 'tour-veil';
+        spot.style.display = 'none';
+        card.className = 'tour-card' + (narrow ? ' tour-card-sheet is-bottom' : '');
         return;
       }
-      setTimeout(function () { waitForTarget(step, attempt + 1); }, 80);
+      var rect = target.getBoundingClientRect();
+      var pad = 6;
+      veil.className = 'tour-veil has-spot';
+      spot.style.display = 'block';
+      spot.style.left = Math.round(rect.left - pad) + 'px';
+      spot.style.top = Math.round(rect.top - pad) + 'px';
+      spot.style.width = Math.round(rect.width + pad * 2) + 'px';
+      spot.style.height = Math.round(rect.height + pad * 2) + 'px';
+      if (narrow) {
+        // A phone gets a sheet along the edge away from the target, never on top of it.
+        var lower = rect.top + rect.height / 2 > view.h / 2;
+        card.className = 'tour-card tour-card-sheet ' + (lower ? 'is-top' : 'is-bottom');
+        return;
+      }
+      card.className = 'tour-card tour-card-anchored';
+      var width = card.offsetWidth || 400;
+      var height = card.offsetHeight || 220;
+      var gap = 14;
+      function clamp(value, low, high) { return Math.max(low, Math.min(value, high)); }
+      var spots = [
+        { ok: rect.bottom + pad + gap + height <= view.h - gap,
+          left: clamp(rect.left, gap, view.w - width - gap), top: rect.bottom + pad + gap },
+        { ok: rect.top - pad - gap - height >= gap,
+          left: clamp(rect.left, gap, view.w - width - gap), top: rect.top - pad - gap - height },
+        { ok: rect.right + pad + gap + width <= view.w - gap,
+          left: rect.right + pad + gap, top: clamp(rect.top, gap, view.h - height - gap) },
+        { ok: rect.left - pad - gap - width >= gap,
+          left: rect.left - pad - gap - width, top: clamp(rect.top, gap, view.h - height - gap) }
+      ];
+      // A sidebar link reads best with the card beside it, over the page, not on top of
+      // the rest of the menu.
+      if (target.closest && target.closest('.sidebar')) spots.unshift(spots.splice(2, 1)[0]);
+      var chosen = spots.filter(function (option) { return option.ok; })[0] ||
+        { left: view.w - width - gap, top: view.h - height - gap };
+      card.style.left = Math.round(chosen.left) + 'px';
+      card.style.top = Math.round(chosen.top) + 'px';
+    }
+
+    function go(delta) {
+      var next = index + delta;
+      if (next < 0) return;
+      if (next >= tour.length) { markSeen(); close(false); return; }
+      index = next;
+      show();
     }
 
     function show() {
       var step = tour[index];
-      if (step.hash) location.hash = step.hash;
-      clearTarget();
-      card.innerHTML = '';
-      card.appendChild(el('p', 'fine-print',
-        'Step ' + (index + 1) + ' of ' + tour.length));
-      card.appendChild(el('h3', 'card-title', step.title));
-      card.appendChild(el('p', 'muted', step.text));
-      var row = el('div', 'chip-input');
-      var talk = el('button', 'btn btn-ghost', 'Talk about this');
-      talk.onclick = function () {
-        if (!window.AscendVoice) return;
-        window.AscendVoice.open({
-          page: 'tour, step: ' + step.title,
-          source: 'tour',
-          // The scripted tour is not a chat. A real work request during it creates the
-          // first session; the tour's own turns never enter the thread.
-          persistTurns: false,
-          onSession: function (id) { writeStudioSession(id); },
-          onState: function (phase, label) { talk.textContent = label; },
-          onTurn: function () {},
-          onClose: function () { talk.textContent = 'Talk about this'; }
+      var token = ++stepToken;
+      stepShownAt = Date.now();
+      if (step.hash && location.hash !== step.hash) location.hash = step.hash;
+      activeTarget = null;
+      var secondary = [tourButton('btn-link tour-skip', 'Skip tour', function () {
+        markSeen();
+        close(true);
+      })];
+      if (options.voice && voiceOn) {
+        var talk = tourButton('btn btn-ghost btn-sm', 'Talk about this', function () {
+          window.AscendVoice.open({
+            page: 'tour, step: ' + step.title,
+            source: 'tour',
+            // The scripted tour is not a chat. A real work request during it creates the
+            // first session; the tour's own turns never enter the thread.
+            persistTurns: false,
+            onSession: function (id) { writeStudioSession(id); },
+            onState: function (phase, label) { talk.textContent = label; },
+            onTurn: function () {},
+            onClose: function () { talk.textContent = 'Talk about this'; }
+          });
         });
-      };
-      var back = el('button', 'btn btn-ghost', 'Back');
-      back.disabled = index === 0;
-      back.onclick = function () {
-        if (!index) return;
-        index -= 1;
-        show();
-      };
-      var skip = el('button', 'btn btn-ghost', 'Skip');
-      skip.onclick = function () { markSeen(); close(true); };
-      var next = el('button', 'btn btn-primary',
-                    index === tour.length - 1 ? 'Finish' : 'Next');
-      next.onclick = function () {
-        if (index === tour.length - 1) { markSeen(); close(false); return; }
-        index += 1;
-        show();
-      };
-      [talk, back, skip, next].forEach(function (button) { row.appendChild(button); });
-      card.appendChild(row);
-      try { card.focus(); } catch (e) { /* not focusable */ }
-      waitForTarget(step, 0);
+        secondary.push(talk);
+      }
+      var primary = [];
+      if (index > 0) primary.push(tourButton('btn btn-ghost', 'Back', function () { go(-1); }));
+      var last = index === tour.length - 1;
+      var next = tourButton('btn btn-primary', last ? (options.finishLabel || 'Finish') : 'Next',
+                            function () { go(1); });
+      primary.push(next);
+      tourCardBody(card, {
+        label: options.label || 'Quick tour', index: index, total: tour.length,
+        title: step.title, text: step.text, secondary: secondary, primary: primary
+      });
+      try { next.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+      position();
+      // The screen may still be rendering after a route change: activate the step's tab
+      // and find its target as soon as they exist, for up to two seconds.
+      var attempt = 0;
+      (function seek() {
+        if (completed || token !== stepToken) return;
+        if (step.activate) {
+          var tab = tourFind(step.activate);
+          if (tab && !tab.classList.contains('active')) {
+            try { tab.click(); } catch (e) { /* detached */ }
+          }
+        }
+        var found = tourFind(stepTargets(step));
+        if (found || attempt >= 25) {
+          activeTarget = found;
+          reveal();
+          return;
+        }
+        attempt += 1;
+        setTimeout(seek, 80);
+      })();
     }
     show();
   }
@@ -14733,6 +14938,8 @@
     }
     runTour(tour, {
       storeKey: key,
+      label: 'Getting around',
+      voice: true,
       onFinish: function () {
         if (options.onDone) options.onDone();
       },
@@ -14762,31 +14969,31 @@
 
   function showStudioTourComplete() {
     var veil = el('div', 'tour-veil');
-    var card = el('div', 'tour-card');
+    var card = el('div', 'tour-card' + (tourViewport().w <= 600 ? ' tour-card-sheet is-bottom' : ''));
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
     veil.appendChild(card);
     document.body.appendChild(veil);
-    card.appendChild(el('p', 'fine-print', 'Studio walkthrough'));
-    card.appendChild(el('h3', 'card-title', 'You\'re ready to use the Studio'));
-    card.appendChild(el('p', 'muted',
-      'Start with a plain request. The team works in the chat, keeps the page on the ' +
-      'canvas and asks before anything sensitive happens.'));
-    var row = el('div', 'chip-input');
-    var start = el('button', 'btn btn-primary', 'Start in Studio');
-    start.onclick = function () {
-      if (veil.parentNode) veil.parentNode.removeChild(veil);
+    function done() { if (veil.parentNode) veil.parentNode.removeChild(veil); }
+    var start = tourButton('btn btn-primary', 'Start creating', function () {
+      done();
       try { location.hash = '#/app/studio'; } catch (e) { /* blocked */ }
-    };
-    var rest = el('button', 'btn btn-ghost', 'Show me the rest');
-    rest.onclick = function () {
-      if (veil.parentNode) veil.parentNode.removeChild(veil);
+      focusStudioComposer();
+    });
+    var rest = tourButton('btn btn-ghost', 'Show me around', function () {
+      done();
       startTour(true, { skipStudio: true });
-    };
-    var skip = el('button', 'btn btn-ghost', 'Skip for now');
-    skip.onclick = function () { if (veil.parentNode) veil.parentNode.removeChild(veil); };
-    row.appendChild(start);
-    row.appendChild(rest);
-    row.appendChild(skip);
-    card.appendChild(row);
+    });
+    tourCardBody(card, {
+      label: 'Studio walkthrough',
+      title: 'You\u2019re ready to use the Studio',
+      text: 'Start with a plain request. The team works in the chat, keeps the page on ' +
+            'the canvas and asks before anything sensitive happens. Want a quick look at ' +
+            'the rest of your workspace?',
+      secondary: [tourButton('btn-link tour-skip', 'Not now', done)],
+      primary: [rest, start]
+    });
+    try { start.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
   }
 
   function startStudioTour(force, onDone, showComplete) {
@@ -14794,14 +15001,40 @@
       if (onDone) onDone();
       return;
     }
-    runTour(studioTourSteps(), {
+    voiceAvailable().then(function (voice) {
+      runStudioTour(voice, onDone, showComplete);
+    });
+  }
+
+  // The last steps switch a phone to Live and Preview; finishing puts it back on the
+  // chat, where the first request is typed.
+  function backToStudioChat() {
+    var chatTab = tourFind('[data-tour="studio-mobile-chat"]');
+    if (chatTab && !chatTab.classList.contains('active')) chatTab.click();
+  }
+
+  function focusStudioComposer() {
+    setTimeout(function () {
+      backToStudioChat();
+      var box = document.querySelector('[data-tour="studio-composer"] textarea');
+      if (box) { try { box.focus(); } catch (e) { /* not focusable */ } }
+    }, 250);
+  }
+
+  function runStudioTour(voice, onDone, showComplete) {
+    runTour(studioTourSteps(voice), {
+      label: 'Studio walkthrough',
+      voice: true,
+      finishLabel: showComplete ? 'Done' : 'Finish',
       onFinish: function () {
         markStudioTour();
+        backToStudioChat();
         if (showComplete) showStudioTourComplete();
         else if (onDone) onDone();
       },
       onSkip: function () {
         markStudioTour();
+        backToStudioChat();
         if (onDone) onDone();
       }
     });
@@ -14827,26 +15060,27 @@
   // for anyone who cannot use a microphone.
   function showTextIntro(after) {
     var veil = el('div', 'tour-veil');
-    var card = el('div', 'tour-card');
+    var card = el('div', 'tour-card' + (tourViewport().w <= 600 ? ' tour-card-sheet is-bottom' : ''));
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
     veil.appendChild(card);
     document.body.appendChild(veil);
-    card.appendChild(el('p', 'fine-print', 'Welcome'));
-    card.appendChild(el('h3', 'card-title', 'A quick look at ' + BRAND));
-    card.appendChild(el('p', 'muted', INTRO_TEXT));
-    var row = el('div', 'chip-input');
-    var skip = el('button', 'btn btn-ghost', 'Not now');
-    skip.onclick = function () {
-      if (veil.parentNode) veil.parentNode.removeChild(veil);
-      markStudioTour();
-    };
-    var go = el('button', 'btn btn-primary', 'Start the walkthrough');
-    go.onclick = function () {
-      if (veil.parentNode) veil.parentNode.removeChild(veil);
+    function done() { if (veil.parentNode) veil.parentNode.removeChild(veil); }
+    var go = tourButton('btn btn-primary', 'Show me how it works', function () {
+      done();
       after();
-    };
-    row.appendChild(skip);
-    row.appendChild(go);
-    card.appendChild(row);
+    });
+    tourCardBody(card, {
+      label: 'Welcome',
+      title: 'A quick look at ' + BRAND,
+      text: INTRO_TEXT + ' The walkthrough takes under a minute.',
+      secondary: [tourButton('btn-link tour-skip', 'Not now', function () {
+        done();
+        markStudioTour();
+      })],
+      primary: [go]
+    });
+    try { go.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
   }
 
   function setupGate(after) {

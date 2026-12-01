@@ -1388,22 +1388,50 @@ body.graph-full { overflow: hidden; }
 }
 
 /* ---------- The tour ---------- */
-.tour-veil { position: fixed; inset: 0; z-index: 95; background: rgba(15, 23, 42, .5);
+/* The veil takes clicks. With a target, the dimming comes from the spotlight's shadow
+   instead, so the highlighted control is never dimmed by a stacking context. */
+.tour-veil { position: fixed; inset: 0; z-index: 95; background: rgba(15, 23, 42, .55);
   display: grid; place-items: center; padding: var(--s-4); }
-.tour-card { width: min(440px, 100%); background: #fff; border-radius: var(--r-3);
-  padding: var(--s-5); box-shadow: var(--sh-3); display: flex; flex-direction: column;
-  gap: var(--s-3); animation: sheet-in .2s var(--ease); }
-.tour-card .card-title { margin: 0; }
-.tour-card.tour-card-anchored { position: fixed; z-index: 97; margin: 0; }
-.tour-focus {
-  position: relative;
-  z-index: 96;
-  outline: 3px solid var(--accent-600);
-  outline-offset: 4px;
-  border-radius: 8px;
+.tour-veil.has-spot { background: transparent; }
+.tour-spot {
+  position: fixed; display: none; border-radius: 10px; pointer-events: none;
+  box-shadow: 0 0 0 3px var(--accent-600), 0 0 0 9999px rgba(15, 23, 42, .55);
+  transition: left .2s var(--ease), top .2s var(--ease), width .2s var(--ease), height .2s var(--ease);
 }
+.tour-card { width: min(400px, calc(100vw - 32px)); background: #fff; border-radius: 14px;
+  padding: 18px 20px 16px; box-shadow: var(--sh-3); display: flex; flex-direction: column;
+  gap: 10px; animation: sheet-in .2s var(--ease); position: relative; z-index: 1; }
+.tour-card:focus { outline: none; }
+.tour-card.tour-card-anchored { position: fixed; z-index: 97; margin: 0; }
+.tour-card.tour-card-sheet {
+  position: fixed; left: 12px; right: 12px; width: auto; margin: 0; z-index: 97;
+  max-height: 55vh; overflow-y: auto;
+}
+.tour-card.tour-card-sheet.is-bottom { bottom: 12px; }
+.tour-card.tour-card-sheet.is-top { top: 12px; }
+.tour-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: var(--fs-micro); font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
+.tour-label { color: var(--accent-700); }
+.tour-count { color: var(--ink-500); }
+.tour-dots { display: flex; gap: 4px; }
+.tour-dots span { flex: 1; height: 3px; border-radius: 2px; background: var(--line); }
+.tour-dots span.is-done { background: #c7d2fe; }
+.tour-dots span.is-current { background: var(--accent-600); }
+.tour-title { margin: 4px 0 0; font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--ink-900); }
+.tour-text { margin: 0; color: var(--ink-700); line-height: 1.55; }
+.tour-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap; margin-top: 6px; }
+.tour-actions-left, .tour-actions-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tour-actions-right { margin-left: auto; }
+.btn-link.tour-skip {
+  background: none; border: 0; padding: 8px 2px; min-height: 40px; cursor: pointer;
+  color: var(--ink-500); font: 600 var(--fs-sm)/1 inherit;
+}
+.btn-link.tour-skip:hover { color: var(--ink-900); text-decoration: underline; }
+.btn-link.tour-skip:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) {
   .assist-sheet, .tour-card { animation: none; }
+  .tour-spot { transition: none; }
 }
 /* Domains tab: one row per domain, with the record panel underneath it. */
 .dom-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
@@ -1937,14 +1965,17 @@ textarea.build-input { min-height: 92px; resize: vertical; }
     flex-direction: row; max-height: none; overflow: visible;
   }
   .studio-rail .asst-session { width: auto; max-width: 220px; }
-  .studio-rail .asst-rail-empty { margin: 0; white-space: nowrap; }
+  .studio-rail .asst-rail-empty { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .studio-rail .asst-session-list { min-width: 0; overflow-x: auto; }
 }
 @media (max-width: 900px) {
   .studio-layout {
     grid-template-columns: 1fr;
-    grid-template-areas: "rail" "chat" "canvas";
+    grid-template-areas: "rail" "tabs" "chat" "canvas";
   }
-  .studio-mobile-tabs { display: flex; gap: 4px; }
+  .studio-mobile-tabs { display: flex; gap: 4px; grid-area: tabs; }
+  /* The phone switch above already chooses Live or Preview. */
+  .studio-canvas-head .studio-tabs { display: none; }
   .studio-layout[data-pane="chat"] .studio-canvas,
   .studio-layout[data-pane="canvas"] .studio-chat { display: none; }
   .studio-thread { max-height: 40vh; }
@@ -2064,4 +2095,18 @@ textarea.build-input { min-height: 92px; resize: vertical; }
   .setup-summary dd { margin-bottom: 8px; }
   .auth-link { padding: 12px 0; margin-top: 4px; }
   .burger { min-width: 44px; min-height: 44px; }
+}
+
+/* The hidden attribute always hides. A component that sets display (a .btn, a pane) used
+   to override it, which put the Studio's Progress and Preview panes on screen together
+   and kept "hidden" buttons visible. */
+[hidden] { display: none !important; }
+
+/* Phones: a wide table scrolls inside its card instead of widening the whole page. A
+   page wider than the screen scrolled sideways and threw off anything centred on it. */
+@media (max-width: 720px) {
+  table.table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .auto-card { flex-wrap: wrap; }
+  .auto-actions { flex-wrap: wrap; flex: 1 1 100%; }
+  table.table.people-table { min-width: 0; }
 }

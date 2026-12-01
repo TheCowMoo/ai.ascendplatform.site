@@ -358,7 +358,18 @@ a secret, token or provider key into a URL, log line or client-facing error.
   The Studio's starter chips use the business name and month (`starterIdeas`), and an
   empty canvas lists recent work to reopen. Setup's review step shows a readable summary
   with the raw knowledge text behind a disclosure.
-- A `.btn` sets `display`, so `hidden` does not hide it: use `style.display = 'none'`.
+- `[hidden] { display: none !important; }` is global: the attribute always hides, even on
+  a `.btn` or a pane that sets `display`. On phones (<=720px) `table.table` scrolls inside
+  its card, so no client page is wider than the screen.
+- Tours (`runTour`): steps are data with `hash`, an optional `target` and `activate`
+  (selector or list; the first *visible* match wins, so a step names the desktop control
+  and its phone fallback). A page stop with no target points at its sidebar link. The
+  highlight is a `.tour-spot` box whose shadow dims the page, so it works across stacking
+  contexts; the card is placed beside the target on desktop and as a top/bottom sheet on
+  phones, re-placed on scroll, resize and re-render. `tourStepAllowed` drops pages the
+  person cannot open (a member skips Forms and Settings). Voice is offered only when
+  `/api/voice/status` says it is available. The Studio's phone Chat/Live/Preview switch sits
+  above the chat (grid area `tabs`), not inside the canvas.
 - `admin/admin.css` holds the design tokens and component patterns.
 - `admin/index.html` holds the static shell and icon sprite.
 - JS role gates must mirror server gates; hidden UI is not a security boundary.

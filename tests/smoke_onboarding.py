@@ -95,13 +95,14 @@ def test_the_client_asks_for_it_once():
     check("the owner can open a client's setup", "function openClientSetup(" in admin_js, True)
     check("the logo goes through Media", "businessLogoPicker(" in admin_js and
           "'/api/media'" in admin_js, True)
+    steps_js = admin_js.replace("\r\n", "\n")
     check("the walkthrough has four Studio steps",
-          admin_js.count("{ hash: '#/app/studio', target:") >= 4, True)
+          steps_js.count("{ hash: '#/app/studio',\n        activate:") >= 4, True)
     check("the walkthrough has a completion card",
           "function showStudioTourComplete(" in admin_js, True)
     check("the Studio has a replay button", "How Studio works" in admin_js, True)
     check("the completion card offers the rest",
-          "Show me the rest" in admin_js, True)
+          "Show me around" in admin_js, True)
     check("the walkthrough is versioned",
           "STUDIO_TOUR_VERSION" in admin_js and
           "STUDIO_TOUR_VERSION" in open(os.path.join(ROOT, "app.py"),
