@@ -12,6 +12,10 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | GET | `/admin` | public | `admin_index` | `app.py` |
 | GET | `/admin/` | public | `admin_slash` | `app.py` |
 | GET | `/admin/<path:filename>` | public | `admin_assets` | `app.py` |
+| GET | `/api/activity` | login | `activity_feed` | `routes/activity.py` |
+| PUT | `/api/activity/digest` | login | `activity_digest` | `routes/activity.py` |
+| POST | `/api/activity/seen` | login | `activity_seen` | `routes/activity.py` |
+| GET | `/api/activity/summary` | login | `activity_summary` | `routes/activity.py` |
 | GET | `/api/agent-tools` | login | `list_agent_tools` | `app.py` |
 | POST | `/api/agent-tools/<int:tool_id>/<decision>` | login | `decide_agent_tool` | `app.py` |
 | GET | `/api/agents` | owner | `list_agents` | `app.py` |
@@ -393,6 +397,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_email_schedule`
 - `test_media_describe`
 - `test_bot_brand_color`
+- `test_activity`
 - `smoke_tenancy`
 - `test_model_info`
 - `test_db_dialect`
@@ -488,6 +493,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 
 ## Python test files
 
+- `test_activity`
 - `test_ai_reference`
 - `test_alerts`
 - `test_analytics_consent`

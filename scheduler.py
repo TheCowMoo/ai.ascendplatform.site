@@ -156,6 +156,14 @@ def _run_tick_tasks(verify=True):
     except Exception:
         pass
     try:
+        import activity
+
+        sent = activity.send_digests()
+        if sent:
+            print("[scheduler] sent %d weekly summary email(s)" % sent)
+    except Exception:
+        pass
+    try:
         housekeeping()
     except Exception:
         pass

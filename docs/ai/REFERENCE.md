@@ -191,6 +191,16 @@ cannot edit or complete it.
   widget injection used by provisioning and publishing. `tools/chat.py` is the agent
   surface; channel tokens, webhooks and provider keys never reach it.
 - `meta.py` (Messenger/Instagram/WhatsApp), `platform_mail.py`, `notifications.py`.
+- `activity.py` + `routes/activity.py` — the client activity feed. It is *derived* from
+  existing rows (contacts, form answers, first message per chatbot conversation, AI
+  drafts, publishes, scheduled-email results, analytics alerts), scoped by
+  `current_org()`; there is no events table to keep in step. `GET /api/activity` feeds
+  the console bell and the dashboard's Recent activity card, `POST /api/activity/seen`
+  sets `users.notifications_seen_at`, `PUT /api/activity/digest` toggles
+  `users.weekly_digest`, and `GET /api/activity/summary` gives this-week/last-week
+  counts for the dashboard trend lines. `send_digests()` runs on the scheduler tick:
+  a user's first pass only starts `digest_sent_at`, then one summary email per 7 days,
+  claimed with a conditional UPDATE, skipped for a quiet week (migration 0048).
 
 ### Billing and operations
 
@@ -335,6 +345,20 @@ a secret, token or provider key into a URL, log line or client-facing error.
 - The site editor has a **Refresh chat button** action for sites whose linked assistant
   is missing from the live page; it calls the direct widget repair instead of waiting
   for a queued provisioning run.
+- Client dashboard: four week-on-week stat cards (`trendLine`), recommendations with one
+  primary action and a row menu ("Show me where", "Not now"), a Getting started card that
+  lists only unfinished steps not already covered by a recommendation key
+  (`CHECKLIST_COVERED_BY`) and hides once all are done, and Recent activity.
+- The bell (`activityBell`) sits in the sidebar workspace row and the phone top bar; one
+  cached `loadActivity()` serves both and refreshes every two minutes while visible.
+  Feed rows use `feed-*` classes (`activity-*` belongs to the Studio job strip).
+- Client wording: Analytics alerts are "Tell me when…" with Visits / Page views / Website
+  errors; "Check now" is operator-only. The client Credits page says what is left and
+  what happens next (`clientCreditSummary`); plan and enforcement names are operator-only.
+  The Studio's starter chips use the business name and month (`starterIdeas`), and an
+  empty canvas lists recent work to reopen. Setup's review step shows a readable summary
+  with the raw knowledge text behind a disclosure.
+- A `.btn` sets `display`, so `hidden` does not hide it: use `style.display = 'none'`.
 - `admin/admin.css` holds the design tokens and component patterns.
 - `admin/index.html` holds the static shell and icon sprite.
 - JS role gates must mirror server gates; hidden UI is not a security boundary.

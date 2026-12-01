@@ -138,6 +138,11 @@ users = Table(
     # old one, and completion follows the account to every device.
     Column("studio_tour_at", Text),
     Column("studio_tour_version", Text, nullable=False, server_default=_literal("")),
+    # Activity feed (migration 0048): the bell counts what is newer than seen_at, and
+    # the weekly summary email is opt-out per person with its own send clock.
+    Column("notifications_seen_at", Text),
+    Column("weekly_digest", Integer, nullable=False, server_default=text("1")),
+    Column("digest_sent_at", Text),
     _created_at(),
     Column("updated_at", Text, nullable=False, server_default=_now_default()),
 )
@@ -1675,6 +1680,10 @@ _ADDITIVE_COLUMNS = (
     ("deliverables", "recipients", "recipients TEXT NOT NULL DEFAULT ''"),
     ("deliverables", "send_claimed_at", "send_claimed_at TEXT"),
     ("deliverables", "send_result", "send_result TEXT NOT NULL DEFAULT ''"),
+    # Activity feed and weekly summary (migration 0048).
+    ("users", "notifications_seen_at", "notifications_seen_at TEXT"),
+    ("users", "weekly_digest", "weekly_digest INTEGER NOT NULL DEFAULT 1"),
+    ("users", "digest_sent_at", "digest_sent_at TEXT"),
 
     ("jobs", "org_id", "org_id INTEGER"),
     ("jobs", "deliverable_id", "deliverable_id INTEGER"),

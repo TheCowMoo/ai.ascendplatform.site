@@ -955,7 +955,9 @@
       aside.setAttribute('data-simple-nav', 'true');
       aside.appendChild(simpleClientNav(tab, navLeaf));
     } else {
-      aside.appendChild(el('div', 'side-heading', AREAS[area].label));
+      // The workspace row above already says "Workspace"; a client does not need the
+      // same word twice. The operator's heading tells the two areas apart.
+      if (isOwner(state.user)) aside.appendChild(el('div', 'side-heading', AREAS[area].label));
       var nav = el('nav', 'side-nav');
       AREAS[area].nav.forEach(function (item) {
         if (item.adminOnly && !canAdmin(state.user)) return;
@@ -1028,7 +1030,10 @@
     var who = el('div', 'side-user');
     var org = state.user.org || null;
     // A client sees which workspace they are in; the operator sees the platform.
-    var who2 = org ? esc(org.name) : (isOwner(state.user) ? 'Platform operator' : esc(state.user.role));
+    // The workspace name is already at the top of the sidebar, so a client sees which
+    // login this is instead of the business name a second time.
+    var who2 = isOwner(state.user) ? (org ? esc(org.name) : 'Platform operator')
+      : esc(state.user.email || (canAdmin(state.user) ? 'Admin' : 'Team member'));
     who.innerHTML = '<span class="avatar">' + esc(initials(state.user.name)) + '</span>' +
       '<div><div class="side-user-name">' + esc(state.user.name) + '</div>' +
       '<div class="side-user-role">' + who2 + '</div></div>';
@@ -1077,6 +1082,7 @@
       esc(BRAND) + '" />';
     inner.appendChild(brand);
     inner.appendChild(el('div', 'spacer'));
+    inner.appendChild(activityBell());
     bar.appendChild(inner);
     return bar;
   }
@@ -1339,11 +1345,25 @@
   }
 
   // ---------- Dashboard ----------
-  function statCard(value, label) {
+  function statCard(value, label, trend) {
     var card = el('div', 'stat-card');
     card.appendChild(el('div', 'stat-value', String(value)));
     card.appendChild(el('div', 'stat-label', label));
+    if (trend) card.appendChild(trendLine(trend.now, trend.prev));
     return card;
+  }
+
+  // "3 more than last week" reads at a glance and to a screen reader; an arrow alone
+  // does neither.
+  function trendLine(now, prev) {
+    now = now || 0;
+    prev = prev || 0;
+    var diff = now - prev;
+    var line = el('div', 'stat-trend' + (diff > 0 ? ' is-up' : (diff < 0 ? ' is-down' : '')));
+    line.textContent = diff > 0 ? '\u25B2 ' + diff + ' more than last week'
+      : (diff < 0 ? '\u25BC ' + (-diff) + ' fewer than last week'
+        : (now ? 'Same as last week' : 'None last week either'));
+    return line;
   }
 
   // A recommendation card can hand its action text to the Studio without submitting it.
@@ -1454,32 +1474,57 @@
     }).catch(function () { host.hidden = true; });
   }
 
-  function renderChecklist(card, prof, sites, content, bots) {
+  // Recommendation keys that already ask for a checklist step. The dashboard used to
+  // say "Finish connecting your domain" twice, once in each card.
+  var CHECKLIST_COVERED_BY = {
+    profile: ['complete_profile'],
+    domain: ['fix_site', 'finish_site', 'get_site_live'],
+    page: ['publish_page', 'next_content'],
+    bot: ['add_chat', 'attach_chat']
+  };
+
+  function renderChecklist(card, prof, sites, content, bots, recKeys) {
+    recKeys = recKeys || [];
     var steps = [
-      { label: 'Add your business details', done: !!(prof.name && prof.description),
+      { topic: 'profile', label: 'Add your business details', done: !!(prof.name && prof.description),
         href: '#/app/profile' },
       // Done means visitors can reach it, not that a domain was typed in: a saved but
       // unconnected domain is exactly what the first recommendation asks to finish.
       sites.some(function (site) { return site.status === 'live'; })
-        ? { label: 'Connect your domain', done: true, href: '#/app/sites' }
-        : { label: sites.length ? 'Finish connecting your domain' : 'Connect your domain',
+        ? { topic: 'domain', label: 'Connect your domain', done: true, href: '#/app/sites' }
+        : { topic: 'domain', label: sites.length ? 'Finish connecting your domain' : 'Connect your domain',
             done: false, href: '#/app/sites' },
-      { label: 'Create your first page', done: content.length > 0, href: '#/app/studio' },
-      { label: 'Create a chatbot', done: bots.length > 0, href: '#/app/bots' }
+      { topic: 'page', label: 'Create your first page', done: content.length > 0, href: '#/app/studio' },
+      { topic: 'bot', label: 'Create a chatbot', done: bots.length > 0, href: '#/app/bots' }
     ];
-    if (canAdmin(state.user)) {
-      steps.push({ label: 'Connect email (optional)', done: false, href: '#/app/settings' });
+    var done = steps.filter(function (step) { return step.done; }).length;
+    // Once the four core steps are done the card has nothing left to say.
+    if (done === steps.length) {
+      card.hidden = true;
+      return;
     }
-    var allDone = steps.slice(0, 4).every(function (step) { return step.done; });
-    card.innerHTML = '<h3>' + (allDone ? 'You are set up' : 'Getting started') + '</h3>' +
-      '<p class="muted">' + (allDone
-        ? 'Your workspace is ready. You can change any of this later.'
-        : 'A few short steps and your workspace is ready.') + '</p>';
-    steps.forEach(function (step) {
+    function covered(step) {
+      return (CHECKLIST_COVERED_BY[step.topic] || []).some(function (prefix) {
+        return recKeys.some(function (key) { return String(key).indexOf(prefix) === 0; });
+      });
+    }
+    var left = steps.filter(function (step) { return !step.done && !covered(step); });
+    card.hidden = false;
+    card.innerHTML = '<h3>Getting started</h3>' +
+      '<p class="muted">' + done + ' of ' + steps.length + ' steps done.' +
+      (left.length ? '' : ' The rest are in your next steps above.') + '</p>';
+    var bar = el('div', 'setup-progress');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Setup progress');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(steps.length));
+    bar.setAttribute('aria-valuenow', String(done));
+    bar.innerHTML = '<span style="width:' + Math.round(100 * done / steps.length) + '%"></span>';
+    card.appendChild(bar);
+    left.forEach(function (step) {
       var row = el('div', 'top-item');
-      row.innerHTML = '<span>' + (step.done ? '<b>✓</b> ' : '<b>○</b> ') +
-        esc(step.label) + '</span>';
-      var open = el('a', 'btn btn-ghost btn-sm', step.done ? 'Review' : 'Open');
+      row.innerHTML = '<span><b>\u25CB</b> ' + esc(step.label) + '</span>';
+      var open = el('a', 'btn btn-ghost btn-sm', 'Open');
       open.href = step.href;
       row.appendChild(open);
       card.appendChild(row);
@@ -1518,6 +1563,9 @@
           '. Nothing changes until you ask.') + '</p>';
     head.appendChild(title);
     var refresh = el('button', 'btn btn-ghost btn-sm', 'Refresh');
+    // A client's list refreshes itself on load; the button is only worth showing when
+    // the facts have moved on.
+    if (simple && !data.stale) refresh.style.display = 'none';
     refresh.onclick = function () {
       refresh.disabled = true;
       api('POST', '/api/recommendations/refresh').then(function (next) {
@@ -1580,21 +1628,33 @@
         actions.appendChild(copy);
       }
       actions.appendChild(ask);
-      if (item.href) {
-        var open = el('button', 'btn btn-ghost btn-sm', simple ? 'Show me' : 'Open');
-        open.onclick = function () { location.hash = item.href; };
-        actions.appendChild(open);
-      }
-      var dismiss = el('button', 'btn btn-ghost btn-sm', simple ? 'Dismiss' : 'Not useful');
-      dismiss.onclick = function () {
+      function dismissItem() {
         api('POST', '/api/recommendations/' + encodeURIComponent(item.key) + '/dismiss')
           .then(function (next) {
             renderRecommendations(host, next, opts);
             if (next.refreshing && opts.onRefresh) opts.onRefresh();
           })
           .catch(function (e) { toast(e.message, false); });
-      };
-      actions.appendChild(dismiss);
+      }
+      if (simple) {
+        // One clear action per card. Four cards with three buttons each was a wall of
+        // twelve buttons; "show me" and "not now" are a click away.
+        var more = [];
+        if (item.href) {
+          more.push({ label: 'Show me where', run: function () { location.hash = item.href; } });
+        }
+        more.push({ label: 'Not now', run: dismissItem });
+        actions.appendChild(rowMenu(more));
+      } else {
+        if (item.href) {
+          var open = el('button', 'btn btn-ghost btn-sm', 'Open');
+          open.onclick = function () { location.hash = item.href; };
+          actions.appendChild(open);
+        }
+        var dismiss = el('button', 'btn btn-ghost btn-sm', 'Not useful');
+        dismiss.onclick = dismissItem;
+        actions.appendChild(dismiss);
+      }
       main.appendChild(actions);
       row.appendChild(main);
       list.appendChild(row);
@@ -1637,15 +1697,19 @@
     });
   }
 
-  function loadDashboardRecommendations(host) {
+  function loadDashboardRecommendations(host, onData) {
     var timer = 0;
     function tick() {
       api('GET', '/api/recommendations').then(function (data) {
+        if (onData) onData(data.recommendations || []);
         renderRecommendations(host, data, { onRefresh: tick });
         if (data.refreshing) {
           timer = setTimeout(tick, 3000);
         }
-      }).catch(function () { host.hidden = true; });
+      }).catch(function () {
+        host.hidden = true;
+        if (onData) onData([]);
+      });
     }
     tick();
     onCleanup(function () { if (timer) clearTimeout(timer); });
@@ -1666,7 +1730,20 @@
     var recHost = el('div', 'panel-card mt');
     recHost.hidden = true;
     container.appendChild(recHost);
-    loadDashboardRecommendations(recHost);
+    // The checklist waits for both its own data and the recommendation keys, so it can
+    // leave out a step a recommendation card already asks for.
+    var recKeys = null;
+    var checklistArgs = null;
+    var checklist = null;
+    function paintChecklist() {
+      if (recKeys && checklistArgs && checklist) {
+        renderChecklist.apply(null, [checklist].concat(checklistArgs, [recKeys]));
+      }
+    }
+    loadDashboardRecommendations(recHost, function (rows) {
+      recKeys = rows.map(function (row) { return row.key || ''; });
+      paintChecklist();
+    });
 
     var setupHost = null;
     if (!owner && canAdmin(state.user)) {
@@ -1676,10 +1753,32 @@
       loadSetupCard(setupHost);
     }
 
-    var checklist = null;
     if (!owner) {
       checklist = el('div', 'panel-card mt');
+      checklist.hidden = true;
       container.appendChild(checklist);
+    }
+
+    // What the team and the website did lately, in plain words: the same feed as the
+    // bell, so a client can see the work happening without asking.
+    if (activityAvailable()) {
+      var recentCard = el('div', 'panel-card mt feed-card');
+      recentCard.appendChild(el('h3', null, 'Recent activity'));
+      var recentList = el('div');
+      recentList.appendChild(el('p', 'muted', 'Loading\u2026'));
+      recentCard.appendChild(recentList);
+      container.appendChild(recentCard);
+      loadActivity().then(function (d) {
+        recentList.innerHTML = '';
+        var items = (d.items || []).slice(0, 6);
+        if (!items.length) {
+          recentList.appendChild(el('p', 'muted',
+            'Nothing yet. New contacts, form answers, chatbot conversations and drafts ' +
+            'from your AI team will be listed here as they happen.'));
+          return;
+        }
+        items.forEach(function (item) { recentList.appendChild(activityRow(item, true)); });
+      }).catch(function () { recentCard.hidden = true; });
     }
 
     var panel = el('div', 'panel-card');
@@ -1691,7 +1790,7 @@
     var extras = owner
       ? [Promise.resolve({}), Promise.resolve({}), Promise.resolve({})]
       : [api('GET', '/api/sites?summary=1'), api('GET', '/api/deliverables?summary=1'),
-         api('GET', '/api/contacts?limit=500').catch(function () { return {}; })];
+         api('GET', '/api/activity/summary').catch(function () { return {}; })];
     Promise.all([api('GET', '/api/bots'), api('GET', '/api/jobs'),
                  api('GET', '/api/profile')].concat(extras))
       .then(function (results) {
@@ -1712,21 +1811,23 @@
         } else {
           // What a business owner checks first: are people reaching out, and is my
           // content out there? Chatbot counts and profile state are setup details.
-          var people = (results[5] || {}).contacts || [];
-          var weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
-          var fresh = people.filter(function (row) {
-            var when = parseStamp(row.created_at);
-            return when && when.getTime() >= weekAgo;
-          }).length;
+          // Each number is this week against last week, so a client can tell whether
+          // things are going up without opening Analytics.
+          var week = (results[5] || {}).this_week || {};
+          var prior = (results[5] || {}).last_week || {};
           var live = content.filter(function (row) { return row.status === 'published'; });
-          grid.appendChild(statCard(fresh, 'New leads this week'));
-          grid.appendChild(statCard(people.length >= 500 ? '500+' : people.length, 'Contacts'));
-          grid.appendChild(statCard(messages, 'Chatbot messages'));
+          grid.appendChild(statCard(week.leads || 0, 'New leads this week',
+            { now: week.leads, prev: prior.leads }));
+          grid.appendChild(statCard(week.conversations || 0, 'Chatbot conversations this week',
+            { now: week.conversations, prev: prior.conversations }));
+          grid.appendChild(statCard(week.answers || 0, 'Form answers this week',
+            { now: week.answers, prev: prior.answers }));
           grid.appendChild(statCard(live.length, 'Published pages & posts'));
         }
 
         if (!owner) {
-          renderChecklist(checklist, prof, sites, content, bots);
+          checklistArgs = [prof, sites, content, bots];
+          paintChecklist();
           return;
         }
         recent.innerHTML = '';
@@ -3855,7 +3956,8 @@
 
     function reviewStep() {
       var box = card('Review and finish',
-        'This is the exact knowledge your team will read. You can change it later in Business details.');
+        'Here is what your AI team will know about your business. You can change it ' +
+        'later in Business details.');
       var missing = recommendedMissing();
       if (missing.length) {
         box.appendChild(el('p', 'fine-print',
@@ -3864,12 +3966,51 @@
         box.appendChild(el('p', 'fine-print',
           'Your recommended details are filled in. You can still change them later.'));
       }
+      // A readable summary first. The raw text the model reads is still one click away
+      // for anyone who wants to see exactly what it is told.
+      var summary = el('dl', 'setup-summary');
+      [['name', 'Business name'], ['tagline', 'Tagline'], ['industry', 'Industry'],
+       ['website', 'Website'], ['description', 'About'], ['target_audience', 'Who you serve'],
+       ['tone_of_voice', 'Tone of voice'], ['pricing_notes', 'Pricing'],
+       ['support_email', 'Support email'], ['support_phone', 'Support phone'],
+       ['address', 'Address'], ['business_hours', 'Opening hours'], ['policies', 'Policies'],
+       ['extra_notes', 'Anything else']].forEach(function (pair) {
+        var value = String(p(pair[0]) || '').trim();
+        if (!value) return;
+        summary.appendChild(el('dt', null, pair[1]));
+        summary.appendChild(el('dd', null, value));
+      });
+      var named = services.filter(function (item) { return item && String(item.name || '').trim(); });
+      if (named.length) {
+        summary.appendChild(el('dt', null, 'Services and offers'));
+        summary.appendChild(el('dd', null, named.map(function (item) {
+          return String(item.name).trim() + (item.price ? ' (' + String(item.price).trim() + ')' : '');
+        }).join(', ')));
+      }
+      var answered = faq.filter(function (item) { return item && String(item.q || '').trim(); });
+      if (answered.length) {
+        summary.appendChild(el('dt', null, 'Common questions'));
+        summary.appendChild(el('dd', null, answered.length === 1 ? '1 question answered'
+          : answered.length + ' questions answered'));
+      }
+      if (!summary.childNodes.length) {
+        box.appendChild(el('p', 'muted', 'Nothing filled in yet. Go back a step to add a few details.'));
+      } else {
+        box.appendChild(summary);
+      }
+      var raw = el('details', 'setup-raw');
+      raw.appendChild(el('summary', null, 'See exactly what your AI team reads'));
       var preview = el('pre', 'kb-preview');
-      preview.textContent = 'Loading the knowledge preview…';
-      box.appendChild(preview);
-      api('GET', '/api/profile/knowledge').then(function (d) {
-        preview.textContent = d.knowledge || '(empty - fill in a few details above)';
-      }).catch(function (e) { preview.textContent = e.message; });
+      preview.textContent = 'Loading\u2026';
+      raw.appendChild(preview);
+      raw.addEventListener('toggle', function () {
+        if (!raw.open || raw.dataset.loaded) return;
+        raw.dataset.loaded = '1';
+        api('GET', '/api/profile/knowledge').then(function (d) {
+          preview.textContent = d.knowledge || '(empty - fill in a few details above)';
+        }).catch(function (e) { preview.textContent = e.message; });
+      });
+      box.appendChild(raw);
       return box;
     }
 
@@ -7229,7 +7370,7 @@
     card.innerHTML = '<img class="auth-logo" src="/admin/logo-trim.png" alt="' +
       esc(BRAND) + '" /><h1>Create your account</h1>' +
       '<p class="sub">Choose a password to finish joining your workspace.</p>';
-    var who = el('p', 'muted', 'Checking your invitation…');
+    var who = el('p', 'muted', 'Checking your invitation\u2026');
     card.appendChild(who);
 
     var form = el('form', 'auth-form');
@@ -7266,8 +7407,9 @@
 
     api('GET', '/api/invites/' + encodeURIComponent(token)).then(function (d) {
       var inv = d.invite;
-      who.textContent = (inv.name ? inv.name + ' · ' : '') + inv.email +
-        (inv.org ? ' · ' + inv.org : '');
+      // One sentence: which workspace, and which email signs in.
+      who.textContent = (inv.org ? 'You are joining ' + inv.org : 'You are joining a workspace') +
+        ' as ' + (inv.name ? inv.name + ' (' + inv.email + ')' : inv.email) + '.';
       if (inv.status !== 'pending') {
         error.textContent = inv.status === 'accepted'
           ? 'This invitation has already been used - sign in instead.'
@@ -9151,6 +9293,8 @@
       return panel;
     }
 
+    var ALERT_METRICS = { pageviews: 'Page views', sessions: 'Visits', errors: 'Website errors' };
+
     function intelligenceCard() {
       var insights = (insightsData && insightsData.insights) || [];
       if (!canManage && !insights.length && !alerts.length) return null;
@@ -9183,7 +9327,7 @@
             '</strong><div class="muted">' + esc(alert.detail || '') + '</div>';
           row.appendChild(copy);
           if (canManage) {
-            var read = el('button', 'btn btn-ghost btn-sm', 'Mark read');
+            var read = el('button', 'btn btn-ghost btn-sm', 'Got it');
             read.onclick = function () {
               read.disabled = true;
               api('POST', '/api/analytics/alerts/' + alert.id + '/read', {})
@@ -9197,13 +9341,15 @@
           card.appendChild(row);
         });
       } else if (canManage) {
-        card.appendChild(el('p', 'fine-print', 'No open alerts.'));
+        card.appendChild(el('p', 'fine-print', 'Nothing needs your attention.'));
       }
 
       if (canManage) {
         var head = el('div', 'panel-head');
-        head.appendChild(el('h4', null, 'Alert rules'));
-        var run = el('button', 'btn btn-ghost btn-sm', 'Run now');
+        head.appendChild(el('h4', null, 'Tell me when\u2026'));
+        // Checking on demand is an operator's test; alerts run by themselves every day.
+        var run = el('button', 'btn btn-ghost btn-sm', 'Check now');
+        if (!isOwner(state.user)) run.style.display = 'none';
         run.onclick = function () {
           run.disabled = true;
           api('POST', '/api/analytics/alerts/evaluate', { days: days })
@@ -9216,19 +9362,21 @@
             .finally(function () { run.disabled = false; });
         };
         head.appendChild(run);
-        var add = el('button', 'btn btn-ghost btn-sm', 'Add rule');
+        var add = el('button', 'btn btn-ghost btn-sm', '+ Add an alert');
         add.onclick = addAlertRule;
         head.appendChild(add);
         card.appendChild(head);
         if (!alertRules.length) {
+          card.appendChild(el('p', 'muted',
+            'Get a heads-up when visits drop sharply or your website starts showing ' +
+            'errors. Alerts are checked every day.'));
           var defaults = el('button', 'btn btn-primary btn-sm',
-            'Turn on default alerts');
+            'Turn on the recommended alerts');
           defaults.onclick = function () {
             defaults.disabled = true;
             api('POST', '/api/analytics/alert-rules/defaults', {})
               .then(function () {
-                toast('Default alerts are on; they stay in-app until you add email.',
-                      true);
+                toast('Alerts are on. They show up here and in the bell.', true);
                 load();
               })
               .catch(function (e) {
@@ -9241,13 +9389,13 @@
         alertRules.forEach(function (rule) {
           var row = el('div', 'source-row');
           var copy = el('div');
-          var metric = { pageviews: 'Pageviews', sessions: 'Sessions', errors: 'Errors' }[
-            rule.metric] || rule.metric;
+          var metric = ALERT_METRICS[rule.metric] || rule.metric;
+          // One sentence a business owner can check: "Tell me when visits fall by 30%".
           copy.innerHTML = '<strong>' + esc(rule.name) + '</strong>' +
-            '<div class="muted">' + esc(metric) + ' · ' +
-            esc(rule.comparison === 'spike' ? 'spikes by' : 'falls by') + ' ' +
-            esc(rule.threshold) + '% over ' + esc(rule.window_days) + ' days' +
-            (rule.email ? ' · emails admins' : ' · in-app only') + '</div>';
+            '<div class="muted">When ' + esc(metric.toLowerCase()) + ' ' +
+            esc(rule.comparison === 'spike' ? 'rise' : 'fall') + ' by ' +
+            esc(rule.threshold) + '% or more over ' + esc(rule.window_days) + ' days' +
+            (rule.email ? ' \u00b7 by email and here' : ' \u00b7 shown here') + '</div>';
           row.appendChild(copy);
           var remove = el('button', 'btn btn-danger btn-sm', 'Delete');
           remove.onclick = function () {
@@ -9268,27 +9416,28 @@
     }
 
     function addAlertRule() {
-      formModal('Add an alert rule', [{
-        name: 'name', label: 'Name', value: 'Pageviews falling'
+      formModal('Add an alert', [{
+        name: 'name', label: 'Name', value: 'Visits falling',
+        help: 'Just for you, e.g. "Visits falling"'
       }, {
-        name: 'metric', label: 'Metric', type: 'select',
-        options: [{ value: 'pageviews', label: 'Pageviews' },
-                  { value: 'sessions', label: 'Sessions' },
-                  { value: 'errors', label: 'Errors' }]
+        name: 'metric', label: 'Watch', type: 'select',
+        options: [{ value: 'sessions', label: 'Visits' },
+                  { value: 'pageviews', label: 'Page views' },
+                  { value: 'errors', label: 'Website errors' }]
       }, {
-        name: 'comparison', label: 'Condition', type: 'select',
-        options: [{ value: 'drop', label: 'Falls by at least' },
-                  { value: 'spike', label: 'Rises by at least' }]
+        name: 'comparison', label: 'Tell me when it', type: 'select',
+        options: [{ value: 'drop', label: 'Falls' },
+                  { value: 'spike', label: 'Rises' }]
       }, {
-        name: 'threshold', label: 'Threshold (%)', type: 'number', value: '30'
+        name: 'threshold', label: 'By at least (%)', type: 'number', value: '30'
       }, {
-        name: 'window_days', label: 'Window', type: 'select',
+        name: 'window_days', label: 'Compared with the previous', type: 'select',
         options: [{ value: '7', label: '7 days' }, { value: '14', label: '14 days' },
                   { value: '30', label: '30 days' }], value: '7'
       }, {
-        name: 'email', label: 'Email client admins', type: 'select',
-        options: [{ value: 'no', label: 'No - in-app only' },
-                  { value: 'yes', label: 'Yes - send an email' }], value: 'no'
+        name: 'email', label: 'Also email', type: 'select',
+        options: [{ value: 'no', label: 'No - show it here and in the bell' },
+                  { value: 'yes', label: 'Yes - email the account admins too' }], value: 'no'
       }], function (data, fail, ok) {
         api('POST', '/api/analytics/alert-rules', {
           name: data.name,
@@ -9300,10 +9449,10 @@
           enabled: true
         }).then(function () {
           ok();
-          toast('Alert rule added', true);
+          toast('Alert added', true);
           load();
         }).catch(function (e) { fail(e.message); });
-      }, 'Add rule');
+      }, 'Add alert');
     }
 
     function render(d) {
@@ -9328,11 +9477,22 @@
           wider.onclick = function () { days = 30; load(); };
           empty.querySelector('.empty-actions').appendChild(wider);
         }
+        // A preview of what this page becomes, so "no traffic" is not a dead end.
+        var preview = el('div', 'analytics-preview');
+        preview.appendChild(el('p', 'fine-print',
+          'Once visitors arrive you will see this, compared with the week before:'));
+        var ghost = el('div', 'kpi-grid');
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.appendChild(card('Visits', 120, 12));
+        ghost.appendChild(card('Page views', 340, 8));
+        ghost.appendChild(card('Website errors', 0, 0));
+        preview.appendChild(ghost);
+        body.appendChild(preview);
       } else {
         var grid = el('div', 'kpi-grid');
-        grid.appendChild(card('Pageviews', now.pageviews, change.pageviews));
-        grid.appendChild(card('Sessions', now.sessions, change.sessions));
-        grid.appendChild(card('Errors', now.errors, change.errors));
+        grid.appendChild(card('Page views', now.pageviews, change.pageviews));
+        grid.appendChild(card('Visits', now.sessions, change.sessions));
+        grid.appendChild(card('Website errors', now.errors, change.errors));
         body.appendChild(grid);
         var measured = (d.sources || []).map(sourceLabel).join(', ');
         body.appendChild(el('p', 'fine-print',
@@ -9566,6 +9726,44 @@
   // The workspace's main tool: one conversation per job, the page it is changing beside
   // it, and the draft named on every turn. The old Assistant page was the same manager
   // without a canvas, so its session rail lives here now.
+  // The business profile, fetched once per page load for the Studio's starter ideas.
+  var studioProfileCache = null;
+  function studioProfile() {
+    if (!studioProfileCache) {
+      studioProfileCache = api('GET', '/api/profile').then(function (d) {
+        return d.profile || {};
+      }, function () {
+        studioProfileCache = null;
+        return {};
+      });
+    }
+    return studioProfileCache;
+  }
+
+  // What a business might want to make this month. Occasions are broad on purpose:
+  // the team writes the specifics, these only start the conversation.
+  var SEASONAL = [
+    'New Year', "Valentine\u2019s Day", 'spring', 'Easter', 'spring', 'summer',
+    'summer', 'end-of-summer', 'autumn', 'Halloween', 'Black Friday', 'Christmas'
+  ];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+                'August', 'September', 'October', 'November', 'December'];
+  function starterIdeas(profile, now) {
+    var name = String((profile && profile.name) || '').trim();
+    var when = now || new Date();
+    if (!name) {
+      return ['Write a blog post for my customers', 'Create a landing page for an offer',
+              'Draft a newsletter email'];
+    }
+    var occasion = SEASONAL[when.getMonth()];
+    var a = /^[aeiou]/i.test(occasion) ? 'an ' : 'a ';   // "an Easter", "an autumn"
+    return [
+      'Write ' + a + occasion + ' blog post for ' + name + ' customers',
+      'Create ' + a + occasion + ' offer page for ' + name,
+      'Draft a ' + MONTHS[when.getMonth()] + ' newsletter for ' + name + ' customers'
+    ];
+  }
+
   function viewStudio(kind, id) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
@@ -9755,6 +9953,9 @@
     previewHead.appendChild(previewTitle);
     previewHead.appendChild(previewMeta);
     previewPane.appendChild(previewHead);
+    var recentWork = el('div', 'studio-recent');
+    recentWork.hidden = true;
+    previewPane.appendChild(recentWork);
     // sandbox="" - no scripts, no forms, no same-origin access. This markup came from a
     // model, so the canvas renders it without trusting or executing any of it.
     var frame = el('iframe', 'studio-preview-frame');
@@ -9858,8 +10059,7 @@
       var fallback = editing
         ? ['Make the headline shorter', 'Move the sign-up form to the top',
            'Warmer tone, same structure']
-        : ['Write a blog post for my customers', 'Create a landing page for an offer',
-           'Draft a newsletter email'];
+        : starterIdeas(null);
       function paint(items) {
         chips.innerHTML = '';
         items.forEach(function (item) {
@@ -9874,6 +10074,16 @@
         });
       }
       paint(fallback.map(function (text) { return { title: text, action_text: text }; }));
+      if (!editing) {
+        // Ideas about this business and this month read like the team knows them; the
+        // generic three stay only until the profile arrives (or if it cannot).
+        studioProfile().then(function (prof) {
+          if (!chips.isConnected || activeArtifact) return;
+          paint(starterIdeas(prof).map(function (text) {
+            return { title: text, action_text: text };
+          }));
+        });
+      }
       card.appendChild(chips);
       thread.appendChild(card);
     }
@@ -10063,15 +10273,15 @@
 
     function renderPreview(item, opts) {
       if (!item) {
-        previewTitle.textContent = 'Nothing open';
-        previewMeta.textContent = 'Open a draft from Pages or All content.';
-        if (renderedContent !== '') {
-          renderedContent = '';
-          frame.srcdoc = '<p style="font-family:system-ui;padding:24px;color:#667">' +
-            'Open a draft, or ask the team to build a page.</p>';
-        }
+        previewTitle.textContent = 'Pick up where you left off';
+        previewMeta.textContent = 'Or ask for something new on the left.';
+        frame.hidden = true;
+        renderedContent = '';
+        paintRecentWork();
         return;
       }
+      frame.hidden = false;
+      recentWork.hidden = true;
       previewTitle.textContent = 'Page #' + item.id + ' \u00b7 ' +
         (item.title || 'untitled');
       previewMeta.textContent = [item.kind, item.status,
@@ -10085,6 +10295,43 @@
           'Nothing to preview yet.</p>';
         if (opts && opts.flash) flashPreview();
       }
+    }
+
+    function paintRecentWork() {
+      recentWork.hidden = false;
+      recentWork.innerHTML = '';
+      recentWork.appendChild(el('p', 'fine-print', 'Loading your recent work\u2026'));
+      api('GET', '/api/deliverables?summary=1').then(function (d) {
+        if (activeArtifact) return;
+        var rows = (d.deliverables || []).slice().sort(function (a, b) {
+          return String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
+        }).slice(0, 4);
+        recentWork.innerHTML = '';
+        if (!rows.length) {
+          recentWork.appendChild(el('p', 'muted',
+            'Nothing made yet. Ask for a page, a post or an email and you can watch it ' +
+            'being built here.'));
+          return;
+        }
+        rows.forEach(function (row) {
+          var button = el('button', 'studio-recent-item');
+          button.type = 'button';
+          button.innerHTML = '<span class="studio-recent-title">' + esc(row.title || 'Untitled') +
+            '</span><span class="fine-print">' + esc(kindLabel(row.kind) || 'Draft') +
+            ' \u00b7 ' + esc(row.status === 'published' ? 'Live' : 'Draft') +
+            (row.updated_at ? ' \u00b7 ' + esc(shortTime(row.updated_at)) : '') + '</span>';
+          button.onclick = function () {
+            button.disabled = true;
+            api('GET', '/api/deliverables/' + row.id).then(function (full) {
+              if (full.deliverable) setArtifact(full.deliverable, { announce: true });
+            }).catch(function (e) {
+              button.disabled = false;
+              toast(e.message, false);
+            });
+          };
+          recentWork.appendChild(button);
+        });
+      }).catch(function () { recentWork.hidden = true; });
     }
 
     function setArtifact(item, opts) {
@@ -10628,9 +10875,10 @@
       ? '<div><h2>Usage</h2><p class="muted">What the team has used, in credits. ' +
         'Cached input costs less than fresh input, so a cached prompt is cheaper to run.' +
         '</p></div>'
-      : '<div><h2>Credits used</h2><p class="muted">What your team has used this month, ' +
-        'in credits.</p></div>';
-    var range = el('select');
+      : '<div><h2>Credits</h2><p class="muted">Your AI team uses credits when it writes, ' +
+        'builds pages or answers in your chatbot.</p></div>';
+    var range = el('select', 'range-select');
+    range.setAttribute('aria-label', 'Time period');
     range.innerHTML = '<option value="7">Last 7 days</option>' +
       '<option value="30" selected>Last 30 days</option>' +
       '<option value="90">Last 90 days</option>';
@@ -10642,22 +10890,27 @@
     function load() {
       api('GET', '/api/usage?days=' + encodeURIComponent(range.value)).then(function (d) {
         body.innerHTML = '';
-        var card = el('div', 'panel usage-head');
-        card.appendChild(el('div', 'usage-balance',
-          d.balance === null || d.balance === undefined
-            ? 'No credits yet' : fmtCredits(d.balance) + ' credits'));
-        card.appendChild(el('p', 'muted', [
-          'Plan ' + (d.plan || 'standard'),
-          d.allowance ? fmtCredits(d.allowance) + ' credits a month' : 'no monthly allowance'
-        ].concat(owner ? ['enforcement: ' + (d.enforce || 'shadow')] : []).join(' \u00b7 ')));
-        if (d.low) {
-          card.appendChild(el('p', 'form-error',
-            'Low balance. Once enforcement is on, new work is refused at zero.'));
+        var card = el('div', 'panel-card usage-head');
+        if (owner) {
+          card.appendChild(el('div', 'usage-balance',
+            d.balance === null || d.balance === undefined
+              ? 'No credits yet' : fmtCredits(d.balance) + ' credits'));
+          card.appendChild(el('p', 'muted', [
+            'Plan ' + (d.plan || 'standard'),
+            d.allowance ? fmtCredits(d.allowance) + ' credits a month' : 'no monthly allowance',
+            'enforcement: ' + (d.enforce || 'shadow')
+          ].join(' \u00b7 ')));
+          if (d.low) {
+            card.appendChild(el('p', 'form-error',
+              'Low balance. Once enforcement is on, new work is refused at zero.'));
+          }
+        } else {
+          clientCreditSummary(card, d);
         }
         body.appendChild(card);
 
         if (owner && (d.missing_rates || []).length) {
-          var warn = el('div', 'panel');
+          var warn = el('div', 'panel-card mt');
           warn.appendChild(el('h3', null, 'Unpriced models'));
           warn.appendChild(el('p', 'muted', 'These calls are recorded but not priced. ' +
             'An operator adds them in Platform \u2192 Usage \u2192 Rate card.'));
@@ -10670,12 +10923,12 @@
           body.appendChild(warn);
         }
 
-        var summary = el('div', 'panel');
+        var summary = el('div', 'panel-card mt');
         summary.appendChild(el('h3', null,
           owner ? 'Spend by model and agent' : 'Where your credits went'));
         var rows = d.rows || [];
         if (!rows.length) {
-          summary.appendChild(el('p', 'muted', 'Nothing has been spent in this window.'));
+          summary.appendChild(el('p', 'muted', 'Nothing has been spent in this period.'));
         } else {
           // A client payload has no provider or model (stripped server-side); the
           // operator does. The client table is deliberately shorter: activity, team,
@@ -10712,8 +10965,8 @@
         }
         body.appendChild(summary);
 
-        var recent = el('div', 'panel');
-        recent.appendChild(el('h3', null, owner ? 'Recent calls' : 'Recent activity'));
+        var recent = el('div', 'panel-card mt');
+        recent.appendChild(el('h3', null, owner ? 'Recent calls' : 'Latest charges'));
         var items = d.recent || [];
         if (!items.length) {
           recent.appendChild(el('p', 'muted', 'No activity yet.'));
@@ -10754,6 +11007,53 @@
     range.onchange = load;
     load();
     return container;
+  }
+
+  // A client's balance in one sentence: what is left, what this month used, and what
+  // happens next. Plan names and enforcement modes are the operator's vocabulary.
+  function clientCreditSummary(card, d) {
+    var balance = d.balance;
+    var allowance = Number(d.allowance || 0);
+    var spent = Number(d.spent || 0);
+    var tank = allowance > 0 ? allowance : Number(d.added || 0);
+    if (balance === null || balance === undefined) {
+      card.appendChild(el('div', 'usage-balance', 'No credits used yet'));
+      card.appendChild(el('p', 'muted',
+        'Nothing has been charged to your account. Your agency will add credits when ' +
+        'your AI team starts working.'));
+      return;
+    }
+    card.appendChild(el('div', 'usage-balance',
+      fmtCredits(Math.max(0, balance)) + ' credits left'));
+    var line = tank > 0
+      ? 'You have used ' + fmtCredits(spent) + ' of ' + fmtCredits(tank) + ' credits this month.'
+      : 'You have used ' + fmtCredits(spent) + ' credits this month.';
+    card.appendChild(el('p', 'muted', line + ' ' + (allowance > 0
+      ? 'Your monthly credits top up at the start of each month.'
+      : 'Your agency adds credits to your account.')));
+    if (tank > 0) {
+      var bar = el('div', 'setup-progress');
+      bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-label', 'Credits used this month');
+      bar.setAttribute('aria-valuemin', '0');
+      bar.setAttribute('aria-valuemax', String(tank));
+      bar.setAttribute('aria-valuenow', String(Math.max(0, Math.min(spent, tank))));
+      bar.innerHTML = '<span style="width:' +
+        Math.max(0, Math.min(100, Math.round(100 * spent / tank))) + '%"></span>';
+      card.appendChild(bar);
+    }
+    if (d.low || balance <= 0) {
+      var hard = d.enforce === 'hard';
+      var warn = el('div', 'usage-warning');
+      warn.setAttribute('role', 'status');
+      warn.textContent = balance <= 0
+        ? (hard ? 'You have run out of credits, so new AI work is paused. ' +
+                  'Ask your agency to add more.'
+                : 'You have used all your credits. Ask your agency to add more so ' +
+                  'your AI team can keep working.')
+        : 'You are running low on credits. Ask your agency to add more before you run out.';
+      card.appendChild(warn);
+    }
   }
 
   function grantCreditsModal(org, onSaved) {
@@ -13362,12 +13662,177 @@
     return container;
   }
 
+  // ---------- Activity bell ----------
+  // What happened in the workspace since this person last looked: new contacts, form
+  // answers, chatbot conversations, drafts ready, things published. The same feed
+  // (activity.py) fills the dashboard's Recent activity card and the weekly email.
+  var activityCache = { at: 0, data: null, promise: null };
+  var bellPainters = [];
+  var ACTIVITY_ICONS = {
+    lead: 'user', form: 'form', chat: 'chat', draft: 'pen', published: 'globe',
+    sent: 'mail', problem: 'alert', alert: 'trend'
+  };
+
+  function activityAvailable() {
+    return !!state.user && (!isOwner(state.user) || !!state.user.acting_org);
+  }
+
+  function loadActivity(force) {
+    if (!force && activityCache.data && Date.now() - activityCache.at < 30000) {
+      return Promise.resolve(activityCache.data);
+    }
+    if (activityCache.promise) return activityCache.promise;
+    activityCache.promise = api('GET', '/api/activity?limit=20').then(function (d) {
+      activityCache = { at: Date.now(), data: d, promise: null };
+      paintBells(d);
+      return d;
+    }, function (e) {
+      activityCache.promise = null;
+      throw e;
+    });
+    return activityCache.promise;
+  }
+
+  function paintBells(d) {
+    bellPainters = bellPainters.filter(function (paint) { return paint(d); });
+  }
+
+  // A quiet refresh while the tab is in view, so a lead that arrives while someone is
+  // working shows up without a reload.
+  setInterval(function () {
+    if (document.hidden || !bellPainters.length || !activityAvailable()) return;
+    loadActivity(true).catch(function () {});
+  }, 120000);
+
+  function activityRow(item, compact) {
+    var row = el('a', 'feed-row' + (item.unread ? ' is-unread' : ''));
+    row.href = item.href || '#/app/dashboard';
+    row.innerHTML = '<span class="feed-icon">' + icon(ACTIVITY_ICONS[item.kind] || 'alert') +
+      '</span><span class="feed-text"><span class="feed-title">' + esc(item.title) +
+      '</span>' + (item.detail && !compact
+        ? '<span class="feed-detail">' + esc(item.detail) + '</span>' : '') +
+      '</span><span class="feed-time" title="' + esc(fmtDate(item.at)) + '">' +
+      esc(shortTime(item.at)) + '</span>';
+    return row;
+  }
+
+  function activityBell() {
+    var wrap = el('div', 'bell-wrap');
+    if (!activityAvailable()) { wrap.hidden = true; return wrap; }
+    var button = el('button', 'bell-btn');
+    button.type = 'button';
+    button.innerHTML = icon('bell') + '<span class="bell-count" hidden></span>';
+    button.setAttribute('aria-label', 'Notifications');
+    button.setAttribute('aria-haspopup', 'dialog');
+    button.setAttribute('aria-expanded', 'false');
+    button.title = 'What’s new';
+    var count = button.querySelector('.bell-count');
+    wrap.appendChild(button);
+    function paint(d) {
+      if (!wrap.isConnected && wrap.dataset.mounted) return false;
+      var n = (d && d.unread) || 0;
+      count.hidden = !n;
+      count.textContent = n > 9 ? '9+' : String(n);
+      button.setAttribute('aria-label', n ? 'Notifications, ' + n + ' new' : 'Notifications');
+      return true;
+    }
+    bellPainters.push(paint);
+    loadActivity().then(function (d) { wrap.dataset.mounted = '1'; paint(d); })
+      .catch(function () { wrap.hidden = true; });
+
+    var panel = null;
+    function close() {
+      if (!panel) return;
+      if (panel.parentNode) panel.parentNode.removeChild(panel);
+      panel = null;
+      button.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', outside, true);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('hashchange', close);
+    }
+    function outside(event) {
+      if (panel && !panel.contains(event.target) && !button.contains(event.target)) close();
+    }
+    function onKey(event) {
+      if (event.key === 'Escape') { close(); button.focus(); }
+    }
+    button.onclick = function () {
+      if (panel) { close(); return; }
+      panel = el('div', 'bell-panel');
+      panel.setAttribute('role', 'dialog');
+      panel.setAttribute('aria-label', 'What’s new');
+      panel.appendChild(el('div', 'bell-panel-head', 'What’s new'));
+      var list = el('div', 'bell-list');
+      list.appendChild(el('div', 'bell-empty', 'Loading…'));
+      panel.appendChild(list);
+      var digest = el('label', 'bell-digest');
+      var box = el('input');
+      box.type = 'checkbox';
+      digest.appendChild(box);
+      digest.appendChild(el('span', null, 'Email me a summary every week'));
+      panel.appendChild(digest);
+      document.body.appendChild(panel);
+      var rect = button.getBoundingClientRect();
+      var width = Math.min(360, window.innerWidth - 24);
+      panel.style.width = width + 'px';
+      panel.style.top = Math.round(rect.bottom + 8) + 'px';
+      panel.style.left = Math.round(Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))) + 'px';
+      button.setAttribute('aria-expanded', 'true');
+      setTimeout(function () { document.addEventListener('click', outside, true); }, 0);
+      document.addEventListener('keydown', onKey);
+      window.addEventListener('hashchange', close);
+      loadActivity(true).then(function (d) {
+        list.innerHTML = '';
+        var items = d.items || [];
+        if (!items.length) {
+          list.appendChild(el('div', 'bell-empty',
+            'Nothing new yet. New contacts, form answers, chatbot conversations and ' +
+            'finished drafts will show up here.'));
+        }
+        items.forEach(function (item) { list.appendChild(activityRow(item)); });
+        box.checked = !!d.weekly_digest;
+        if (d.unread) {
+          // Opening the bell is reading it. The dots stay on this panel until it closes.
+          api('POST', '/api/activity/seen').then(function () {
+            var seen = {};
+            Object.keys(d).forEach(function (key) { seen[key] = d[key]; });
+            seen.unread = 0;
+            seen.items = (d.items || []).map(function (item) {
+              var copy = {};
+              Object.keys(item).forEach(function (key) { copy[key] = item[key]; });
+              copy.unread = false;
+              return copy;
+            });
+            activityCache.data = seen;
+            paintBells(seen);
+          }).catch(function () {});
+        }
+      }).catch(function (e) {
+        list.innerHTML = '';
+        list.appendChild(el('div', 'bell-empty', e.message));
+      });
+      box.onchange = function () {
+        api('PUT', '/api/activity/digest', { enabled: box.checked }).then(function () {
+          toast(box.checked ? 'You will get a weekly summary by email'
+                            : 'Weekly summary turned off', true);
+        }).catch(function (e) {
+          box.checked = !box.checked;
+          toast(e.message, false);
+        });
+      };
+    };
+    return wrap;
+  }
+
   // ---------- Workspace switcher ----------
   // One row under the logo. The operator picks a client to act as; a client just sees
   // their own name. The choice lives in the session, so every scoped view follows it.
   function workspaceSwitcher() {
     var row = el('div', 'side-workspace');
-    row.appendChild(el('div', 'side-workspace-label', 'Workspace'));
+    var top = el('div', 'side-workspace-top');
+    top.appendChild(el('div', 'side-workspace-label', 'Workspace'));
+    top.appendChild(activityBell());
+    row.appendChild(top);
     api('GET', '/api/session/org').then(function (d) {
       if (!((d.orgs || []).length)) {
         row.appendChild(el('div', 'side-workspace-name', d.name || 'No client'));
