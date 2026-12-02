@@ -1,0 +1,82 @@
+{
+  "file": "tour.mp3",
+  "note": "Start and end of each script line inside tour.mp3, in seconds. Nudge a start earlier or later if a highlight lands off its words.",
+  "cues": {
+    "01-welcome": {
+      "start": 0.0,
+      "end": 7.88
+    },
+    "02-ai-team": {
+      "start": 8.42,
+      "end": 21.12
+    },
+    "03-menu": {
+      "start": 21.6,
+      "end": 24.24
+    },
+    "04-your-week": {
+      "start": 24.7,
+      "end": 31.18
+    },
+    "05-next-step": {
+      "start": 31.7,
+      "end": 38.18
+    },
+    "06-bell": {
+      "start": 38.66,
+      "end": 42.14
+    },
+    "07-help": {
+      "start": 42.44,
+      "end": 47
+    },
+    "08-create": {
+      "start": 47.38,
+      "end": 53.04
+    },
+    "09-starters": {
+      "start": 53.38,
+      "end": 57.66
+    },
+    "10-watch": {
+      "start": 57.96,
+      "end": 66.86
+    },
+    "11-my-content": {
+      "start": 67.18,
+      "end": 69.98
+    },
+    "12-open": {
+      "start": 70.28,
+      "end": 73.6
+    },
+    "13-my-website": {
+      "start": 73.98,
+      "end": 81.72
+    },
+    "14-connect": {
+      "start": 82.18,
+      "end": 86.58
+    },
+    "15-chatbot": {
+      "start": 86.98,
+      "end": 95.18
+    },
+    "16-my-customers": {
+      "start": 95.5,
+      "end": 102.44
+    },
+    "17-visitors": {
+      "start": 102.76,
+      "end": 110.02
+    },
+    "18-settings": {
+      "start": 110.42,
+      "end": 119.06
+    },
+    "19-finish": {
+      "start": 119.42,
+      "end": 127.98
+    }
+  }
+}

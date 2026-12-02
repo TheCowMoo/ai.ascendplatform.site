@@ -634,7 +634,7 @@ def login():
     _clear_login_failures(ip, email)
     if row.get("status") != "active":
         return jsonify({
-            "error": "This account has been paused. Contact your agency administrator."
+            "error": "This account has been paused. Contact an Ascend specialist."
         }), 403
     if not account_is_active(row["role"], row["org_id"]):
         return _inactive_account()
@@ -2725,7 +2725,7 @@ def update_settings():
         hidden = sorted((set(values) | set(clear)) - visible)
         if hidden:
             return jsonify({
-                "error": ("%s is managed by your agency, not editable here."
+                "error": ("%s is managed by Ascend, not editable here."
                           % ", ".join(hidden)),
             }), 400
 
@@ -3829,7 +3829,7 @@ def _client_job(job, owner=None):
     out = dict(job)
     if out.get("error"):
         out["error"] = ("That request could not be completed. Please try again, or "
-                        "contact your agency.")
+                        "contact an Ascend specialist.")
     if out.get("result"):
         out["result"] = _PROVIDER_NAME.sub("assistant", str(out["result"]))
     return out
@@ -3846,7 +3846,7 @@ def _client_events(events, owner=None):
         item = dict(event)
         if item.get("type") == "error":
             item["content"] = ("The request could not be completed. Please try again, "
-                               "or contact your agency.")
+                               "or contact an Ascend specialist.")
         elif item.get("type") == "system":
             item["content"] = _PROVIDER_NAME.sub(
                 "assistant", str(item.get("content") or ""))
@@ -4978,7 +4978,7 @@ def contacts_sync():
         return jsonify({"error": "Forbidden"}), 403
     if not platform_mail.client_configured(org):
         return jsonify({"error": "Sync with AscendPlatform is not set up for this "
-                                 "workspace yet. Ask your agency to connect it."}), 400
+                                 "workspace yet. Ask an Ascend specialist to connect it."}), 400
     try:
         job_id = contact_sync.start_sync(org, session.get("user_id"))
     except Exception as exc:
@@ -5210,7 +5210,7 @@ def manager_chat():
                                      "key in Settings -> AI providers; DeepSeek is the "
                                      "default, and Gemini or Claude also work."}), 503
         return jsonify({"error": "The AI assistant is not set up for this workspace yet. "
-                                 "Your agency configures the model keys."}), 503
+                                 "Ascend configures the model keys."}), 503
     # Every chat door names its session now. The `history` fallback remains for the old
     # Manager panel and older clients, but the Studio and the Ask sheet use the server
     # transcript, so "continue" means the same thing after a reload or another device.
@@ -6672,7 +6672,7 @@ def delete_data_source(source_id):
     if not existing or not can_access_org(existing.get("org_id")):
         return jsonify({"error": "Not found"}), 404
     if not is_owner() and existing.get("kind") not in analytics_service.CLIENT_KINDS:
-        return jsonify({"error": "That source is managed by your agency."}), 403
+        return jsonify({"error": "That source is managed by Ascend."}), 403
     connection_id = analytics_oauth.connection_id_from_source(existing)
     analytics_service.delete_source(source_id)
     if connection_id is not None:

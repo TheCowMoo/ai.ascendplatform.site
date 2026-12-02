@@ -1,4 +1,4 @@
-"""The "Ask my agency to do this" button: a client hands a task to the people who run the platform.
+"""The "Ask an Ascend specialist" button: a client hands a task to the people who run the platform.
 
 The request becomes an item in the agency's private bug tracker, tagged with the client,
 so it is not lost in an inbox, and the agency owners get a best-effort email. Scope comes
@@ -77,7 +77,7 @@ def help_request():
         topic = "other"
     message = str(data.get("message") or "").strip()[:2000]
     if _requests_today(org) >= DAILY_LIMIT:
-        return jsonify({"error": "You have sent a few requests today. Your agency will "
+        return jsonify({"error": "You have sent a few requests today. An Ascend specialist will "
                                  "get back to you; you can send more tomorrow."}), 429
     with get_connection() as conn:
         org_row = conn.execute("SELECT name FROM orgs WHERE id = ?", (org,)).fetchone()

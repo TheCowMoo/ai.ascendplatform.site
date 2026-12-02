@@ -1630,7 +1630,7 @@
       card.appendChild(row);
     });
     card.appendChild(el('p', 'fine-print',
-      'Need help? Ask your agency. They can set up anything you are unsure about.'));
+      'Need help? An Ascend specialist can set up anything you are unsure about.'));
   }
 
   function recommendationCopy(text, button) {
@@ -1842,12 +1842,14 @@
     head.innerHTML = owner
       ? '<div><h2>Dashboard</h2><p>Your platform at a glance.</p></div>'
       : '<div><h2>Home</h2><p>What is new, and what to do next.</p></div>';
+    if (!owner && window.AscendWalkthrough) head.appendChild(walkthroughButton());
     container.appendChild(head);
 
     var grid = el('div', 'stats-grid');
     container.appendChild(grid);
 
     var recHost = el('div', 'panel-card mt');
+    recHost.setAttribute('data-tour', 'home-next');
     recHost.hidden = true;
     container.appendChild(recHost);
     // The checklist waits for both its own data and the recommendation keys, so it can
@@ -1883,6 +1885,7 @@
     // bell, so a client can see the work happening without asking.
     if (activityAvailable()) {
       var recentCard = el('div', 'panel-card mt feed-card');
+      recentCard.setAttribute('data-tour', 'home-recent');
       recentCard.appendChild(el('h3', null, 'Recent activity'));
       var recentList = el('div');
       recentList.appendChild(el('p', 'muted', 'Loading\u2026'));
@@ -3149,7 +3152,7 @@
       var groups = d.groups || [];
       if (!groups.length) {
         host.appendChild(el('p', 'muted',
-          emptyText || 'Email settings are managed by your agency.'));
+          emptyText || 'Email settings are managed by Ascend.'));
         return;
       }
       groups.forEach(function (group) {
@@ -3173,10 +3176,10 @@
     container.appendChild(head);
 
     var note = el('div', 'panel-card');
-    note.innerHTML = '<p class="muted">Not sure what to enter? Your agency can set this ' +
+    note.innerHTML = '<p class="muted">Not sure what to enter? An Ascend specialist can set this ' +
       'up for you.</p>';
-    note.appendChild(askAgencyButton('email', 'Ask my agency to set up email',
-      'Ask your agency to set up email', 'Please set up email so messages come from my own address.'));
+    note.appendChild(askAgencyButton('email', 'Ask an Ascend specialist to set up email',
+      'Ask an Ascend specialist to set up email', 'Please set up email so messages come from my own address.'));
     container.appendChild(note);
 
     var groupsWrap = el('div', 'mt');
@@ -3184,7 +3187,7 @@
 
     function refresh() {
       clientSettingsCards(groupsWrap, null, refresh,
-        'Workspace settings are managed by your agency.', true);
+        'Workspace settings are managed by Ascend.', true);
     }
 
     refresh();
@@ -4488,26 +4491,40 @@
   }
 
 
-  // ---------- Ask my agency ----------
+  // ---------- The narrated walkthrough ----------
+  // admin/walkthrough.js holds the script and plays it; this only starts it.
+  function startWalkthrough() {
+    if (!window.AscendWalkthrough || window.AscendWalkthrough.running()) return;
+    window.AscendWalkthrough.start({ canAdmin: canAdmin(state.user) });
+  }
+
+  function walkthroughButton(cls) {
+    var button = el('button', cls || 'btn btn-ghost', '\u25B6 Watch the tour');
+    button.type = 'button';
+    button.onclick = startWalkthrough;
+    return button;
+  }
+
+  // ---------- Ask an Ascend specialist ----------
   // The way out of anything technical: the request lands in the agency's tracker, tagged
   // with this client, and the agency is emailed. The topic is one of a fixed list.
   function askAgency(topic, heading, suggestion) {
-    formModal(heading || 'Ask your agency for help', [
+    formModal(heading || 'Ask an Ascend specialist for help', [
       { name: 'message', label: 'Anything they should know?', type: 'textarea',
         value: suggestion || '',
-        help: 'Optional. Your agency sees which business this is from.' }
+        help: 'Optional. The specialist sees which business this is from.' }
     ], function (data, fail, ok) {
       api('POST', '/api/help/request', {
         topic: topic, message: data.message, page: location.hash
       }).then(function () {
         ok();
-        toast('Sent. Your agency will be in touch.', true);
+        toast('Sent. An Ascend specialist will be in touch.', true);
       }).catch(function (e) { fail(e.message); });
     }, 'Send request');
   }
 
   function askAgencyButton(topic, label, heading, suggestion, cls) {
-    var button = el('button', cls || 'btn btn-ghost', label || 'Ask my agency to do this');
+    var button = el('button', cls || 'btn btn-ghost', label || 'Ask an Ascend specialist to do this');
     button.type = 'button';
     button.onclick = function () { askAgency(topic, heading, suggestion); };
     return button;
@@ -4574,7 +4591,7 @@
       var connect = el('button', 'btn btn-primary btn-sm', 'Connect it');
       connect.onclick = function () { location.hash = '#/app/domains/' + site.id; };
       actions.appendChild(connect);
-      actions.appendChild(askAgencyButton('domain', 'Ask my agency', 'Ask your agency to connect ' +
+      actions.appendChild(askAgencyButton('domain', 'Ask a specialist', 'Ask an Ascend specialist to connect ' +
         site.domain, 'Please connect ' + site.domain + ' for me.', 'btn btn-ghost btn-sm'));
     }
     var more = [{ label: 'Check the connection', run: check },
@@ -4592,7 +4609,7 @@
       if (!confirm('Remove ' + site.domain + '? Your website stops showing at this ' +
                    'address. Your pages are kept.')) return;
       api('DELETE', '/api/sites/' + site.id).then(function (res) {
-        toast(res.dry_run ? 'We could not remove the address right now. Please contact your agency.'
+        toast(res.dry_run ? 'We could not remove the address right now. Please ask an Ascend specialist.'
                           : (res.message || 'Removed ' + site.domain), true);
         refresh();
       }).catch(function (e) { toast(e.message, false); });
@@ -4636,13 +4653,13 @@
               : '<br>Set <code>SERVER_IP</code> so the DNS hints are accurate.') +
             '</div>'
           : '<h3>Your web address</h3><div class="muted">This is where people find your ' +
-            'website, like yourbusiness.com. We guide you through connecting it, or your ' +
-            'agency can do it for you.</div>';
+            'website, like yourbusiness.com. We guide you through connecting it, or an ' +
+            'Ascend specialist can do it for you.</div>';
         grid.innerHTML = '';
         var sites = d.sites || [];
         if (!sites.length) {
           if (manager && !owner) {
-            banner.appendChild(askAgencyButton('domain', null, 'Ask your agency to connect your domain',
+            banner.appendChild(askAgencyButton('domain', null, 'Ask an Ascend specialist to connect your domain',
               'My web address is: '));
           }
           grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' +
@@ -4752,7 +4769,7 @@
         api('DELETE', '/api/sites/' + site.id).then(function (res) {
           toast(res.dry_run
             ? (owner ? (res.message || 'Dry-run: nothing was removed')
-                     : 'We could not remove the domain right now. Please contact your agency.')
+                     : 'We could not remove the domain right now. Please ask an Ascend specialist.')
             : (res.message || 'Removed ' + site.domain), true);
           refresh();
         }).catch(function (e) {
@@ -7132,8 +7149,8 @@
       var actions = backdrop.querySelector('.modal-actions');
       if (actions) actions.insertBefore(stop, actions.firstChild);
     }
-    var note = el('p', 'fine-print', 'It goes out from your workspace email, and your ' +
-      'agency may need to approve it first.');
+    var note = el('p', 'fine-print', 'It goes out from your workspace email, and Ascend ' +
+      'may need to approve it first.');
     var form = backdrop.querySelector('form');
     if (form) form.insertBefore(note, form.querySelector('.form-error'));
   }
@@ -8300,7 +8317,7 @@
             ? 'Find this in Google Analytics under Admin → Property settings, then connect with Google.'
             : (ga4Email
                 ? 'OAuth is not configured. The agency can connect this property with its service account: ' + ga4Email
-                : 'Ask your agency to configure Google Analytics OAuth or a service account.'))
+                : 'Ask an Ascend specialist to connect Google Analytics for you.'))
     });
     fields.push({
       name: 'label',
@@ -9311,7 +9328,7 @@
           };
           actions.appendChild(remove);
         } else if (canManage) {
-          actions.appendChild(el('span', 'muted', 'Managed by your agency'));
+          actions.appendChild(el('span', 'muted', 'Managed by Ascend'));
         }
         row.appendChild(actions);
         panel.appendChild(row);
@@ -9904,7 +9921,7 @@
         body.appendChild(emptyPanel(
           owner ? 'Choose a client to see analytics.' : 'No workspace is attached.',
           owner ? 'Use the workspace switcher under the logo.'
-                : 'Ask your agency to attach this login to a workspace.'));
+                : 'Ask an Ascend specialist to attach this login to a workspace.'));
         return;
       }
       body.innerHTML = '<div class="muted" style="padding:16px">Loading analytics…</div>';
@@ -11487,7 +11504,7 @@
     if (balance === null || balance === undefined) {
       card.appendChild(el('div', 'usage-balance', 'No credits used yet'));
       card.appendChild(el('p', 'muted',
-        'Nothing has been charged to your account. Your agency will add credits when ' +
+        'Nothing has been charged to your account. An Ascend specialist will add credits when ' +
         'your AI team starts working.'));
       return;
     }
@@ -11498,7 +11515,7 @@
       : 'You have used ' + fmtCredits(spent) + ' credits this month.';
     card.appendChild(el('p', 'muted', line + ' ' + (allowance > 0
       ? 'Your monthly credits top up at the start of each month.'
-      : 'Your agency adds credits to your account.')));
+      : 'An Ascend specialist adds credits to your account.')));
     if (tank > 0) {
       var bar = el('div', 'setup-progress');
       bar.setAttribute('role', 'progressbar');
@@ -11516,10 +11533,10 @@
       warn.setAttribute('role', 'status');
       warn.textContent = balance <= 0
         ? (hard ? 'You have run out of credits, so new AI work is paused. ' +
-                  'Ask your agency to add more.'
-                : 'You have used all your credits. Ask your agency to add more so ' +
+                  'Ask an Ascend specialist to add more.'
+                : 'You have used all your credits. Ask an Ascend specialist to add more so ' +
                   'your AI team can keep working.')
-        : 'You are running low on credits. Ask your agency to add more before you run out.';
+        : 'You are running low on credits. Ask an Ascend specialist to add more before you run out.';
       card.appendChild(warn);
     }
   }
@@ -12067,7 +12084,7 @@
         'actually answers over HTTPS.</p></div>'
       : '<div><h2>Connect your web address</h2><p class="muted">Copy these settings into ' +
         'the website where you bought your address (like GoDaddy or Namecheap), then press ' +
-        'Check. Not comfortable doing this? Your agency can do it for you.</p></div>';
+        'Check. Not comfortable doing this? An Ascend specialist can do it for you.</p></div>';
     // For a client this is one step of Website (the list lives there now), so it leads
     // back rather than standing as a separate section.
     if (!owner) {
@@ -12075,8 +12092,8 @@
       backToSite.onclick = function () { location.hash = '#/app/sites'; };
       head.appendChild(backToSite);
       if (canAdmin(state.user)) {
-        head.appendChild(askAgencyButton('domain', 'Ask my agency to do this',
-          'Ask your agency to connect your domain', 'Please connect my domain for me.',
+        head.appendChild(askAgencyButton('domain', 'Ask an Ascend specialist to do this',
+          'Ask an Ascend specialist to connect your domain', 'Please connect my domain for me.',
           'btn btn-primary'));
       }
     }
@@ -12424,7 +12441,7 @@
           api('DELETE', '/api/sites/' + site.id).then(function (res) {
             toast(res.dry_run
               ? (owner ? (res.message || 'Dry-run: nothing was removed')
-                       : 'We could not remove the domain right now. Please contact your agency.')
+                       : 'We could not remove the domain right now. Please ask an Ascend specialist.')
               : (res.message || 'Removed ' + site.domain), true);
             // Do not leave a Records panel open under an id that no longer exists.
             if (res.removed && String(openId) === String(site.id)) {
@@ -14573,7 +14590,7 @@
     strip.id = 'studio-strip';
     strip.hidden = true;
     var dot = el('span', 'studio-strip-dot');
-    var state = el('span', 'studio-strip-state', 'Studio');
+    var state = el('span', 'studio-strip-state', studioStripWord());
     var last = el('span', 'studio-strip-last');
     var talk = el('button', 'btn btn-ghost btn-sm', 'Talk');
     var open = el('button', 'btn btn-ghost btn-sm', 'Open');
@@ -14608,13 +14625,18 @@
       ? window.AscendVoice.phase() : 'idle';
     var states = { connecting: 'Connecting', listening: 'Listening',
                    thinking: 'Thinking', speaking: 'Speaking', error: 'Voice error' };
-    strip.querySelector('.studio-strip-state').textContent = states[phase] || 'Studio';
+    strip.querySelector('.studio-strip-state').textContent = states[phase] || studioStripWord();
     strip.className = 'studio-strip phase-' + phase;
     var thread = studioKept.node && studioKept.node.querySelector('.studio-thread');
     var rows = thread ? thread.querySelectorAll('.asst-body') : [];
     var latest = rows.length ? rows[rows.length - 1] : null;
     strip.querySelector('.studio-strip-last').textContent =
       latest ? String(latest.textContent || '').slice(0, 90) : '';
+  }
+
+  // A client knows the page as Create; the operator still calls it the Studio.
+  function studioStripWord() {
+    return state.user && !isOwner(state.user) ? 'Create' : 'Studio';
   }
 
   function showStudioStrip() {
@@ -14842,9 +14864,17 @@
       });
       if (labelled && canAdmin(state.user)) {
         // Some things are easier for a person to do: hand them to the agency.
+        if (window.AscendWalkthrough) {
+          var tourRow = el('div', 'assist-human');
+          tourRow.appendChild(el('span', 'fine-print', 'New here?'));
+          var tourBtn = walkthroughButton('btn btn-ghost btn-sm');
+          tourBtn.onclick = function () { closeAll(); startWalkthrough(); };
+          tourRow.appendChild(tourBtn);
+          sheet.appendChild(tourRow);
+        }
         var human = el('div', 'assist-human');
         human.appendChild(el('span', 'fine-print', 'Rather a person did it?'));
-        human.appendChild(askAgencyButton('other', 'Ask my agency', 'Ask your agency for help',
+        human.appendChild(askAgencyButton('other', 'Ask a specialist', 'Ask an Ascend specialist for help',
           '', 'btn btn-ghost btn-sm'));
         sheet.appendChild(human);
       }
@@ -15107,8 +15137,8 @@
         text: 'Make something new under Create. Everything already made for you is in ' +
               'the My content tab, ready to open and put live.' },
       { hash: '#/app/sites', target: place('#/app/sites'), title: 'My website',
-        text: 'Your pages and your web address. Not sure how to connect it? Ask your ' +
-              'agency from there.' },
+        text: 'Your pages and your web address. Not sure how to connect it? An Ascend ' +
+              'specialist can do it for you.' },
       { hash: '#/app/contacts', target: place('#/app/contacts'), title: 'My customers',
         text: 'Everyone who reached you through a form or your chatbot, in one list.' },
       { hash: '#/app/profile', target: place('#/app/profile'), title: 'Settings',
@@ -15513,6 +15543,39 @@
     try { start.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
   }
 
+  // A client's first visit offers the narrated tour. It starts from a press, because a
+  // browser only plays sound after the person has clicked something. Starting it, or
+  // choosing Not now, is remembered for the account, so it is offered once.
+  function offerClientTour() {
+    if (!window.AscendWalkthrough || studioTourCurrent()) return;
+    var veil = el('div', 'tour-veil');
+    var card = el('div', 'tour-card' + (tourViewport().w <= 600 ? ' tour-card-sheet is-bottom' : ''));
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    veil.appendChild(card);
+    document.body.appendChild(veil);
+    function done() {
+      if (veil.parentNode) veil.parentNode.removeChild(veil);
+      markStudioTour();
+    }
+    var start = tourButton('btn btn-primary', '\u25B6 Start the tour', function () {
+      done();
+      startWalkthrough();
+    });
+    tourCardBody(card, {
+      label: 'Welcome',
+      title: 'Welcome to ' + BRAND,
+      text: 'Take a short guided tour with sound. In about two minutes it shows you ' +
+            'everything your workspace can do. You don\u2019t need to click anything.',
+      secondary: [tourButton('btn-link tour-skip', 'Not now', function () {
+        done();
+        toast('You can watch the tour any time from Home.', true);
+      })],
+      primary: [start]
+    });
+    try { start.focus({ preventScroll: true }); } catch (e) { /* not focusable */ }
+  }
+
   function startStudioTour(force, onDone, showComplete) {
     if (!force && studioTourCurrent()) {
       if (onDone) onDone();
@@ -15564,7 +15627,7 @@
   var INTRO_TEXT =
     'Ask for anything in your own words - a page, an email, a whole website - and your ' +
     'AI team makes it while you watch. Nothing goes live or gets sent until you say so, ' +
-    'and your agency is one click away if you get stuck.';
+    'and an Ascend specialist is one click away if you get stuck.';
 
   function markOnboarded() {
     if (!state.user || state.user.onboarded_at) return;
@@ -15623,6 +15686,14 @@
     // that predates this walkthrough goes straight to the setup check and then the
     // Studio guide without repeating the welcome. Completion is versioned and per
     // account; setup itself is per client in users' org row.
+    // A client's first visit is the narrated tour: it welcomes them, so it replaces the
+    // spoken or written welcome and the click-through Studio guide. The operator keeps
+    // the existing flow.
+    if (!isOwner(state.user) && window.AscendWalkthrough) {
+      if (!state.user.onboarded_at) markOnboarded();
+      setupGate(offerClientTour);
+      return;
+    }
     if (state.user.onboarded_at) {
       setupGate(function () {
         if (!studioTourCurrent()) {

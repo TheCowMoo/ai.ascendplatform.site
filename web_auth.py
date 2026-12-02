@@ -120,7 +120,7 @@ def account_is_active(role, org_id):
 
 def _inactive_account():
     return jsonify({
-        "error": "This client account is paused. Contact your agency to restore access."
+        "error": "This client account is paused. Contact an Ascend specialist to restore access."
     }), 403
 
 

@@ -89,11 +89,11 @@ def require_session(request: Request):
     if user.get("status") != "active":
         raise HTTPException(
             status_code=403,
-            detail="This client account is paused. Contact your agency to restore access.")
+            detail="This client account is paused. Contact an Ascend specialist to restore access.")
     if not flask_module.account_is_active(user.get("role"), user.get("org_id")):
         raise HTTPException(
             status_code=403,
-            detail="This client account is paused. Contact your agency to restore access.")
+            detail="This client account is paused. Contact an Ascend specialist to restore access.")
     return user
 
 

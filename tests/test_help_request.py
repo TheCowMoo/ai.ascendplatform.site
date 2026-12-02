@@ -1,4 +1,4 @@
-"""\"Ask my agency to do this\" and the simple client screens around it.
+"""\"Ask an Ascend specialist\" and the simple client screens around it.
 
 Run: .\\venv\\Scripts\\python.exe tests\\test_help_request.py
 
@@ -79,7 +79,8 @@ def main():
 
     js = open(os.path.join(ROOT, "admin", "admin.js"), encoding="utf-8").read()
     check("the console sends requests", "'/api/help/request'" in js, True)
-    check("domain setup offers the agency", "Ask my agency to do this" in js, True)
+    check("domain setup offers a specialist", "Ask an Ascend specialist to do this" in js, True)
+    check("client screens never say agency", "Ask my agency" in js, False)
     check("clients get simple mode", "classList.toggle('simple-ui'" in js, True)
     check("the help button says what it does", "'Ask for help'" in js, True)
     check("the dashboard shows one next step", "'See all suggestions ('" in js, True)

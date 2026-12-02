@@ -556,7 +556,7 @@ def sync_org(org_id, emit=None):
         raise SyncError("Pick a client before syncing.")
     if not platform_mail.client_configured(org_id):
         raise SyncError("Sync with AscendPlatform is not set up for this workspace yet. "
-                        "Ask your agency to connect it.")
+                        "Ask an Ascend specialist to connect it.")
 
     _mark_started(org_id)
     if emit:

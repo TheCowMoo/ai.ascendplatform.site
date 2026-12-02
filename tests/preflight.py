@@ -310,7 +310,8 @@ def check_js():
     import glob
 
     paths = [os.path.join(ROOT, "admin", "admin.js"),
-             os.path.join(ROOT, "admin", "voice.js")]
+             os.path.join(ROOT, "admin", "voice.js"),
+             os.path.join(ROOT, "admin", "walkthrough.js")]
     # View modules split out of admin.js; each must parse and load before admin.js.
     paths += sorted(glob.glob(os.path.join(ROOT, "admin", "views", "*.js")))
     paths = [path for path in paths if os.path.exists(path)]
@@ -415,6 +416,16 @@ def check_js():
             raise AssertionError("the Studio tour harness failed: %s"
                                  % ((result.stdout or "") + (result.stderr or ""))[:1200])
         print("Studio tour harness OK")
+
+    # The narrated walkthrough points at pages and anchors by name; a rename would leave
+    # the voice describing something that is not on screen.
+    harness = os.path.join(ROOT, "tests", "walkthrough.mjs")
+    if os.path.exists(harness):
+        result = subprocess.run(["node", harness], capture_output=True, text=True)
+        if result.returncode != 0:
+            raise AssertionError("the walkthrough harness failed: %s"
+                                 % ((result.stdout or "") + (result.stderr or ""))[:1200])
+        print("walkthrough harness OK")
 
 
 def check_suites():

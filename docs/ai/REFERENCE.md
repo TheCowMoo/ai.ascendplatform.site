@@ -388,6 +388,14 @@ a secret, token or provider key into a URL, log line or client-facing error.
   tracker item tagged with `current_org()`, title from a fixed topic list, five a day per
   client, best-effort email to agency owners. Offered on domain setup, the site card,
   Email settings and the help sheet.
+- Narrated tour: `admin/walkthrough.js` (loaded before `admin.js`) holds the 18-line
+  script and its player, `window.AscendWalkthrough.start()`, offered on the client Home
+  and in the help sheet. Each line opens a page, waits for its target, highlights it and
+  speaks; the next line starts when the voice ends, so there are no hand-set timings.
+  Voice is `admin/walkthrough/<id>.mp3` when `01-welcome.mp3` exists (ElevenLabs
+  recordings, see `docs/walkthrough-voiceover.md`), else browser speechSynthesis, else
+  captions only. `tests/walkthrough.mjs` checks every page, anchor and file name, and
+  that the voice-over sheet matches the script word for word.
 - `admin/admin.css` holds the design tokens and component patterns.
 - `admin/index.html` holds the static shell and icon sprite.
 - JS role gates must mirror server gates; hidden UI is not a security boundary.

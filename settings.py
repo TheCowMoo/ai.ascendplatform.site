@@ -163,7 +163,7 @@ SPEC = [
         "id": "email",
         "label": "Send email from your own address",
         "icon": "mail",
-        "blurb": "Optional. Leave blank and email goes out from your agency's address. "
+        "blurb": "Optional. Leave blank and email goes out from AscendPlatform's address. "
                  "Your email provider (Google Workspace, Microsoft 365, your host) can "
                  "give you these details.",
         "test": "smtp",

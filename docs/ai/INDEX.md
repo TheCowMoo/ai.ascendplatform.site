@@ -492,6 +492,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `studio_session.mjs`
 - `studio_tour.mjs`
 - `voice_ui.mjs`
+- `walkthrough.mjs`
 
 ## Python test files
 
