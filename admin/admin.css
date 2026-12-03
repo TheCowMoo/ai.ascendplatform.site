@@ -2309,3 +2309,25 @@ body.wt-active .assist-sheet { display: none; }
   .g-details { grid-template-columns: 1fr; }
   .g-pick-row { flex-direction: column; align-items: stretch; }
 }
+
+/* ---------- Google search (#/app/seo, admin/views/seo.js) ---------- */
+.seo-head { display: flex; flex-wrap: wrap; gap: var(--s-3); justify-content: space-between; align-items: flex-start; }
+.seo-head h3 { margin: 0 0 var(--s-1); }
+.seo-row { display: flex; flex-wrap: wrap; gap: var(--s-3); justify-content: space-between; align-items: center; padding: var(--s-3) 0; border-top: 1px solid var(--line-soft); }
+.seo-inline { display: flex; gap: var(--s-2); }
+.seo-inline input { flex: 1; min-width: 0; }
+.seo-yes { color: var(--success-700); font-weight: 600; }
+.seo-no { color: var(--warn-600); font-weight: 600; }
+.seo-speed + .seo-speed { margin-top: var(--s-4); }
+.seo-scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-2) 0; }
+.seo-score { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); text-align: center; }
+.seo-score-n { font: 600 var(--t-6)/1 inherit; font-variant-numeric: tabular-nums; }
+.seo-score-l { font-size: var(--t-2); color: var(--ink-3); }
+.seo-score.is-good .seo-score-n { color: var(--success-700); }
+.seo-score.is-ok .seo-score-n { color: var(--warn-600); }
+.seo-score.is-bad .seo-score-n { color: var(--danger-700); }
+.seo-issues { margin: var(--s-2) 0; padding-left: var(--s-5); }
+.table .num, .table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+  .seo-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

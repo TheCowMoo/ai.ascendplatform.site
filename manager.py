@@ -101,6 +101,13 @@ SYSTEM = (
     "public changes asks for approval. compare_nearby_businesses shows how their rating "
     "compares; google_map_embed gives a map to put on a page. If no listing is linked, "
     "say a client admin can link it on the Google listing page under My website.\n"
+    "For being found on Google, call search_console_report: it lists the searches that "
+    "bring visitors and 'opportunities' - searches the site already shows up for on "
+    "page two. A page or blog post written for one of those is the fastest way to more "
+    "visitors; suggest it with the search words and the numbers. check_google_index says "
+    "whether a page is on Google; check_page_speed scores a page out of 100 and names the "
+    "biggest fixes - explain them in plain words (slow images, not 'LCP'). Publishing a "
+    "page already tells search engines about it.\n"
     "Speak to the user in plain words. Never say graph, node, trigger type, event name, "
     "proposal, proposal id, JSON, enabled or disabled, email_ready, tool name or form id. "
     "Say when it happens and what it does, and name a form by its name. Do not mention "
@@ -151,7 +158,8 @@ GRANTED = ("list_sites", "list_deliverables", "get_metrics", "get_insights", "st
            "recommend_next_steps", "google_listing_overview", "list_google_reviews",
            "draft_google_review_reply", "reply_to_google_review", "list_google_posts",
            "create_google_post", "update_google_listing", "compare_nearby_businesses",
-           "google_map_embed")
+           "google_map_embed", "search_console_report", "check_google_index",
+           "check_page_speed", "submit_site_to_search_engines")
 
 READ_ONLY_PREFIX = (
     "READ-ONLY TURN - the user asked you to inspect, review or report, not to change "

@@ -5436,7 +5436,7 @@ def _oauth_notice(kind, message, auto_setup=False, page="analytics"):
         "kind": kind, "message": str(message)[:500],
         "auto_setup": bool(auto_setup) and kind == "ok",
     }
-    page = page if page in ("analytics", "google") else "analytics"
+    page = page if page in ("analytics", "google", "seo") else "analytics"
     return redirect("/admin/#/app/%s/oauth-%s" % (page, "ok" if kind == "ok" else "error"))
 
 
@@ -5550,7 +5550,7 @@ def google_analytics_oauth_callback():
     pending = session.pop("ga4_oauth", None)
     if not pending:
         return _oauth_notice("error", "No Google authorization request was found.")
-    page = "google" if pending.get("return_to") == "google" else "analytics"
+    page = pending.get("return_to") if pending.get("return_to") in ("google", "seo")         else "analytics"
     supplied = request.args.get("state") or ""
     expected = pending.get("state") or ""
     if not supplied or not expected or not secrets.compare_digest(supplied, expected):
@@ -5588,14 +5588,22 @@ def google_analytics_oauth_callback():
     except Exception:  # pragma: no cover - defensive
         app.logger.exception("Google OAuth callback crashed for org %s", org_id)
         return _oauth_notice("error", "Google could not be connected. Try again.", page=page)
-    if pending.get("return_to") == "google":
-        if not analytics_oauth.has_scope(connection,
-                                         analytics_oauth.SCOPE_BUSINESS_MANAGE):
-            return _oauth_notice(
-                "error", "Google connected, but the Business Profile box was not ticked. "
-                "Connect again and allow managing your Google listing.", page="google")
-        return _oauth_notice("ok", "Google connected. Choose your Google listing.",
-                             page="google")
+    # Pages that asked for one extra permission: say plainly if the box was unticked.
+    upgrades = {
+        "google": (analytics_oauth.SCOPE_BUSINESS_MANAGE,
+                   "Google connected, but the Business Profile box was not ticked. "
+                   "Connect again and allow managing your Google listing.",
+                   "Google connected. Choose your Google listing."),
+        "seo": (analytics_oauth.SCOPE_SEARCH_CONSOLE,
+                "Google connected, but the Search Console box was not ticked. Connect "
+                "again and allow access to Search Console.",
+                "Google connected. Choose your website in Search Console."),
+    }
+    if pending.get("return_to") in upgrades:
+        needed, unticked, done = upgrades[pending["return_to"]]
+        if not analytics_oauth.has_scope(connection, needed):
+            return _oauth_notice("error", unticked, page=page)
+        return _oauth_notice("ok", done, page=page)
     auto_setup = bool(pending.get("auto_setup")) and not pending.get("external_id")
     if auto_setup:
         return _oauth_notice(

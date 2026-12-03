@@ -40,6 +40,9 @@ SCOPE_BIGQUERY_READONLY = "https://www.googleapis.com/auth/bigquery.readonly"
 # Google Business Profile (the listing on Search and Maps): reviews, posts, hours and
 # performance. Google has no read-only variant, so it is its own explicit upgrade.
 SCOPE_BUSINESS_MANAGE = "https://www.googleapis.com/auth/business.manage"
+# Search Console: search queries, URL inspection and sitemap submission. The read-only
+# variant cannot submit a sitemap, so the full scope is its own explicit upgrade.
+SCOPE_SEARCH_CONSOLE = "https://www.googleapis.com/auth/webmasters"
 
 READ_SCOPES = (SCOPE_ANALYTICS_READONLY, SCOPE_TAGMANAGER_READONLY)
 WRITE_SCOPES = (
@@ -50,6 +53,7 @@ WRITE_SCOPES = (
 )
 BIGQUERY_SCOPES = (SCOPE_BIGQUERY_READONLY,)
 BUSINESS_SCOPES = (SCOPE_BUSINESS_MANAGE,)
+SEARCH_SCOPES = (SCOPE_SEARCH_CONSOLE,)
 # Kept for callers that only know the original single-scope constant.
 SCOPE = SCOPE_ANALYTICS_READONLY
 
@@ -170,10 +174,11 @@ def missing_config():
     return missing
 
 
-def scopes_for(write=False, bigquery=False, business=False):
+def scopes_for(write=False, bigquery=False, business=False, search=False):
     return list(READ_SCOPES + (WRITE_SCOPES if write else ())
                 + (BIGQUERY_SCOPES if bigquery else ())
-                + (BUSINESS_SCOPES if business else ()))
+                + (BUSINESS_SCOPES if business else ())
+                + (SEARCH_SCOPES if search else ()))
 
 
 def granted_scopes(connection):
@@ -199,7 +204,8 @@ def new_state():
     return secrets.token_urlsafe(32)
 
 
-def authorization_url(state, callback=None, write=False, bigquery=False, business=False):
+def authorization_url(state, callback=None, write=False, bigquery=False, business=False,
+                      search=False):
     if not configured():
         raise OAuthError("Google sign-in is not configured. Missing: %s."
                          % ", ".join(missing_config()))
@@ -207,7 +213,8 @@ def authorization_url(state, callback=None, write=False, bigquery=False, busines
         "client_id": (settings.get("GA4_OAUTH_CLIENT_ID") or "").strip(),
         "redirect_uri": callback or redirect_uri(),
         "response_type": "code",
-        "scope": " ".join(scopes_for(write, bigquery=bigquery, business=business)),
+        "scope": " ".join(scopes_for(write, bigquery=bigquery, business=business,
+                                     search=search)),
         "access_type": "offline",
         "include_granted_scopes": "true",
         "prompt": "select_account consent",

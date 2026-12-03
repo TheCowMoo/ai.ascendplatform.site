@@ -258,6 +258,31 @@ Information API**, **Business Profile Performance API** and **Google My Business
   businesses**. `GOOGLE_MAPS_EMBED_KEY` is optional; without it the map snippet uses
   Google's keyless embed.
 
+### Google search (Search Console, speed, IndexNow)
+
+**Home > Google search** (`#/app/seo`) shows how a client is found on Google and how
+fast their pages are.
+
+- **Search Console** uses the same Google OAuth client with the scope
+  `https://www.googleapis.com/auth/webmasters` (add it to the consent screen and enable
+  the **Google Search Console API**). The client signs in with an account that is an
+  Owner or Full user of the website in Search Console and picks the property. The page
+  shows 28 days of clicks, impressions, position and click rate, top searches, searches
+  close to page one (with a "Write a page for this" button) and searches losing clicks,
+  plus a "Is this page on Google?" check (URL Inspection). The agency grant is
+  owner-only, as on the Google listing page.
+- **PageSpeed Insights** (enable the API; `GOOGLE_PAGESPEED_API_KEY` is optional and
+  raises the quota) scores each live site's home page weekly and on demand. The page
+  only checks the client's own domains; the AI may check any address.
+- **After a live publish** (`INDEXNOW_ENABLED`, default on) a background thread writes
+  `sitemap.xml`, writes `robots.txt` only when the site has none, writes the IndexNow key
+  file, pings IndexNow (Bing, Yandex and others) and submits the sitemap to Search
+  Console when the linked property covers the domain. Failures are logged as
+  `search_ping` actions and never fail the publish.
+- The scheduler queues one `search_presence_sync` job per client per day (clients with
+  Search Console linked or a live site). Close-to-page-one searches and a speed score
+  under 50 become dashboard recommendations.
+
 ### One-click Google setup
 
 The Google connection card is the persistent setup view. It shows whether the grant is

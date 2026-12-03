@@ -172,6 +172,15 @@ cannot edit or complete it.
   key) and a map embed. Routes in `routes/google_listing.py`; public changes need live
   actions and a client admin. Agent tools in `tools/google_listing.py` (writes go through
   `actions.gate`; read tools are in `READ_ONLY_TOOLS`). UI in `admin/views/google.js`.
+- `search_presence.py` — Search Console (link a property the client's own grant sees;
+  28-day totals, top searches/pages, close-to-page-one opportunities, slipping searches,
+  URL inspection, sitemap submission), PageSpeed Insights checks with history, and the
+  after-publish hook called from `deliverables.publish_deliverable` (sitemap.xml,
+  robots.txt only if missing, IndexNow key + ping, Search Console sitemap) that runs in
+  a background thread and never fails a publish. Daily `search_presence_sync` job.
+  Routes in `routes/search_presence.py`, tools in `tools/search_presence.py`, UI in
+  `admin/views/seo.js`; recommendation rules `search_page_one`, `speed_up_site`,
+  `link_search_console`.
 - `site_logs.py`, `analytics.py`, `ga4.py`, `analytics_oauth.py` — traffic sources.
   `analytics_oauth.py` is the unified Google grant (client or agency, encrypted tokens);
   `ga4_admin.py` discovers properties/accounts and creates properties/streams/key
@@ -239,6 +248,8 @@ cannot edit or complete it.
 - **Google listing:** `google_listings` (one per client: the Google location, the grant
   that manages it, cached details and numbers) and `google_reviews` (mirrored reviews,
   public reply and unsent draft).
+- **Search:** `search_console_sites` (one per client: the Search Console property, the
+  grant and the cached 28-day numbers) and `page_speed_checks` (PageSpeed history).
 - **Billing:** `usage_events`, `credit_ledger`, `credit_balances`, `rate_card`,
   `usage_reconciliations`.
 - **Platform:** `settings`, `settings_events`, `mail_senders`, `invites`, `password_resets`,

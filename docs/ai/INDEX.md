@@ -204,6 +204,15 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/recommendations/<key>/dismiss` | login | `recommendations_dismiss` | `app.py` |
 | POST | `/api/recommendations/<key>/done` | login | `recommendations_done` | `app.py` |
 | POST | `/api/recommendations/refresh` | login | `recommendations_refresh` | `app.py` |
+| DELETE | `/api/search` | client_admin | `search_unlink` | `routes/search_presence.py` |
+| GET | `/api/search` | login | `search_state` | `routes/search_presence.py` |
+| POST | `/api/search/connect` | client_admin | `search_connect` | `routes/search_presence.py` |
+| POST | `/api/search/inspect` | login | `search_inspect` | `routes/search_presence.py` |
+| POST | `/api/search/link` | client_admin | `search_link` | `routes/search_presence.py` |
+| GET | `/api/search/properties` | client_admin | `search_properties` | `routes/search_presence.py` |
+| POST | `/api/search/speed` | login | `search_speed` | `routes/search_presence.py` |
+| POST | `/api/search/submit` | client_admin | `search_submit` | `routes/search_presence.py` |
+| POST | `/api/search/sync` | client_admin | `search_sync` | `routes/search_presence.py` |
 | GET | `/api/session/org` | login | `get_acting_org` | `app.py` |
 | POST | `/api/session/org` | owner | `set_acting_org` | `app.py` |
 | GET | `/api/settings` | client_admin | `get_settings` | `app.py` |
@@ -318,6 +327,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GA4_SERVICE_ACCOUNT_EMAIL` | GA4 service-account email | platform | no | Analytics |
 | `GOOGLE_PLACES_API_KEY` | Google Places API key | platform | yes | Analytics |
 | `GOOGLE_MAPS_EMBED_KEY` | Google Maps Embed API key | platform | no | Analytics |
+| `GOOGLE_PAGESPEED_API_KEY` | Google PageSpeed Insights API key | platform | yes | Analytics |
+| `INDEXNOW_ENABLED` | Tell search engines about new pages | platform | no | Analytics |
 | `ANALYTICS_AUTONOMY` | Let the AI set up Google Analytics for me | client | no | Website statistics |
 | `ANALYTICS_ALERTS_ENABLED` | Tell me about big changes in my traffic | client | no | Website statistics |
 | `SERVER_IP` | Public IP of this server | platform | no | Servers & hosting |
@@ -391,9 +402,11 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `metrics_daily`
 - `oauth_connections`
 - `orgs`
+- `page_speed_checks`
 - `password_resets`
 - `rate_card`
 - `recommendation_batches`
+- `search_console_sites`
 - `settings`
 - `settings_events`
 - `site_versions`
@@ -448,6 +461,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_ga4_oauth`
 - `test_ga4_denied`
 - `test_google_business`
+- `test_search_presence`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -579,6 +593,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_read_only_jobs`
 - `test_recommendations`
 - `test_scheduler_idempotency`
+- `test_search_presence`
 - `test_site_extras`
 - `test_site_tool_scope`
 - `test_site_validation`
@@ -598,6 +613,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `dashboard` | Dashboard |
 | `analytics` | Analytics |
 | `google` | Google listing |
+| `seo` | Google search |
 | `usage` | Usage |
 | `jobs` | Jobs |
 | `sites` | Website |

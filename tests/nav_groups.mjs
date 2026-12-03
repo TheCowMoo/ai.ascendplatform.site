@@ -42,9 +42,9 @@ app.filter((item) => item.children).forEach((group) => {
 });
 
 const leaves = flattenNav(app);
-assert.equal(leaves.length, 20, 'every destination is in the nav (Domains lives in Website)');
-assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 20, 'leaf ids are unique');
-assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 20, 'no duplicate hashes');
+assert.equal(leaves.length, 21, 'every destination is in the nav (Domains lives in Website)');
+assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 21, 'leaf ids are unique');
+assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 21, 'no duplicate hashes');
 
 // Website and Domains merged: one Website row; a domain's setup screen opens from it.
 const website = app.find((item) => item.id === 'sites');
@@ -122,9 +122,13 @@ const websitePlace = places.find((p) => p.id === 'website');
 assert.deepEqual(websitePlace.tabs.map((t) => t.label),
   ['Pages and address', 'Google listing', 'Chatbot'],
   'the Google listing lives with the website');
+assert.deepEqual(places.find((p) => p.id === 'home').tabs.map((t) => t.label),
+  ['Overview', 'Website visitors', 'Google search'], 'search numbers live on Home');
+assert.ok(source.includes("else if (tab === 'seo') view = viewSeo("),
+  'the Google search route renders its view');
 assert.ok(source.includes("else if (tab === 'google') view = viewGoogle("),
   'the Google listing route renders its view');
 assert.ok(source.includes('function clientSectionTabs(tab, rest)'), 'places render their tabs');
 assert.ok(source.includes("area === 'app' && !isOwner(state.user)"), 'clients get the five places');
 
-console.log('NAV GROUPS OK - seven data rows, twenty destinations, five client places');
+console.log('NAV GROUPS OK - seven data rows, twenty-one destinations, five client places');

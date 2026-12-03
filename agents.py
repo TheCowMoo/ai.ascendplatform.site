@@ -49,7 +49,8 @@ DEFAULT_ROSTER = [
                   "get_insights", "list_sites", "list_forms", "read_form",
                   "list_contacts", "list_templates", "read_template",
                   "google_listing_overview", "list_google_reviews",
-                  "compare_nearby_businesses"],
+                  "compare_nearby_businesses", "search_console_report",
+                  "check_google_index", "check_page_speed"],
         "turn_order": 2,
     },
     {
@@ -65,7 +66,8 @@ DEFAULT_ROSTER = [
         "tools": ["save_deliverable", "search_photos", "import_photo_to_media",
                   "list_media", "list_forms", "read_form", "list_templates",
                   "read_template", "google_listing_overview", "google_map_embed",
-                  "list_google_reviews", "draft_google_review_reply"],
+                  "list_google_reviews", "draft_google_review_reply",
+                  "search_console_report"],
         "turn_order": 3,
     },
     {
@@ -112,7 +114,7 @@ DEFAULT_ROSTER = [
         "tools": ["current_time", "fetch_page", "fetch_page_html", "read_deliverable",
                   "list_media", "list_forms", "read_form", "list_templates",
                   "read_template", "list_chat_assistants", "read_chat_assistant",
-                  "recommend_next_steps"],
+                  "recommend_next_steps", "check_page_speed", "check_google_index"],
         "turn_order": 6,
     },
     {
@@ -139,7 +141,7 @@ DEFAULT_ROSTER = [
                   "google_listing_overview", "list_google_reviews",
                   "draft_google_review_reply", "reply_to_google_review",
                   "list_google_posts", "create_google_post", "update_google_listing",
-                  "google_map_embed"],
+                  "google_map_embed", "submit_site_to_search_engines"],
         "turn_order": 7,
     },
 ]

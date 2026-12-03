@@ -109,7 +109,25 @@ def signals(org_id):
     except Exception:
         alerts = []
     proposals = [item for item in pages if item.get("kind") == "proposal"]
+    search = {"linked": False, "opportunities": [], "slow": []}
+    try:
+        import search_presence
+
+        linked = search_presence.get_site(org_id)
+        if linked:
+            search["linked"] = True
+            search["opportunities"] = [
+                {"query": row.get("query", ""), "impressions": row.get("impressions", 0),
+                 "position": row.get("position", 0)}
+                for row in ((linked.get("metrics") or {}).get("opportunities") or [])[:2]]
+        search["slow"] = [
+            {"url": row["url"], "performance": row["performance"]}
+            for row in search_presence.latest_checks(org_id, limit=5)
+            if row.get("performance") is not None and row["performance"] < 50][:1]
+    except Exception:
+        pass
     return {
+        "search": search,
         "profile": {
             "name": str(profile.get("name") or ""),
             "description": str(profile.get("description") or ""),
@@ -362,6 +380,35 @@ def candidates(signals):
             "The site is live, but there is no blog post, email or offer page yet.",
             "Suggest one useful blog post for this business and draft it.",
             "#/app/studio", ["No content drafts"]))
+    search = data.get("search") or {}
+    for item in (search.get("opportunities") or [])[:1]:
+        out.append(_card(
+            "search_page_one", "Google search", 2,
+            "Get on page one for “%s”" % item.get("query", ""),
+            "People searched this %s times and your site showed up around position %s. "
+            "A page written for it can move you onto page one."
+            % (item.get("impressions", 0), item.get("position", 0)),
+            "Write a website page or blog post that answers the search “%s” "
+            "for my business." % item.get("query", ""),
+            "#/app/seo", ["Seen %s times on Google" % item.get("impressions", 0),
+                          "Average position %s" % item.get("position", 0)]))
+    for item in (search.get("slow") or [])[:1]:
+        out.append(_card(
+            "speed_up_site", "Website", 2,
+            "Speed up your website",
+            "Google scored %s %s out of 100 for speed on phones. Slow pages lose visitors "
+            "and rank lower." % (item.get("url", "your site"), item.get("performance")),
+            "Check the speed of %s and fix the biggest problems." % item.get("url", "my site"),
+            "#/app/seo", ["Speed score: %s/100" % item.get("performance")],
+            audience="admin"))
+    if live and not search.get("linked"):
+        out.append(_card(
+            "link_search_console", "Google search", 3,
+            "See what people search to find you",
+            "Linking Google Search Console shows the searches that bring visitors and "
+            "the ones you are close to winning.",
+            "Help me link Google Search Console for my website.",
+            "#/app/seo", ["Search Console not linked"], audience="admin"))
     out.sort(key=lambda item: (item.get("priority", 9), item.get("key", "")))
     return out[:MAX_CANDIDATES]
 

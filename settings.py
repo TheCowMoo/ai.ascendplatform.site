@@ -285,6 +285,15 @@ SPEC = [
                help="Optional browser key with only the Maps Embed API enabled, "
                     "restricted to your sites' domains. It appears in published pages. "
                     "Blank uses Google's keyless map embed."),
+            _f("GOOGLE_PAGESPEED_API_KEY", "Google PageSpeed Insights API key",
+               secret=True,
+               help="Optional server-side key with the PageSpeed Insights API enabled. "
+                    "Without it speed checks still run, on Google's small shared quota."),
+            _f("INDEXNOW_ENABLED", "Tell search engines about new pages", kind="bool",
+               default="1",
+               help="After a live publish: write sitemap.xml (and robots.txt if the site "
+                    "has none), ping IndexNow (Bing, Yandex and others) and submit the "
+                    "sitemap to Google Search Console when the client has linked it."),
         ],
     },
     {

@@ -156,6 +156,12 @@ def _run_tick_tasks(verify=True):
     except Exception:
         pass
     try:
+        queued = queue_search_presence()
+        if queued:
+            print("[scheduler] queued %d search refresh(es)" % queued)
+    except Exception:
+        pass
+    try:
         queued = queue_reviews()
         if queued:
             print("[scheduler] queued %d weekly review(s)" % queued)
@@ -266,6 +272,43 @@ def queue_google_listings(now=None, hours=6):
             jobs.submit(job_id)
         except Exception:
             continue          # one broken client must not stop the others
+        queued += 1
+    return queued
+
+
+def queue_search_presence(now=None, hours=20):
+    """Once a day per client with Search Console linked or a live site: refresh search
+    numbers, and (inside the job) re-check each live home page's speed weekly."""
+    import datetime as _dt
+
+    import jobs
+    import search_presence  # noqa: F401  (registers the task)
+    from db import get_connection
+
+    moment = now or _dt.datetime.now(_dt.timezone.utc)
+    cutoff = (moment - _dt.timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT o.id AS org_id, o.name FROM orgs o WHERE o.status = 'active' AND ("
+            "EXISTS (SELECT 1 FROM search_console_sites s WHERE s.org_id = o.id) OR "
+            "EXISTS (SELECT 1 FROM sites t WHERE t.org_id = o.id AND t.status = 'live'))"
+        ).fetchall()
+    queued = 0
+    for row in rows:
+        with get_connection() as conn:
+            existing = conn.execute(
+                "SELECT id FROM jobs WHERE task = ? AND org_id = ? AND created_at >= ?",
+                ("search_presence_sync", row["org_id"], cutoff)).fetchone()
+        if existing:
+            continue
+        try:
+            job_id = jobs.create_job(
+                "Google search: %s" % (row["name"] or "client"),
+                "Refresh search numbers and page speed", None, "selector",
+                "search_presence_sync", org_id=row["org_id"])
+            jobs.submit(job_id)
+        except Exception:
+            continue
         queued += 1
     return queued
 

@@ -1126,6 +1126,47 @@ google_reviews = Table(
     Index("ix_google_reviews_org", "org_id", "review_time"),
 )
 
+# The client's website in Google Search Console. One per client. ``site_url`` is the
+# property exactly as Google names it (``https://example.com/`` or ``sc-domain:example.com``).
+# ``metrics_json`` caches the last 28 days: totals, top searches, top pages, searches close
+# to page one, and searches that lost clicks.
+search_console_sites = Table(
+    "search_console_sites",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("connection_id", Integer),
+    Column("site_url", Text, nullable=False, server_default=_literal("")),
+    Column("metrics_json", Text, nullable=False, server_default=_literal("{}")),
+    Column("synced_at", Text, nullable=False, server_default=_literal("")),
+    Column("last_error", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    UniqueConstraint("org_id", name="uq_search_console_sites_org"),
+)
+
+# Google PageSpeed (Lighthouse) results for a client's pages: four 0-100 scores, the
+# loading numbers Google ranks on, and the top fixes. History is kept so a drop shows.
+page_speed_checks = Table(
+    "page_speed_checks",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("url", Text, nullable=False, server_default=_literal("")),
+    Column("strategy", Text, nullable=False, server_default=_literal("mobile")),
+    Column("performance", Integer),
+    Column("seo", Integer),
+    Column("accessibility", Integer),
+    Column("best_practices", Integer),
+    Column("lcp_ms", Integer),
+    Column("cls", Float),
+    Column("tbt_ms", Integer),
+    Column("issues_json", Text, nullable=False, server_default=_literal("[]")),
+    Column("error", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Index("ix_page_speed_checks_org", "org_id", "created_at"),
+)
+
 # One row per metric per day per dimension: long and narrow so every source answers the
 # same questions. Aggregates only - no user-level rows, so no PII can accumulate here.
 metrics_daily = Table(

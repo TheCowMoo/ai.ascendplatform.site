@@ -708,6 +708,15 @@ def publish_deliverable(deliverable_id, site_id=None, actor="", as_home=False,
         warning = ("The site's home page still shows the starter page; this page is live "
                    "at %s. Publish it as the home page if it is meant to be the front page."
                    % url)
+    if (site.get("status") or "") == "live":
+        # Tell search engines about the new page (sitemap, IndexNow, Search Console).
+        # Part of the publish already approved; runs in the background and never fails it.
+        try:
+            import search_presence
+
+            search_presence.after_publish_async(site, url)
+        except Exception:
+            pass
     return {
         "ok": True,
         "dry_run": False,

@@ -32,6 +32,7 @@
           { id: 'dashboard', label: 'Dashboard', hash: '#/app/dashboard' },
           { id: 'analytics', label: 'Analytics', hash: '#/app/analytics' },
           { id: 'google', label: 'Google listing', hash: '#/app/google' },
+          { id: 'seo', label: 'Google search', hash: '#/app/seo' },
           { id: 'usage', label: 'Usage', hash: '#/app/usage' },
           { id: 'jobs', label: 'Jobs', hash: '#/app/jobs', ownerOnly: true }
         ] },
@@ -70,10 +71,11 @@
       // `covers` lists the routes that light the place up in the sidebar.
       clientNav: [
         { id: 'home', label: 'Home', icon: 'dashboard', hash: '#/app/dashboard',
-          covers: ['dashboard', 'analytics', ''],
+          covers: ['dashboard', 'analytics', 'seo', ''],
           tabs: [
             { label: 'Overview', hash: '#/app/dashboard', covers: ['dashboard', ''] },
-            { label: 'Website visitors', hash: '#/app/analytics', covers: ['analytics'] }
+            { label: 'Website visitors', hash: '#/app/analytics', covers: ['analytics'] },
+            { label: 'Google search', hash: '#/app/seo', covers: ['seo'] }
           ] },
         { id: 'create', label: 'Create', icon: 'studio', hash: '#/app/studio',
           covers: ['studio', 'library', 'blogs', 'funnels', 'emails', 'media'],
@@ -8029,6 +8031,14 @@
     askAgencyButton: askAgencyButton
   }).viewGoogle;
 
+  // ---------- Workspace: Google search (Search Console and page speed) ----------
+  // Lives in admin/views/seo.js (loaded before this file).
+  var viewSeo = window.AscendViews.seo({
+    api: api, el: el, esc: esc, toast: toast, state: state, canAdmin: canAdmin,
+    isOwner: isOwner, shortTime: shortTime, askAgencyButton: askAgencyButton,
+    openStudioWithPrompt: openStudioWithPrompt
+  }).viewSeo;
+
   // ---------- Platform: email and invitations ----------
   function viewPlatformEmail() {
     var container = el('div', 'container');
@@ -14793,6 +14803,7 @@
     else if (tab === 'usage') view = viewUsage();
     else if (tab === 'analytics') view = viewAnalytics(rest[0] || '');
     else if (tab === 'google') view = viewGoogle(rest[0] || '');
+    else if (tab === 'seo') view = viewSeo(rest[0] || '');
     else if (tab === 'automations') view = viewAutomations();
     else if (tab === 'sites') view = viewSites();
     else if (tab === 'jobs' && rest[0]) view = viewJob(rest[0]);
