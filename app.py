@@ -5431,12 +5431,13 @@ def save_data_source():
     return jsonify({"source": source}), 200 if source_id else 201
 
 
-def _oauth_notice(kind, message, auto_setup=False):
+def _oauth_notice(kind, message, auto_setup=False, page="analytics"):
     session["ga4_oauth_notice"] = {
         "kind": kind, "message": str(message)[:500],
         "auto_setup": bool(auto_setup) and kind == "ok",
     }
-    return redirect("/admin/#/app/analytics/oauth-%s" % ("ok" if kind == "ok" else "error"))
+    page = page if page in ("analytics", "google") else "analytics"
+    return redirect("/admin/#/app/%s/oauth-%s" % (page, "ok" if kind == "ok" else "error"))
 
 
 def _oauth_upsert_ga4_source(org_id, pending, marker):
@@ -5549,29 +5550,30 @@ def google_analytics_oauth_callback():
     pending = session.pop("ga4_oauth", None)
     if not pending:
         return _oauth_notice("error", "No Google authorization request was found.")
+    page = "google" if pending.get("return_to") == "google" else "analytics"
     supplied = request.args.get("state") or ""
     expected = pending.get("state") or ""
     if not supplied or not expected or not secrets.compare_digest(supplied, expected):
-        return _oauth_notice("error", "The Google authorization state did not match.")
+        return _oauth_notice("error", "The Google authorization state did not match.", page=page)
     try:
         created = float(pending.get("created_at") or 0)
     except (TypeError, ValueError):
         created = 0
     if not created or time.time() - created > analytics_oauth.STATE_TTL:
-        return _oauth_notice("error", "The Google authorization request expired. Try again.")
+        return _oauth_notice("error", "The Google authorization request expired. Try again.", page=page)
     if request.args.get("error"):
-        return _oauth_notice("error", "Google access was cancelled.")
+        return _oauth_notice("error", "Google access was cancelled.", page=page)
     code = request.args.get("code") or ""
     if not code:
-        return _oauth_notice("error", "Google did not return an authorization code.")
+        return _oauth_notice("error", "Google did not return an authorization code.", page=page)
     org_id = pending.get("org_id")
     scope = pending.get("connection_scope") or "client"
     if scope == "agency":
         if not is_owner():
-            return _oauth_notice("error", "That agency connection is not available here.")
+            return _oauth_notice("error", "That agency connection is not available here.", page=page)
     elif (not can_access_org(org_id)
           or (not is_owner() and current_org() != org_id)):
-        return _oauth_notice("error", "That client is not available in this session.")
+        return _oauth_notice("error", "That client is not available in this session.", page=page)
     try:
         tokens = analytics_oauth.exchange_code(code)
         connection = analytics_oauth.save_connection(
@@ -5582,10 +5584,18 @@ def google_analytics_oauth_callback():
             )
     except analytics_oauth.OAuthError as exc:
         app.logger.warning("Google OAuth callback failed for org %s: %s", org_id, exc)
-        return _oauth_notice("error", str(exc))
+        return _oauth_notice("error", str(exc), page=page)
     except Exception:  # pragma: no cover - defensive
         app.logger.exception("Google OAuth callback crashed for org %s", org_id)
-        return _oauth_notice("error", "Google could not be connected. Try again.")
+        return _oauth_notice("error", "Google could not be connected. Try again.", page=page)
+    if pending.get("return_to") == "google":
+        if not analytics_oauth.has_scope(connection,
+                                         analytics_oauth.SCOPE_BUSINESS_MANAGE):
+            return _oauth_notice(
+                "error", "Google connected, but the Business Profile box was not ticked. "
+                "Connect again and allow managing your Google listing.", page="google")
+        return _oauth_notice("ok", "Google connected. Choose your Google listing.",
+                             page="google")
     auto_setup = bool(pending.get("auto_setup")) and not pending.get("external_id")
     if auto_setup:
         return _oauth_notice(

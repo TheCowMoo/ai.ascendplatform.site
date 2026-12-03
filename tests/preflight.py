@@ -59,6 +59,7 @@ FAST_SUITES = (
     "test_analytics_sources",
     "test_ga4_oauth",
     "test_ga4_denied",
+    "test_google_business",
     "test_google_setup",
     "test_analytics_consent",
     "test_provider_probe",

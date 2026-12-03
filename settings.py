@@ -277,6 +277,14 @@ SPEC = [
             _f("GA4_SERVICE_ACCOUNT_EMAIL", "GA4 service-account email",
                help="Shown to clients as an agency-managed fallback so they can grant "
                     "read access to their GA4 property."),
+            _f("GOOGLE_PLACES_API_KEY", "Google Places API key", secret=True,
+               help="Server-side key with the Places API (New) enabled. Used to compare "
+                    "a client's Google rating with nearby businesses. Never sent to a "
+                    "browser."),
+            _f("GOOGLE_MAPS_EMBED_KEY", "Google Maps Embed API key",
+               help="Optional browser key with only the Maps Embed API enabled, "
+                    "restricted to your sites' domains. It appears in published pages. "
+                    "Blank uses Google's keyless map embed."),
         ],
     },
     {

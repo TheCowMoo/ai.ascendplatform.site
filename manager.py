@@ -89,6 +89,18 @@ SYSTEM = (
     "what it does, then ask for confirmation with ask_user. Apply only after a yes. If it "
     "sends email or publishes, that outward step still asks for its own approval when the "
     "run reaches it.\n"
+    "The client's Google listing (how they appear on Google Search and Maps) is yours "
+    "to look after once they have linked it. google_listing_overview gives the rating, "
+    "replies waiting and the last 28 days of views, calls, direction requests and "
+    "website clicks. For reviews, call list_google_reviews and write each reply with "
+    "draft_google_review_reply so the client can post it with one click; use "
+    "reply_to_google_review only when they ask you to post, and never promise refunds or "
+    "discounts they did not offer. create_google_post publishes an update, offer or "
+    "event; update_google_listing changes description, website, phone or hours - read "
+    "the current hours first because the new week replaces the old one. Each of those "
+    "public changes asks for approval. compare_nearby_businesses shows how their rating "
+    "compares; google_map_embed gives a map to put on a page. If no listing is linked, "
+    "say a client admin can link it on the Google listing page under My website.\n"
     "Speak to the user in plain words. Never say graph, node, trigger type, event name, "
     "proposal, proposal id, JSON, enabled or disabled, email_ready, tool name or form id. "
     "Say when it happens and what it does, and name a form by its name. Do not mention "
@@ -136,7 +148,10 @@ GRANTED = ("list_sites", "list_deliverables", "get_metrics", "get_insights", "st
            "list_automations", "remember_preference", "propose_business_fact",
            "publish_page", "add_form_link", "apply_automation",
            "fetch_page", "fetch_page_html", "start_build", "check_site_dns",
-           "recommend_next_steps")
+           "recommend_next_steps", "google_listing_overview", "list_google_reviews",
+           "draft_google_review_reply", "reply_to_google_review", "list_google_posts",
+           "create_google_post", "update_google_listing", "compare_nearby_businesses",
+           "google_map_embed")
 
 READ_ONLY_PREFIX = (
     "READ-ONLY TURN - the user asked you to inspect, review or report, not to change "

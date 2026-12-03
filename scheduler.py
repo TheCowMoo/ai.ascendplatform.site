@@ -150,6 +150,12 @@ def _run_tick_tasks(verify=True):
     except Exception:
         pass
     try:
+        queued = queue_google_listings()
+        if queued:
+            print("[scheduler] queued %d Google listing sync(s)" % queued)
+    except Exception:
+        pass
+    try:
         queued = queue_reviews()
         if queued:
             print("[scheduler] queued %d weekly review(s)" % queued)
@@ -225,6 +231,41 @@ def queue_alerts(now=None):
         except Exception:
             # One broken client must not stop the queue for everyone else.
             continue
+        queued += 1
+    return queued
+
+
+def queue_google_listings(now=None, hours=6):
+    """Refresh each linked Google listing (reviews and numbers) every few hours."""
+    import datetime as _dt
+
+    import google_business  # noqa: F401  (registers the task)
+    import jobs
+    from db import get_connection
+
+    moment = now or _dt.datetime.now(_dt.timezone.utc)
+    cutoff = (moment - _dt.timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT l.org_id, o.name FROM google_listings l "
+            "JOIN orgs o ON o.id = l.org_id WHERE o.status = 'active'").fetchall()
+    queued = 0
+    for row in rows:
+        org_id = row["org_id"]
+        with get_connection() as conn:
+            existing = conn.execute(
+                "SELECT id FROM jobs WHERE task = ? AND org_id = ? AND created_at >= ?",
+                ("google_listing_sync", org_id, cutoff)).fetchone()
+        if existing:
+            continue
+        try:
+            job_id = jobs.create_job(
+                "Google listing: %s" % (row["name"] or "client"),
+                "Refresh the Google listing and reviews", None, "selector",
+                "google_listing_sync", org_id=org_id)
+            jobs.submit(job_id)
+        except Exception:
+            continue          # one broken client must not stop the others
         queued += 1
     return queued
 

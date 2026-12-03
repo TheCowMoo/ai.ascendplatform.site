@@ -31,6 +31,7 @@
         { id: 'overview', label: 'Home', icon: 'dashboard', children: [
           { id: 'dashboard', label: 'Dashboard', hash: '#/app/dashboard' },
           { id: 'analytics', label: 'Analytics', hash: '#/app/analytics' },
+          { id: 'google', label: 'Google listing', hash: '#/app/google' },
           { id: 'usage', label: 'Usage', hash: '#/app/usage' },
           { id: 'jobs', label: 'Jobs', hash: '#/app/jobs', ownerOnly: true }
         ] },
@@ -83,9 +84,10 @@
             { label: 'Images', hash: '#/app/media', covers: ['media'] }
           ] },
         { id: 'website', label: 'My website', icon: 'globe', hash: '#/app/sites',
-          covers: ['sites', 'domains', 'bots', 'bot'],
+          covers: ['sites', 'domains', 'bots', 'bot', 'google'],
           tabs: [
             { label: 'Pages and address', hash: '#/app/sites', covers: ['sites', 'domains'] },
+            { label: 'Google listing', hash: '#/app/google', covers: ['google'] },
             { label: 'Chatbot', hash: '#/app/bots', covers: ['bots', 'bot'] }
           ] },
         { id: 'customers', label: 'My customers', icon: 'user', hash: '#/app/contacts',
@@ -8019,6 +8021,14 @@
   var openBugModal = bugsView.openBugModal;
   var viewBugTracker = bugsView.viewBugTracker;
 
+  // ---------- Workspace: Google listing ----------
+  // Lives in admin/views/google.js (loaded before this file).
+  var viewGoogle = window.AscendViews.google({
+    api: api, el: el, esc: esc, toast: toast, state: state, canAdmin: canAdmin,
+    isOwner: isOwner, formModal: formModal, shortTime: shortTime,
+    askAgencyButton: askAgencyButton
+  }).viewGoogle;
+
   // ---------- Platform: email and invitations ----------
   function viewPlatformEmail() {
     var container = el('div', 'container');
@@ -14172,7 +14182,7 @@
   var bellPainters = [];
   var ACTIVITY_ICONS = {
     lead: 'user', form: 'form', chat: 'chat', draft: 'pen', published: 'globe',
-    sent: 'mail', problem: 'alert', alert: 'trend'
+    sent: 'mail', problem: 'alert', alert: 'trend', review: 'store'
   };
 
   function activityAvailable() {
@@ -14782,6 +14792,7 @@
     else if (tab === 'studio') view = viewStudio(rest[0] || '', rest[1] || '');
     else if (tab === 'usage') view = viewUsage();
     else if (tab === 'analytics') view = viewAnalytics(rest[0] || '');
+    else if (tab === 'google') view = viewGoogle(rest[0] || '');
     else if (tab === 'automations') view = viewAutomations();
     else if (tab === 'sites') view = viewSites();
     else if (tab === 'jobs' && rest[0]) view = viewJob(rest[0]);

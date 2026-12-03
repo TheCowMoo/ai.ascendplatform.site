@@ -164,6 +164,14 @@ cannot edit or complete it.
   /api/sites/<id>/widget` is the queue-independent repair: it injects the linked bot
   into the stored/live page and writes `index.html` directly, with the same approval
   gate in live mode.
+- `google_business.py` — the client's Google Business Profile (Search and Maps listing):
+  link a location the client's own grant manages (the agency grant is owner-only),
+  sync reviews/details/28-day performance (`google_listing_sync` job, queued by the
+  scheduler every 6 hours), AI review-reply drafts (billed like any model call), replies,
+  posts, hours/description/phone/website edits, nearby comparison (Places API, platform
+  key) and a map embed. Routes in `routes/google_listing.py`; public changes need live
+  actions and a client admin. Agent tools in `tools/google_listing.py` (writes go through
+  `actions.gate`; read tools are in `READ_ONLY_TOOLS`). UI in `admin/views/google.js`.
 - `site_logs.py`, `analytics.py`, `ga4.py`, `analytics_oauth.py` — traffic sources.
   `analytics_oauth.py` is the unified Google grant (client or agency, encrypted tokens);
   `ga4_admin.py` discovers properties/accounts and creates properties/streams/key
@@ -228,6 +236,9 @@ cannot edit or complete it.
 - **Analytics:** `data_sources`, `oauth_connections`, `analytics_properties`,
   `tag_containers`, `analytics_facts`, `analytics_actions`, `analytics_consents`,
   `analytics_alert_rules`, `analytics_alerts`, `metrics_daily`, `sync_runs`.
+- **Google listing:** `google_listings` (one per client: the Google location, the grant
+  that manages it, cached details and numbers) and `google_reviews` (mirrored reviews,
+  public reply and unsent draft).
 - **Billing:** `usage_events`, `credit_ledger`, `credit_balances`, `rate_card`,
   `usage_reconciliations`.
 - **Platform:** `settings`, `settings_events`, `mail_senders`, `invites`, `password_resets`,

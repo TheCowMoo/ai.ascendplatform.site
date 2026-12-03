@@ -1077,6 +1077,55 @@ analytics_alerts = Table(
     Index("ix_analytics_alerts_org_status", "org_id", "status"),
 )
 
+# The client's Google Business Profile (the listing on Google Search and Maps). One per
+# client. ``connection_id`` is the Google grant that can manage it (the client's own, or
+# the agency's); ``location_name`` is Google's id, ``locations/123``. Numbers and the
+# last error are cached so the page and the AI do not call Google on every read.
+google_listings = Table(
+    "google_listings",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("connection_id", Integer),
+    Column("account_name", Text, nullable=False, server_default=_literal("")),
+    Column("location_name", Text, nullable=False, server_default=_literal("")),
+    Column("title", Text, nullable=False, server_default=_literal("")),
+    Column("address", Text, nullable=False, server_default=_literal("")),
+    Column("maps_uri", Text, nullable=False, server_default=_literal("")),
+    Column("place_id", Text, nullable=False, server_default=_literal("")),
+    Column("category", Text, nullable=False, server_default=_literal("")),
+    Column("details_json", Text, nullable=False, server_default=_literal("{}")),
+    Column("metrics_json", Text, nullable=False, server_default=_literal("{}")),
+    Column("synced_at", Text, nullable=False, server_default=_literal("")),
+    Column("last_error", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    UniqueConstraint("org_id", name="uq_google_listings_org"),
+)
+
+# Reviews of that listing, mirrored by the sync. ``created_at`` is when the platform
+# first saw the review (the activity feed uses it); ``review_time`` is Google's.
+# ``draft_reply`` is an unsent suggestion; ``reply`` is what Google shows publicly.
+google_reviews = Table(
+    "google_reviews",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("listing_id", Integer, nullable=False),
+    Column("review_name", Text, nullable=False, server_default=_literal("")),
+    Column("reviewer", Text, nullable=False, server_default=_literal("")),
+    Column("rating", Integer, nullable=False, server_default=text("0")),
+    Column("comment", Text, nullable=False, server_default=_literal("")),
+    Column("review_time", Text, nullable=False, server_default=_literal("")),
+    Column("reply", Text, nullable=False, server_default=_literal("")),
+    Column("reply_time", Text, nullable=False, server_default=_literal("")),
+    Column("draft_reply", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    UniqueConstraint("listing_id", "review_name", name="uq_google_review"),
+    Index("ix_google_reviews_org", "org_id", "review_time"),
+)
+
 # One row per metric per day per dimension: long and narrow so every source answers the
 # same questions. Aggregates only - no user-level rows, so no PII can accumulate here.
 metrics_daily = Table(

@@ -127,6 +127,20 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE/GET/PUT | `/api/forms/<int:form_id>` | client_admin | `api_form` | `app.py` |
 | GET | `/api/forms/<int:form_id>/responses` | client_admin | `api_form_responses` | `app.py` |
 | GET | `/api/forms/<int:form_id>/responses.csv` | client_admin | `api_form_responses_csv` | `app.py` |
+| DELETE | `/api/google-listing` | client_admin | `google_listing_unlink` | `routes/google_listing.py` |
+| GET | `/api/google-listing` | login | `google_listing_state` | `routes/google_listing.py` |
+| POST | `/api/google-listing/connect` | client_admin | `google_listing_connect` | `routes/google_listing.py` |
+| POST | `/api/google-listing/details` | client_admin | `google_listing_details` | `routes/google_listing.py` |
+| GET | `/api/google-listing/embed` | login | `google_listing_embed` | `routes/google_listing.py` |
+| POST | `/api/google-listing/link` | client_admin | `google_listing_link` | `routes/google_listing.py` |
+| GET | `/api/google-listing/locations` | client_admin | `google_listing_locations` | `routes/google_listing.py` |
+| GET | `/api/google-listing/nearby` | login | `google_listing_nearby` | `routes/google_listing.py` |
+| GET | `/api/google-listing/posts` | login | `google_listing_posts` | `routes/google_listing.py` |
+| POST | `/api/google-listing/posts` | client_admin | `google_listing_create_post` | `routes/google_listing.py` |
+| GET | `/api/google-listing/reviews` | login | `google_listing_reviews` | `routes/google_listing.py` |
+| POST | `/api/google-listing/reviews/<int:review_id>/draft` | client_admin | `google_listing_review_draft` | `routes/google_listing.py` |
+| POST | `/api/google-listing/reviews/<int:review_id>/reply` | client_admin | `google_listing_review_reply` | `routes/google_listing.py` |
+| POST | `/api/google-listing/sync` | client_admin | `google_listing_sync` | `routes/google_listing.py` |
 | GET | `/api/health` | public | `health` | `app.py` |
 | POST | `/api/help/request` | login | `help_request` | `routes/help.py` |
 | GET | `/api/invites` | client_admin | `list_invites` | `app.py` |
@@ -302,6 +316,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GA4_ACCOUNT_TICKET_REDIRECT_URI` | Google account setup redirect URI | platform | no | Analytics |
 | `GA4_SERVICE_ACCOUNT_KEY_PATH` | GA4 service-account key path | platform | no | Analytics |
 | `GA4_SERVICE_ACCOUNT_EMAIL` | GA4 service-account email | platform | no | Analytics |
+| `GOOGLE_PLACES_API_KEY` | Google Places API key | platform | yes | Analytics |
+| `GOOGLE_MAPS_EMBED_KEY` | Google Maps Embed API key | platform | no | Analytics |
 | `ANALYTICS_AUTONOMY` | Let the AI set up Google Analytics for me | client | no | Website statistics |
 | `ANALYTICS_ALERTS_ENABLED` | Tell me about big changes in my traffic | client | no | Website statistics |
 | `SERVER_IP` | Public IP of this server | platform | no | Servers & hosting |
@@ -362,6 +378,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `form_responses`
 - `forms`
 - `ghl_object_links`
+- `google_listings`
+- `google_reviews`
 - `invites`
 - `job_artifacts`
 - `job_events`
@@ -429,6 +447,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_analytics_sources`
 - `test_ga4_oauth`
 - `test_ga4_denied`
+- `test_google_business`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -531,6 +550,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_form_logic`
 - `test_ga4_denied`
 - `test_ga4_oauth`
+- `test_google_business`
 - `test_google_setup`
 - `test_graph_canvas`
 - `test_help_request`
@@ -577,6 +597,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `overview` | Home |
 | `dashboard` | Dashboard |
 | `analytics` | Analytics |
+| `google` | Google listing |
 | `usage` | Usage |
 | `jobs` | Jobs |
 | `sites` | Website |

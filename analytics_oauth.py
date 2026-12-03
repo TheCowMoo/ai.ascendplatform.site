@@ -37,6 +37,9 @@ SCOPE_TAGMANAGER_EDIT_VERSIONS = (
 )
 SCOPE_TAGMANAGER_PUBLISH = "https://www.googleapis.com/auth/tagmanager.publish"
 SCOPE_BIGQUERY_READONLY = "https://www.googleapis.com/auth/bigquery.readonly"
+# Google Business Profile (the listing on Search and Maps): reviews, posts, hours and
+# performance. Google has no read-only variant, so it is its own explicit upgrade.
+SCOPE_BUSINESS_MANAGE = "https://www.googleapis.com/auth/business.manage"
 
 READ_SCOPES = (SCOPE_ANALYTICS_READONLY, SCOPE_TAGMANAGER_READONLY)
 WRITE_SCOPES = (
@@ -46,6 +49,7 @@ WRITE_SCOPES = (
     SCOPE_TAGMANAGER_PUBLISH,
 )
 BIGQUERY_SCOPES = (SCOPE_BIGQUERY_READONLY,)
+BUSINESS_SCOPES = (SCOPE_BUSINESS_MANAGE,)
 # Kept for callers that only know the original single-scope constant.
 SCOPE = SCOPE_ANALYTICS_READONLY
 
@@ -166,9 +170,10 @@ def missing_config():
     return missing
 
 
-def scopes_for(write=False, bigquery=False):
+def scopes_for(write=False, bigquery=False, business=False):
     return list(READ_SCOPES + (WRITE_SCOPES if write else ())
-                + (BIGQUERY_SCOPES if bigquery else ()))
+                + (BIGQUERY_SCOPES if bigquery else ())
+                + (BUSINESS_SCOPES if business else ()))
 
 
 def granted_scopes(connection):
@@ -194,7 +199,7 @@ def new_state():
     return secrets.token_urlsafe(32)
 
 
-def authorization_url(state, callback=None, write=False, bigquery=False):
+def authorization_url(state, callback=None, write=False, bigquery=False, business=False):
     if not configured():
         raise OAuthError("Google sign-in is not configured. Missing: %s."
                          % ", ".join(missing_config()))
@@ -202,7 +207,7 @@ def authorization_url(state, callback=None, write=False, bigquery=False):
         "client_id": (settings.get("GA4_OAUTH_CLIENT_ID") or "").strip(),
         "redirect_uri": callback or redirect_uri(),
         "response_type": "code",
-        "scope": " ".join(scopes_for(write, bigquery=bigquery)),
+        "scope": " ".join(scopes_for(write, bigquery=bigquery, business=business)),
         "access_type": "offline",
         "include_granted_scopes": "true",
         "prompt": "select_account consent",

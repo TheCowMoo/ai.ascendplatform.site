@@ -230,6 +230,34 @@ daily scheduler refreshes GA4 sources; the per-source **Refresh** action is for 
 admin or the operator. Site logs are platform infrastructure and are refreshed by the
 operator's global sync, not by a client.
 
+### Google listing (Business Profile)
+
+**My website > Google listing** (`#/app/google`) links a client to its Google Business
+Profile: reviews and AI-drafted replies, posts and offers, opening hours, description,
+phone and website, and the last 28 days of views, calls, direction requests and website
+clicks. It uses the same Google OAuth client as Analytics with one more scope,
+`https://www.googleapis.com/auth/business.manage`, asked for by **Connect Google** on
+that page. Add the scope to the OAuth consent screen.
+
+Before anything works, Google must approve the Cloud project for the Business Profile
+APIs: submit Google's *Business Profile API access request* with the project number.
+Until then every call is refused with a quota of zero, and the page says so. After
+approval, enable **My Business Account Management API**, **My Business Business
+Information API**, **Business Profile Performance API** and **Google My Business API**
+(reviews and posts) in the same project.
+
+- The client signs in with a Google account that is an Owner or Manager of the listing.
+  The platform owner can instead use the agency's Google grant (it sees every listing
+  the agency manages, so it is never offered to a client).
+- Replies, posts and listing changes are public: they need `ALLOW_LIVE_ACTIONS=1`, a
+  client admin, and are recorded as approved actions. AI tools go through the approval
+  gate, and in dry-run the AI saves a review reply as a draft instead of posting.
+- The scheduler queues a `google_listing_sync` job per linked listing every 6 hours;
+  new reviews appear in the client's activity feed.
+- `GOOGLE_PLACES_API_KEY` (server-side, Places API (New)) enables **Compare with nearby
+  businesses**. `GOOGLE_MAPS_EMBED_KEY` is optional; without it the map snippet uses
+  Google's keyless embed.
+
 ### One-click Google setup
 
 The Google connection card is the persistent setup view. It shows whether the grant is

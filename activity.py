@@ -118,6 +118,17 @@ def events(org_id, since, until=None, limit=MAX_ITEMS):
                                  "Written by your AI team", page, created))
 
         for row in conn.execute(
+            "SELECT rating, reviewer, created_at FROM google_reviews "
+            "WHERE org_id = ? AND created_at >= ? AND created_at < ? "
+            "ORDER BY created_at DESC LIMIT ?", (org_id, since, until, limit)
+        ).fetchall():
+            stars = int(row["rating"] or 0)
+            out.append(_item("review", "New %d-star Google review" % stars if stars
+                             else "New Google review",
+                             "From %s" % (row["reviewer"] or "a customer"),
+                             "#/app/google", row["created_at"]))
+
+        for row in conn.execute(
             "SELECT title, detail, created_at FROM analytics_alerts "
             "WHERE org_id = ? AND created_at >= ? AND created_at < ? "
             "ORDER BY created_at DESC LIMIT ?", (org_id, since, until, limit)
