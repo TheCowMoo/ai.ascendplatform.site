@@ -34,6 +34,56 @@ def _transport(url, headers=None, timeout=20, method="GET", payload=None):
         return exc.code, exc.read().decode("utf-8", "replace")
 
 
+def _google_error(body):
+    """``(reason, message)`` from a Google error body, or empty strings."""
+    try:
+        error = (json.loads(body) or {}).get("error") or {}
+    except (TypeError, ValueError, AttributeError):
+        return "", ""
+    if not isinstance(error, dict):
+        return "", ""
+    reason = ""
+    for detail in error.get("details") or []:
+        if isinstance(detail, dict) and detail.get("reason"):
+            reason = str(detail["reason"])
+            break
+    return reason or str(error.get("status") or ""), str(error.get("message") or "")
+
+
+def denied_message(status, body, write=False):
+    """One sentence for a Google 401/403 that names the real cause.
+
+    The same status covers four different problems: an expired grant, a grant without
+    the Analytics permission, the Admin API switched off in the platform's Google Cloud
+    project, and a Google login that may only view the property. Reconnecting fixes only
+    the first two, so the sentence says which one Google reported.
+    """
+    reason, message = _google_error(body)
+    lowered = message.lower()
+    if status == 401 or reason == "UNAUTHENTICATED":
+        return ("The Google sign-in for this connection has expired or was removed. "
+                "Reconnect Google, then try again.")
+    if reason in ("SERVICE_DISABLED", "API_DISABLED") or "has not been used in project" \
+            in lowered or "is disabled" in lowered:
+        return ("The Google Analytics Admin API is switched off for this platform's "
+                "Google Cloud project. An operator must enable \"Google Analytics Admin "
+                "API\" in Google Cloud Console (APIs & Services), wait a few minutes, "
+                "then try again. Reconnecting will not fix this.")
+    if reason == "ACCESS_TOKEN_SCOPE_INSUFFICIENT" or "insufficient authentication scopes" \
+            in lowered:
+        return ("This Google connection was approved without permission to make changes "
+                "in Analytics. Reconnect Google with setup and automation turned on, and "
+                "tick every Analytics box on Google's consent screen.")
+    if write:
+        return ("The Google account behind this connection can view this Analytics "
+                "property but cannot change it. In Google Analytics, open Admin > "
+                "Property access management and give that account the Editor or "
+                "Administrator role, then try again.")
+    return ("The Google account behind this connection cannot open this Analytics "
+            "property. Check it has access in Google Analytics (Admin > Property access "
+            "management), or reconnect with an account that does.")
+
+
 def _request(token, url, method="GET", payload=None):
     headers = {
         "Authorization": "Bearer %s" % token,
@@ -45,10 +95,7 @@ def _request(token, url, method="GET", payload=None):
     else:
         status, body = _transport(url, headers, method=method, payload=payload)
     if status in (401, 403):
-        raise GoogleApiError(
-            "Google does not grant Analytics access to this connection. Reconnect "
-            "Google and approve the Analytics permission."
-        )
+        raise GoogleApiError(denied_message(status, body, write=method != "GET"))
     if status == 404:
         raise GoogleApiError("That Google Analytics property was not found.")
     if status >= 400:

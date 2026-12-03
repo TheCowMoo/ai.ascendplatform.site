@@ -428,6 +428,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_launch_guards`
 - `test_analytics_sources`
 - `test_ga4_oauth`
+- `test_ga4_denied`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -528,6 +529,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_fetch_page`
 - `test_form_hosting`
 - `test_form_logic`
+- `test_ga4_denied`
 - `test_ga4_oauth`
 - `test_google_setup`
 - `test_graph_canvas`
