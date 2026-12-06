@@ -25,6 +25,7 @@ TOPICS = {
     "email": "Set up email from my address",
     "website": "Help with my website",
     "chatbot": "Help with my chatbot",
+    "social": "Connect my social accounts",
     "other": "Something else",
 }
 DAILY_LIMIT = 5

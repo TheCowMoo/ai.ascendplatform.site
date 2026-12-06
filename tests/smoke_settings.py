@@ -128,7 +128,7 @@ def test_listing_masks_secrets(client):
 
     # SMTP and the analytics autonomy toggle are the client-facing groups. The per-client
     # GHL integration remains client-scoped for the backend but is explicitly hidden.
-    client_groups = {"email", "client_email_ghl", "analytics_automation"}
+    client_groups = {"email", "client_email_ghl", "analytics_automation", "social"}
     for group in settings.SPEC:
         if group["id"] in client_groups:
             assert settings.group_scope(group) == settings.CLIENT, group["id"]
@@ -240,12 +240,13 @@ def test_test_button(client):
 def test_client_panel_is_smtp_and_autonomy():
     """A client gets email plus the analytics autonomy switch; keys stay backend-only."""
     groups = settings.all_for_ui(999999)
-    assert [group["id"] for group in groups] == ["email", "analytics_automation"], \
-        [g["id"] for g in groups]
+    assert [group["id"] for group in groups] == ["email", "analytics_automation",
+                                                 "social"], [g["id"] for g in groups]
     keys = {field["key"] for group in groups for field in group["fields"]}
     assert "ANALYTICS_AUTONOMY" in keys, keys
     assert all(key.startswith("SMTP_") or key in (
-        "ANALYTICS_AUTONOMY", "ANALYTICS_ALERTS_ENABLED") for key in keys), keys
+        "ANALYTICS_AUTONOMY", "ANALYTICS_ALERTS_ENABLED", "SOCIAL_TIMEZONE")
+        for key in keys), keys
     assert "GHL_CLIENT_API_TOKEN" not in keys
     group = next(g for g in settings.SPEC if g["id"] == "client_email_ghl")
     assert group.get("client_visible") is False, group

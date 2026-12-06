@@ -162,6 +162,12 @@ def _run_tick_tasks(verify=True):
     except Exception:
         pass
     try:
+        queued = queue_social_sync()
+        if queued:
+            print("[scheduler] queued %d social status sync(s)" % queued)
+    except Exception:
+        pass
+    try:
         queued = queue_reviews()
         if queued:
             print("[scheduler] queued %d weekly review(s)" % queued)
@@ -306,6 +312,44 @@ def queue_search_presence(now=None, hours=20):
                 "Google search: %s" % (row["name"] or "client"),
                 "Refresh search numbers and page speed", None, "selector",
                 "search_presence_sync", org_id=row["org_id"])
+            jobs.submit(job_id)
+        except Exception:
+            continue
+        queued += 1
+    return queued
+
+
+def queue_social_sync(now=None, hours=3):
+    """Every few hours per client with scheduled posts that are due: read back which
+    were published or failed, so the calendar and the AI see the truth."""
+    import datetime as _dt
+
+    import jobs
+    import social_planner  # noqa: F401  (registers the task)
+    from db import get_connection
+
+    moment = now or _dt.datetime.now(_dt.timezone.utc)
+    cutoff = (moment - _dt.timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    due = moment.strftime("%Y-%m-%d %H:%M:%S")
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT p.org_id AS org_id, o.name AS name FROM social_posts p "
+            "JOIN orgs o ON o.id = p.org_id WHERE o.status = 'active' AND "
+            "p.status = 'scheduled' AND p.ghl_post_id != '' AND p.scheduled_at <= ?",
+            (due,)).fetchall()
+    queued = 0
+    for row in rows:
+        with get_connection() as conn:
+            existing = conn.execute(
+                "SELECT id FROM jobs WHERE task = ? AND org_id = ? AND created_at >= ?",
+                ("social_sync", row["org_id"], cutoff)).fetchone()
+        if existing:
+            continue
+        try:
+            job_id = jobs.create_job(
+                "Social posts: %s" % (row["name"] or "client"),
+                "Check which scheduled posts were published", None, "selector",
+                "social_sync", org_id=row["org_id"])
             jobs.submit(job_id)
         except Exception:
             continue

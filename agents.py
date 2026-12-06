@@ -50,7 +50,8 @@ DEFAULT_ROSTER = [
                   "list_contacts", "list_templates", "read_template",
                   "google_listing_overview", "list_google_reviews",
                   "compare_nearby_businesses", "search_console_report",
-                  "check_google_index", "check_page_speed"],
+                  "check_google_index", "check_page_speed", "social_calendar",
+                  "list_social_accounts"],
         "turn_order": 2,
     },
     {
@@ -67,7 +68,8 @@ DEFAULT_ROSTER = [
                   "list_media", "list_forms", "read_form", "list_templates",
                   "read_template", "google_listing_overview", "google_map_embed",
                   "list_google_reviews", "draft_google_review_reply",
-                  "search_console_report"],
+                  "search_console_report", "social_calendar", "save_social_plan",
+                  "update_social_post"],
         "turn_order": 3,
     },
     {

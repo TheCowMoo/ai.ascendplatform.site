@@ -181,6 +181,16 @@ cannot edit or complete it.
   Routes in `routes/search_presence.py`, tools in `tools/search_presence.py`, UI in
   `admin/views/seo.js`; recommendation rules `search_page_one`, `speed_up_site`,
   `link_search_console`.
+- `social_planner.py` — the social calendar: AI-planned drafts (one row per network,
+  caption limits, local time in `SOCIAL_TIMEZONE` stored as UTC, Media images as public
+  https links), approval, scheduling through the client's own GoHighLevel Social Planner
+  (`platform_mail.api_call`; never the platform location), cancel (delete remotely) and
+  `sync` (`/posts/list`). `public_error` hides the provider from clients. Job
+  `social_sync`, queued by `scheduler.queue_social_sync`. Routes in `routes/social.py`
+  (reads for everyone; changes client-admin; schedule/cancel need live actions and are
+  recorded as approvals), tools in `tools/social.py` (plan/edit inherit the job's role;
+  schedule/cancel use `actions.gate`), UI in `admin/views/social.js` (Create > Social
+  posts).
 - `site_logs.py`, `analytics.py`, `ga4.py`, `analytics_oauth.py` — traffic sources.
   `analytics_oauth.py` is the unified Google grant (client or agency, encrypted tokens);
   `ga4_admin.py` discovers properties/accounts and creates properties/streams/key
@@ -250,6 +260,9 @@ cannot edit or complete it.
   public reply and unsent draft).
 - **Search:** `search_console_sites` (one per client: the Search Console property, the
   grant and the cached 28-day numbers) and `page_speed_checks` (PageSpeed history).
+- **Social:** `social_plans` (a planned batch: title, goal, date range) and
+  `social_posts` (one post per network: caption, media JSON, UTC time, status
+  draft/approved/scheduled/published/failed/cancelled, remote post id and preview link).
 - **Billing:** `usage_events`, `credit_ledger`, `credit_balances`, `rate_card`,
   `usage_reconciliations`.
 - **Platform:** `settings`, `settings_events`, `mail_senders`, `invites`, `password_resets`,

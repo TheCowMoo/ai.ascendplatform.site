@@ -211,6 +211,15 @@ SPEC = [
                kind="bool", default="1",
                help="Create or update one opportunity for each contact with a lead "
                     "status. A client never sees this integration."),
+            _f("GHL_CLIENT_SOCIAL_ENABLED", "Schedule social posts through Social Planner",
+               kind="bool", default="1",
+               help="Approved posts from the client's social calendar are scheduled in "
+                    "this sub-account's Social Planner. The token needs the scopes "
+                    "socialplanner/account.readonly, socialplanner/post.readonly and "
+                    "socialplanner/post.write."),
+            _f("GHL_CLIENT_SOCIAL_USER_ID", "Social Planner user id (optional)",
+               help="A user id in this sub-account, sent as userId/createdBy on posts. "
+                    "Needed only if GoHighLevel rejects scheduled posts without one."),
             _f("GHL_CLIENT_OPPORTUNITY_PIPELINE_ID", "Opportunity pipeline id (optional)",
                help="Leave blank to use the first pipeline in the sub-account."),
             _f("GHL_CLIENT_OPPORTUNITY_STAGE_ID", "Opportunity stage id (optional)",
@@ -314,6 +323,18 @@ SPEC = [
                kind="bool", default="1",
                help="For example a sudden drop in visitors or a page that stops working. "
                     "Turning this off keeps your alert rules but stops new alerts."),
+        ],
+    },
+    {
+        "id": "social",
+        "label": "Social media",
+        "icon": "chat",
+        "scope": CLIENT,
+        "blurb": "How your AI team plans and schedules your social media posts.",
+        "fields": [
+            _f("SOCIAL_TIMEZONE", "Your time zone",
+               help="Posts are scheduled in this time zone, for example America/New_York "
+                    "or Europe/London. Leave blank for UTC."),
         ],
     },
     {

@@ -32,6 +32,8 @@ READ_ONLY_TOOLS = frozenset({
     "search_console_report",
     "check_google_index",
     "check_page_speed",
+    "list_social_accounts",
+    "social_calendar",
     "google_map_embed",
     "compare_nearby_businesses",
     "list_google_posts",
@@ -154,3 +156,4 @@ from . import recommendations as _recommendation_tools  # noqa: E402,F401
 from . import web as _web_tools  # noqa: E402,F401
 from . import google_listing as _google_listing_tools  # noqa: E402,F401
 from . import search_presence as _search_tools  # noqa: E402,F401
+from . import social as _social_tools  # noqa: E402,F401

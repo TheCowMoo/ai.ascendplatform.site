@@ -42,9 +42,9 @@ app.filter((item) => item.children).forEach((group) => {
 });
 
 const leaves = flattenNav(app);
-assert.equal(leaves.length, 21, 'every destination is in the nav (Domains lives in Website)');
-assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 21, 'leaf ids are unique');
-assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 21, 'no duplicate hashes');
+assert.equal(leaves.length, 22, 'every destination is in the nav (Domains lives in Website)');
+assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 22, 'leaf ids are unique');
+assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 22, 'no duplicate hashes');
 
 // Website and Domains merged: one Website row; a domain's setup screen opens from it.
 const website = app.find((item) => item.id === 'sites');
@@ -59,7 +59,7 @@ assert.ok(source.includes("location.hash = '#/app/domains/' + site.id"),
 
 const content = app.find((item) => item.id === 'content');
 assert.deepEqual(content.children.map((child) => child.id),
-  ['blogs', 'funnels', 'emails', 'library', 'media'],
+  ['blogs', 'funnels', 'emails', 'social', 'library', 'media'],
   'Content holds every page-like tab');
 assert.equal(groupFor(app, 'emails'), content, 'a child finds its group');
 assert.equal(groupFor(app, 'studio'), null, 'a leaf belongs to no group');
@@ -126,9 +126,13 @@ assert.deepEqual(places.find((p) => p.id === 'home').tabs.map((t) => t.label),
   ['Overview', 'Website visitors', 'Google search'], 'search numbers live on Home');
 assert.ok(source.includes("else if (tab === 'seo') view = viewSeo("),
   'the Google search route renders its view');
+assert.deepEqual(places.find((p) => p.id === 'create').tabs.map((t) => t.label),
+  ['Create', 'My content', 'Social posts', 'Images'], 'social posts live in Create');
+assert.ok(source.includes("else if (tab === 'social') view = viewSocial("),
+  'the Social posts route renders its view');
 assert.ok(source.includes("else if (tab === 'google') view = viewGoogle("),
   'the Google listing route renders its view');
 assert.ok(source.includes('function clientSectionTabs(tab, rest)'), 'places render their tabs');
 assert.ok(source.includes("area === 'app' && !isOwner(state.user)"), 'clients get the five places');
 
-console.log('NAV GROUPS OK - seven data rows, twenty-one destinations, five client places');
+console.log('NAV GROUPS OK - seven data rows, twenty-two destinations, five client places');

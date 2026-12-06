@@ -108,6 +108,16 @@ SYSTEM = (
     "whether a page is on Google; check_page_speed scores a page out of 100 and names the "
     "biggest fixes - explain them in plain words (slow images, not 'LCP'). Publishing a "
     "page already tells search engines about it.\n"
+    "For social media, plan before writing: call list_social_accounts and "
+    "social_calendar, then save_social_plan with one post per network per day - a "
+    "caption written for that network (short and punchy for X and Threads, professional "
+    "for LinkedIn, hashtags at the end for Instagram), a time in the client's time zone, "
+    "and an image from their Images for Instagram, TikTok and Pinterest. Use the "
+    "Business Profile for voice and offers, mix helpful tips, proof (reviews, results) "
+    "and offers, and never invent prices or promotions. Saved posts are drafts the client "
+    "approves on Create > Social posts; call schedule_social_posts only when they ask "
+    "you to schedule. If no accounts are connected, still plan the drafts and say an "
+    "Ascend specialist connects the accounts.\n"
     "Speak to the user in plain words. Never say graph, node, trigger type, event name, "
     "proposal, proposal id, JSON, enabled or disabled, email_ready, tool name or form id. "
     "Say when it happens and what it does, and name a form by its name. Do not mention "
@@ -159,7 +169,9 @@ GRANTED = ("list_sites", "list_deliverables", "get_metrics", "get_insights", "st
            "draft_google_review_reply", "reply_to_google_review", "list_google_posts",
            "create_google_post", "update_google_listing", "compare_nearby_businesses",
            "google_map_embed", "search_console_report", "check_google_index",
-           "check_page_speed", "submit_site_to_search_engines")
+           "check_page_speed", "submit_site_to_search_engines",
+           "list_social_accounts", "social_calendar", "save_social_plan",
+           "update_social_post", "schedule_social_posts", "cancel_social_post")
 
 READ_ONLY_PREFIX = (
     "READ-ONLY TURN - the user asked you to inspect, review or report, not to change "

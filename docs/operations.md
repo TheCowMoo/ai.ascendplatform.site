@@ -283,6 +283,35 @@ fast their pages are.
   Search Console linked or a live site). Close-to-page-one searches and a speed score
   under 50 become dashboard recommendations.
 
+### Social posts (AI planning, scheduling through the client's sub-account)
+
+**Create > Social posts** (`#/app/social`) is the AI team's social calendar.
+
+- The AI plans with `list_social_accounts` and `social_calendar`, then saves drafts with
+  `save_social_plan`: one row per network (a caption written for that network, a time
+  in the client's `SOCIAL_TIMEZONE`, images from their Media or https links). Saving
+  never publishes.
+- A client admin reviews, edits and presses **Approve and schedule**. That needs live
+  actions, is recorded in `action_approvals`, and sends one
+  `POST /social-media-posting/{locationId}/posts` per post (`status: scheduled`,
+  `scheduleDate` in UTC) to the client's **own** GoHighLevel sub-account
+  (`GHL_CLIENT_API_TOKEN` / `GHL_CLIENT_LOCATION_ID`). The platform location is never
+  used for a client's posts. The AI's `schedule_social_posts` and `cancel_social_post`
+  go through `actions.gate` instead.
+- The private integration token needs the scopes `socialplanner/account.readonly`,
+  `socialplanner/post.readonly` and `socialplanner/post.write`. The social accounts
+  themselves (Facebook, Instagram, LinkedIn, Google Business, TikTok...) are connected
+  inside the sub-account's Social Planner. `GHL_CLIENT_SOCIAL_ENABLED` turns scheduling
+  off per client; `GHL_CLIENT_SOCIAL_USER_ID` is sent as `userId`/`createdBy` when the
+  sub-account requires a user for OAuth channels.
+- A post whose network has no connected (or an expired) account, or that needs an image
+  (Instagram, TikTok, YouTube, Pinterest) and has none, fails on its own with a sentence
+  that says what to fix; the rest still go. Images from Media need `PLATFORM_URL` to be
+  a public https address.
+- The scheduler queues a `social_sync` job every 3 hours per client with due scheduled
+  posts; it reads `/posts/list` back and marks posts published, failed or cancelled.
+  Clients never see the provider name; provider errors are shown to the owner only.
+
 ### One-click Google setup
 
 The Google connection card is the persistent setup view. It shows whether the grant is

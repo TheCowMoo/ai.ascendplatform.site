@@ -44,6 +44,7 @@
           { id: 'blogs', label: 'Blog posts', hash: '#/app/blogs' },
           { id: 'funnels', label: 'Landing pages', hash: '#/app/funnels' },
           { id: 'emails', label: 'Emails', hash: '#/app/emails' },
+          { id: 'social', label: 'Social posts', hash: '#/app/social' },
           { id: 'library', label: 'All content', hash: '#/app/library' },
           { id: 'media', label: 'Media', hash: '#/app/media' }
         ] },
@@ -78,11 +79,12 @@
             { label: 'Google search', hash: '#/app/seo', covers: ['seo'] }
           ] },
         { id: 'create', label: 'Create', icon: 'studio', hash: '#/app/studio',
-          covers: ['studio', 'library', 'blogs', 'funnels', 'emails', 'media'],
+          covers: ['studio', 'library', 'blogs', 'funnels', 'emails', 'social', 'media'],
           tabs: [
             { label: 'Create', hash: '#/app/studio', covers: ['studio'] },
             { label: 'My content', hash: '#/app/library',
               covers: ['library', 'blogs', 'funnels', 'emails'] },
+            { label: 'Social posts', hash: '#/app/social', covers: ['social'] },
             { label: 'Images', hash: '#/app/media', covers: ['media'] }
           ] },
         { id: 'website', label: 'My website', icon: 'globe', hash: '#/app/sites',
@@ -8039,6 +8041,14 @@
     openStudioWithPrompt: openStudioWithPrompt
   }).viewSeo;
 
+  // ---------- Workspace: Social posts (AI-planned calendar and scheduling) ----------
+  // Lives in admin/views/social.js (loaded before this file).
+  var viewSocial = window.AscendViews.social({
+    api: api, el: el, esc: esc, toast: toast, state: state, canAdmin: canAdmin,
+    formModal: formModal, fmtDate: fmtDate, utcToLocalInput: utcToLocalInput,
+    askAgencyButton: askAgencyButton, openStudioWithPrompt: openStudioWithPrompt
+  }).viewSocial;
+
   // ---------- Platform: email and invitations ----------
   function viewPlatformEmail() {
     var container = el('div', 'container');
@@ -14804,6 +14814,7 @@
     else if (tab === 'analytics') view = viewAnalytics(rest[0] || '');
     else if (tab === 'google') view = viewGoogle(rest[0] || '');
     else if (tab === 'seo') view = viewSeo(rest[0] || '');
+    else if (tab === 'social') view = viewSocial();
     else if (tab === 'automations') view = viewAutomations();
     else if (tab === 'sites') view = viewSites();
     else if (tab === 'jobs' && rest[0]) view = viewJob(rest[0]);

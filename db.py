@@ -1167,6 +1167,52 @@ page_speed_checks = Table(
     Index("ix_page_speed_checks_org", "org_id", "created_at"),
 )
 
+# A social media plan: the goal and the dates a batch of posts was planned for. The posts
+# carry the content; the plan is what the calendar groups them by.
+social_plans = Table(
+    "social_plans",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("title", Text, nullable=False, server_default=_literal("")),
+    Column("goal", Text, nullable=False, server_default=_literal("")),
+    Column("start_date", Text, nullable=False, server_default=_literal("")),
+    Column("end_date", Text, nullable=False, server_default=_literal("")),
+    Column("created_by", Integer),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    Index("ix_social_plans_org", "org_id"),
+)
+
+# One post on one network (a caption fits one network; the scheduler sends one request
+# per row). ``scheduled_at`` is UTC. ``status``: draft -> approved -> scheduled ->
+# published, or failed/cancelled. ``ghl_post_id`` is set once the scheduling service
+# accepted it; ``media_json`` holds public image/video URLs (and media ids).
+social_posts = Table(
+    "social_posts",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("plan_id", Integer),
+    Column("network", Text, nullable=False, server_default=_literal("")),
+    Column("post_type", Text, nullable=False, server_default=_literal("post")),
+    Column("caption", Text, nullable=False, server_default=_literal("")),
+    Column("media_json", Text, nullable=False, server_default=_literal("[]")),
+    Column("topic", Text, nullable=False, server_default=_literal("")),
+    Column("scheduled_at", Text, nullable=False, server_default=_literal("")),
+    Column("status", Text, nullable=False, server_default=_literal("draft")),
+    Column("ghl_post_id", Text, nullable=False, server_default=_literal("")),
+    Column("ghl_status", Text, nullable=False, server_default=_literal("")),
+    Column("preview_link", Text, nullable=False, server_default=_literal("")),
+    Column("error", Text, nullable=False, server_default=_literal("")),
+    Column("created_by", Integer),
+    Column("approved_by", Text, nullable=False, server_default=_literal("")),
+    Column("approved_at", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    Index("ix_social_posts_org_when", "org_id", "scheduled_at"),
+)
+
 # One row per metric per day per dimension: long and narrow so every source answers the
 # same questions. Aggregates only - no user-level rows, so no PII can accumulate here.
 metrics_daily = Table(

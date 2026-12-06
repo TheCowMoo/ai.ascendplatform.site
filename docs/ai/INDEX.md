@@ -231,6 +231,14 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/sites/<int:site_id>/verify` | login | `verify_site` | `app.py` |
 | GET | `/api/sites/<int:site_id>/versions` | client_admin | `list_site_versions` | `app.py` |
 | POST | `/api/sites/<int:site_id>/widget` | client_admin | `repair_site_widget` | `app.py` |
+| GET | `/api/social` | login | `social_state` | `routes/social.py` |
+| POST | `/api/social/approve` | client_admin | `social_approve` | `routes/social.py` |
+| POST | `/api/social/posts` | client_admin | `social_create` | `routes/social.py` |
+| DELETE | `/api/social/posts/<int:post_id>` | client_admin | `social_delete` | `routes/social.py` |
+| PUT | `/api/social/posts/<int:post_id>` | client_admin | `social_update` | `routes/social.py` |
+| POST | `/api/social/posts/<int:post_id>/cancel` | client_admin | `social_cancel` | `routes/social.py` |
+| POST | `/api/social/schedule` | client_admin | `social_schedule` | `routes/social.py` |
+| POST | `/api/social/sync` | login | `social_sync` | `routes/social.py` |
 | GET | `/api/ssh-hosts` | owner | `list_ssh_hosts` | `app.py` |
 | POST | `/api/ssh-hosts` | owner | `create_ssh_host` | `app.py` |
 | DELETE | `/api/ssh-hosts/<int:host_id>` | owner | `delete_ssh_host` | `app.py` |
@@ -305,6 +313,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GHL_CLIENT_FROM_EMAIL` | From address | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_REPLY_TO` | Reply-to address | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_OPPORTUNITIES` | Mirror form leads as opportunities | client | no | Client email (GoHighLevel) |
+| `GHL_CLIENT_SOCIAL_ENABLED` | Schedule social posts through Social Planner | client | no | Client email (GoHighLevel) |
+| `GHL_CLIENT_SOCIAL_USER_ID` | Social Planner user id (optional) | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_OPPORTUNITY_PIPELINE_ID` | Opportunity pipeline id (optional) | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_OPPORTUNITY_STAGE_ID` | Opportunity stage id (optional) | client | no | Client email (GoHighLevel) |
 | `GHL_API_TOKEN` | GoHighLevel API token | platform | yes | Platform email (GoHighLevel) |
@@ -331,6 +341,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `INDEXNOW_ENABLED` | Tell search engines about new pages | platform | no | Analytics |
 | `ANALYTICS_AUTONOMY` | Let the AI set up Google Analytics for me | client | no | Website statistics |
 | `ANALYTICS_ALERTS_ENABLED` | Tell me about big changes in my traffic | client | no | Website statistics |
+| `SOCIAL_TIMEZONE` | Your time zone | client | no | Social media |
 | `SERVER_IP` | Public IP of this server | platform | no | Servers & hosting |
 | `SSH_TIMEOUT` | SSH connect timeout (seconds) | platform | no | Servers & hosting |
 | `SSH_CMD_TIMEOUT` | SSH command timeout (seconds) | platform | no | Servers & hosting |
@@ -411,6 +422,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `settings_events`
 - `site_versions`
 - `sites`
+- `social_plans`
+- `social_posts`
 - `ssh_hosts`
 - `suggestion_turns`
 - `sync_runs`
@@ -462,6 +475,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_ga4_denied`
 - `test_google_business`
 - `test_search_presence`
+- `test_social_planner`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -597,6 +611,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_site_extras`
 - `test_site_tool_scope`
 - `test_site_validation`
+- `test_social_planner`
 - `test_sse_auth`
 - `test_suggestions`
 - `test_usage`
@@ -621,6 +636,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `blogs` | Blog posts |
 | `funnels` | Landing pages |
 | `emails` | Emails |
+| `social` | Social posts |
 | `library` | All content |
 | `media` | Media |
 | `customers` | Leads |
