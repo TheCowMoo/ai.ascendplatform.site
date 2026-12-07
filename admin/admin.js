@@ -10880,9 +10880,12 @@
 
     function refreshArtifact() {
       if (!activeArtifact) return;
-      api('GET', '/api/deliverables/' + activeArtifact.id).then(function (d) {
+      var wanted = activeArtifact.id;
+      api('GET', '/api/deliverables/' + wanted).then(function (d) {
         var fresh = d.deliverable;
-        if (!fresh) return;
+        // The canvas may have moved on to the run's new draft while this was loading;
+        // reopening the old page here is how a new preview got replaced by the old one.
+        if (!fresh || !activeArtifact || activeArtifact.id !== wanted) return;
         var changed = (fresh.content || '') !== (activeArtifact.content || '');
         setArtifact(fresh, { flash: changed, restore: true });
       }).catch(function () { /* deleted or unreachable: leave what is on screen */ });
@@ -11034,7 +11037,8 @@
         if (info.build_id) showBuildCard(thread, info.build_id);
       }
       if (ev.type === 'tool_result' &&
-          String(ev.content || '').indexOf('save_deliverable') === 0) {
+          (String(ev.content || '').indexOf('save_deliverable') === 0 ||
+           String(ev.content || '').indexOf('save_social_plan') === 0)) {
         refreshOutputs(jobId);
       }
     }

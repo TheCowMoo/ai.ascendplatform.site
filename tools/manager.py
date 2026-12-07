@@ -393,7 +393,9 @@ def _build_start_job(emit, job_id=None):
             task += (
                 "\n\nSave the finished document with "
                 "save_deliverable(deliverable_id=%d, ...) so it updates draft #%d "
-                "instead of creating a second draft." % (target_id, target_id)
+                "instead of creating a second draft. Social media posts are the "
+                "exception: save those with save_social_plan, which makes its own "
+                "preview." % (target_id, target_id)
             )
         new_id = jobs.create_job(
             title.strip() or prompt.strip()[:60],

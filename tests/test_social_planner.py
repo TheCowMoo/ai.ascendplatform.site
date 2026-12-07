@@ -471,6 +471,17 @@ def test_tools():
           "do not also save the posts with save_deliverable" in said, True)
     canvas = library.get_deliverable(shown[0]["id"])
     check("the preview is bound to the chat's job", canvas["job_id"], admin_job)
+    check("Studio is told to redraw its canvas",
+          ("tool", "tool_result", "save_social_plan: preview draft #%d" % canvas["id"])
+          in emitted, True)
+    console = open(os.path.join(ROOT, "admin", "admin.js"), encoding="utf-8").read()
+    check("Studio redraws on a social plan save",
+          "indexOf('save_social_plan') === 0" in console, True)
+    check("a late reload of the old page cannot replace the new preview",
+          "activeArtifact.id !== wanted" in console, True)
+    import agents
+    check("the team is told social posts never go through save_deliverable",
+          "save_social_plan" in agents.CONTENT_RULE, True)
     check("the preview draws a Facebook post from the connected page",
           ("smock-fb" in canvas["content"], "Bloom Bakery" in canvas["content"]),
           (True, True))

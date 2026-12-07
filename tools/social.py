@@ -133,6 +133,9 @@ def _build_plan(emit, job_id=None):
         preview = (" The preview (draft #%d) shows each post as it will look on its "
                    "network; do not also save the posts with save_deliverable." % shown
                    if shown else "")
+        if shown:
+            # Studio redraws its canvas when it sees a save in the run it is watching.
+            emit("tool", "tool_result", "save_social_plan: preview draft #%d" % shown)
         return ("Saved %d draft post(s) in plan #%d (post ids %s). The client reviews and "
                 "approves them on Create > Social posts; you can schedule approved ones with "
                 "schedule_social_posts.%s" % (len(saved["post_ids"]), saved["plan_id"],
@@ -166,8 +169,10 @@ def _build_update(emit, job_id=None):
         except sp.SocialError as exc:
             return "Not changed: %s" % exc
         if post.get("plan_id"):
-            await asyncio.to_thread(show_plan, ctx["org_id"], post["plan_id"], job_id,
-                                    ctx["requester_id"])
+            shown = await asyncio.to_thread(show_plan, ctx["org_id"], post["plan_id"],
+                                            job_id, ctx["requester_id"])
+            if shown:
+                emit("tool", "tool_result", "save_social_plan: preview draft #%d" % shown)
         return "Updated: %s" % json.dumps(_brief(ctx["org_id"], post))
 
     return update_social_post
