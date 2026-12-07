@@ -181,6 +181,12 @@ cannot edit or complete it.
   Routes in `routes/search_presence.py`, tools in `tools/search_presence.py`, UI in
   `admin/views/seo.js`; recommendation rules `search_page_one`, `speed_up_site`,
   `link_search_console`.
+- `social_mockup.py` — the one renderer for social post previews: each post drawn as it
+  looks on its network (Facebook, Instagram, LinkedIn, X/Threads/Bluesky, TikTok, Google
+  Business, Pinterest, YouTube), static escaped HTML/CSS with no script. `document()` is
+  what `save_social_plan` puts on Studio's canvas (an `asset` draft with slug
+  `social-plan-<id>`, redrawn on edits). `card()` plus `CSS` is what `/api/social` sends
+  to the Social posts page.
 - `social_planner.py` — the social calendar: AI-planned drafts (one row per network,
   caption limits, local time in `SOCIAL_TIMEZONE` stored as UTC, Media images as public
   https links), approval, scheduling through the client's own GoHighLevel Social Planner

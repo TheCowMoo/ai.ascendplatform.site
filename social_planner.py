@@ -249,6 +249,64 @@ def calendar(org_id, start=None, end=None, limit=300):
     return [_row(row) for row in rows]
 
 
+def display_names(org_id, available=None):
+    """Who each post appears from: ``{network: account name, "": business name}``.
+
+    Connected account names win (a post really goes out as that page); otherwise the
+    business name. Never raises: a preview must not fail because a lookup did.
+    """
+    names = {}
+    with get_connection() as conn:
+        row = conn.execute("SELECT name FROM orgs WHERE id = ?", (org_id,)).fetchone()
+    names[""] = (row["name"] if row else "") or "Your business"
+    if available is None:
+        available = []
+        if ready(org_id):
+            try:
+                available = accounts(org_id)
+            except SocialError:
+                available = []
+    for account in available:
+        if account.get("usable") and account.get("name") and account["network"] not in names:
+            names[account["network"]] = account["name"]
+    return names
+
+
+def preview_cards(org_id, posts, available=None):
+    """``{post id: mockup html}`` for the Social posts page."""
+    import social_mockup
+
+    zone, _name = _zone(org_id)
+    names = display_names(org_id, available)
+    return {p["id"]: social_mockup.card(p, names.get(p["network"]) or names[""],
+                                        social_mockup.local_moment(p["scheduled_at"], zone))
+            for p in posts}
+
+
+def preview_document(org_id, posts, title):
+    """A full page of platform mockups (Studio's canvas)."""
+    import social_mockup
+
+    zone, zone_name = _zone(org_id)
+    return social_mockup.document(
+        title, posts, display_names(org_id), zone_name,
+        {p["id"]: social_mockup.local_moment(p["scheduled_at"], zone) for p in posts})
+
+
+def plan_posts(org_id, plan_id):
+    with get_connection() as conn:
+        rows = conn.execute("SELECT * FROM social_posts WHERE org_id = ? AND plan_id = ? "
+                            "ORDER BY scheduled_at, id", (org_id, plan_id)).fetchall()
+    return [_row(row) for row in rows]
+
+
+def get_plan(org_id, plan_id):
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM social_plans WHERE id = ? AND org_id = ?",
+                           (plan_id, org_id)).fetchone()
+    return {key: row[key] for key in row.keys()} if row else None
+
+
 def plans(org_id, limit=20):
     with get_connection() as conn:
         rows = conn.execute("SELECT * FROM social_plans WHERE org_id = ? ORDER BY id DESC "

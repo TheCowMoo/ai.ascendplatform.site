@@ -96,6 +96,12 @@
       }
 
       function render(d) {
+        if (d.mockup_css && !document.getElementById('social-mockup-css')) {
+          var style = document.createElement('style');
+          style.id = 'social-mockup-css';
+          style.textContent = d.mockup_css;
+          document.head.appendChild(style);
+        }
         renderConnection(d);
         renderSummary(d);
         renderCalendar(d);
@@ -211,8 +217,16 @@
           (p.topic ? ' · ' + esc(p.topic) : '') + '</span></div>' +
           '<span class="badge ' + st[1] + '">' + esc(st[0]) + '</span>';
         card.appendChild(top);
-        card.appendChild(el('p', 'social-caption', p.caption));
-        if (p.media && p.media.length) {
+        if (p.preview) {
+          // Server-rendered and escaped (social_mockup.py): the post as it will look on
+          // its network, so approving means approving what people will see.
+          var mock = el('div', 'social-mockup');
+          mock.innerHTML = p.preview;
+          card.appendChild(mock);
+        } else {
+          card.appendChild(el('p', 'social-caption', p.caption));
+        }
+        if (!p.preview && p.media && p.media.length) {
           var media = el('div', 'social-media');
           p.media.forEach(function (m) {
             var sameSite = String(m.url).indexOf(location.origin + '/') === 0;

@@ -9,6 +9,7 @@ client's own scheduling connection is used; a client never sees the provider nam
 from flask import Blueprint, jsonify, request, session
 
 import actions
+import social_mockup
 import social_planner as sp
 from web_auth import client_admin_required, current_org, is_owner, login_required
 
@@ -70,11 +71,16 @@ def social_state():
         except sp.SocialError as exc:
             account_error = sp.public_error(exc, owner=is_owner())
     _zone, zone_name = sp._zone(org)
+    posts = [_out(p) for p in sp.calendar(org)]
+    cards = sp.preview_cards(org, posts, found)
+    for post in posts:
+        post["preview"] = cards.get(post["id"], "")
     return jsonify({
         "connected": connected,
         "accounts": found,
         "account_error": account_error,
-        "posts": [_out(p) for p in sp.calendar(org)],
+        "posts": posts,
+        "mockup_css": social_mockup.CSS,
         "plans": sp.plans(org),
         "summary": sp.summary(org),
         "timezone": zone_name,
@@ -107,6 +113,10 @@ def social_update(post_id):
         post = sp.update_post(org, post_id, request.get_json(silent=True) or {})
     except (sp.SocialError, LookupError) as exc:
         return _fail(exc)
+    if post.get("plan_id"):
+        from tools.social import show_plan
+
+        show_plan(org, post["plan_id"])  # keep Studio's preview of the plan current
     return jsonify({"post": _out(post)})
 
 

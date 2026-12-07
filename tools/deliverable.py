@@ -29,7 +29,9 @@ DESCRIPTION = (
     "summary is one sentence describing it. "
     "For a second website page, pass slug='about' (and site_id when known) so it is a "
     "sibling page, not an overwrite of the page on the canvas. "
-    "It is always saved as a draft - the user decides when to publish or send."
+    "It is always saved as a draft - the user decides when to publish or send. "
+    "Not for social media posts: use save_social_plan, which saves them for scheduling "
+    "and previews each one as it looks on Facebook, Instagram and so on."
 )
 
 READ_DESCRIPTION = (

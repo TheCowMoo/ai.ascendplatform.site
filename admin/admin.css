@@ -2343,7 +2343,9 @@ body.wt-active .assist-sheet { display: none; }
 .social-bar h3 { margin: 0; }
 .social-bar-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .social-day { margin: var(--s-5) 0 var(--s-2); color: var(--ink-3); font-size: var(--t-3); }
-.social-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
+.social-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); align-items: start; }
+.social-mockup { background: #eef0f3; border-radius: var(--r-2); padding: var(--s-2); display: flex; justify-content: center; }
+.social-mockup .smock { width: 100%; }
 .social-post { display: flex; flex-direction: column; gap: var(--s-2); }
 .social-post.is-cancelled { opacity: .65; }
 .social-post-head { display: flex; justify-content: space-between; gap: var(--s-2); align-items: flex-start; }

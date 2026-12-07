@@ -120,7 +120,7 @@ def fake(method, url, headers, payload=None, timeout=20):
 def cleanup():
     names = (ORG_NAME, OTHER_NAME)
     with db.get_connection() as conn:
-        for table in ("social_posts", "social_plans", "jobs", "media"):
+        for table in ("social_posts", "social_plans", "deliverables", "jobs", "media"):
             conn.execute("DELETE FROM %s WHERE org_id IN (SELECT id FROM orgs WHERE name "
                          "IN (?, ?))" % table, names)
         conn.execute("DELETE FROM users WHERE org_id IN (SELECT id FROM orgs WHERE name "
@@ -376,6 +376,10 @@ def test_schedule():
         check("a scheduled post cannot be deleted", STATE["client"].delete(
             "/api/social/posts/%d" % fb_id).status_code, 400)
         page = STATE["client"].get("/api/social").get_json()
+        fb_page = [p for p in page["posts"] if p["id"] == fb_id][0]
+        check("the Social page gets each post drawn for its network",
+              ("smock-fb" in fb_page["preview"], "Bloom Bakery" in fb_page["preview"],
+               ".smock-fb" in page["mockup_css"]), (True, True, True))
         check("a client does not see the remote id",
               "ghl_post_id" in [p for p in page["posts"] if p["id"] == fb_id][0], False)
 
@@ -458,6 +462,25 @@ def test_tools():
                                                                  json.dumps(plan)))
     check("an admin's AI saves drafts", said.startswith("Saved 1 draft"), True)
     new_id = max(p["id"] for p in sp.calendar(org))
+    plan_id = sp.get_post(org, new_id)["plan_id"]
+    import deliverables as library
+    shown = [d for d in library.list_deliverables("asset", org)
+             if d.get("slug") == "social-plan-%d" % plan_id]
+    check("saving a plan puts a preview on the canvas", len(shown), 1)
+    check("the AI is told not to hand-write the post as a page",
+          "do not also save the posts with save_deliverable" in said, True)
+    canvas = library.get_deliverable(shown[0]["id"])
+    check("the preview is bound to the chat's job", canvas["job_id"], admin_job)
+    check("the preview draws a Facebook post from the connected page",
+          ("smock-fb" in canvas["content"], "Bloom Bakery" in canvas["content"]),
+          (True, True))
+    asyncio.run(tools_social._build_update(emit, admin_job)(
+        new_id, caption="Tip: keep bread in a paper bag."))
+    canvas = library.get_deliverable(shown[0]["id"])
+    check("an edit redraws the preview", "paper bag" in canvas["content"], True)
+    check("one preview per plan, not a new draft per edit",
+          len([d for d in library.list_deliverables("asset", org)
+               if d.get("slug") == "social-plan-%d" % plan_id]), 1)
     check("the AI's draft records who asked (a user id)",
           sp.get_post(org, new_id)["created_by"], STATE["admin_id"])
     said = asyncio.run(tools_social._build_update(emit, admin_job)(
@@ -489,6 +512,49 @@ def test_tools():
           {"save_social_plan", "schedule_social_posts"} <= set(manager.GRANTED), True)
 
 
+def test_mockups():
+    import social_mockup as mock
+
+    when = datetime.datetime(2026, 12, 9, 14, 0)
+    post = {"id": 1, "network": "facebook", "post_type": "post", "status": "draft",
+            "caption": "Kape tayo! <script>alert(1)</script>\n#KapeTayo @friend",
+            "media": [{"url": "https://platform.test/media/cup.jpg", "type": "image/jpeg",
+                       "alt": 'Cup "of" coffee'}]}
+    fb = mock.card(post, "Partrick Coffee", when)
+    check("a Facebook post looks like a Facebook post",
+          ("smock-fb" in fb, "Partrick Coffee" in fb, "Like" in fb, "Share" in fb),
+          (True, True, True, True))
+    check("the caption is escaped", ("<script>" in fb, "&lt;script&gt;" in fb), (False, True))
+    check("hashtags and mentions are highlighted",
+          ('<span class="smock-tag">#KapeTayo</span>' in fb,
+           '<span class="smock-tag">@friend</span>' in fb), (True, True))
+    check("line breaks are kept", "<br>" in fb, True)
+    check("the image is shown with its alt text escaped",
+          ('src="https://platform.test/media/cup.jpg"' in fb, 'alt="Cup &quot;of&quot; coffee"'
+           in fb), (True, True))
+    check("the time reads like the feed", "Wed 9 December at 2:00 PM" in fb, True)
+    ig = mock.card(dict(post, network="instagram"), "Partrick Coffee", when)
+    check("Instagram shows the handle and a square image",
+          ("smock-ig" in ig, "partrickcoffee" in ig, "smock-square" in ig), (True, True, True))
+    bare = mock.card(dict(post, network="instagram", media=[]), "Partrick Coffee", when)
+    check("an Instagram post without an image says it needs one",
+          "Instagram needs an image" in bare, True)
+    x = mock.card(dict(post, network="twitter", caption="y" * 300), "Partrick", when)
+    check("X shows when a caption is over its limit", "smock-over" in x, True)
+    for network in ("linkedin", "tiktok", "google", "pinterest", "youtube", "threads",
+                    "bluesky", "community"):
+        check("%s renders" % network,
+              'class="smock' in mock.card(dict(post, network=network), "Biz", when), True)
+    bad = mock.card(dict(post, media=[{"url": "javascript:alert(1)", "type": "image/png"}]),
+                    "Biz", when)
+    check("a non-web image address is never rendered", "javascript:" in bad, False)
+    page = mock.document("Social posts: Week 1", [post], {"": "Partrick Coffee"},
+                         "America/New_York", {1: when})
+    check("the canvas page is a full document with its styles and no script",
+          (page.startswith("<!DOCTYPE html>"), ".smock-fb" in page, "<script" in page),
+          (True, True, False))
+
+
 def test_public_error():
     check("provider failures are rewritten for clients", "Ascend specialist" in
           sp.public_error("GoHighLevel refused (401): Invalid JWT"), True)
@@ -507,6 +573,7 @@ def main():
         test_schedule()
         test_sync_and_scheduler()
         test_tools()
+        test_mockups()
         test_public_error()
     finally:
         cleanup()

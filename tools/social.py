@@ -29,6 +29,40 @@ def _brief(org_id, post):
     }
 
 
+def show_plan(org_id, plan_id, job_id=None, requester=None):
+    """Put the plan on Studio's canvas as platform mockups (one Library draft per plan).
+
+    Returns the draft id, or None. Never raises: the posts are already saved, and a
+    preview that could not be drawn must not turn that into a failure.
+    """
+    try:
+        import deliverables as library
+
+        plan = sp.get_plan(org_id, plan_id)
+        if not plan:
+            return None
+        title = "Social posts: %s" % (plan["title"] or "plan #%d" % plan_id)
+        content = sp.preview_document(org_id, sp.plan_posts(org_id, plan_id), title)
+        slug = "social-plan-%d" % plan_id
+        existing = next((d for d in library.list_deliverables("asset", org_id)
+                         if d.get("slug") == slug), None)
+        if existing:
+            changes = {"content": content}
+            if job_id:
+                changes["job_id"] = job_id
+            return library.update_deliverable(existing["id"], changes)["id"]
+        return library.create_deliverable({
+            "kind": "asset", "title": title, "slug": slug, "content": content,
+            "summary": "How each post in this social plan will look on its network.",
+            "status": "draft", "job_id": job_id}, org_id=org_id,
+            created_by=sp._user_id(requester))["id"]
+    except Exception:  # noqa: BLE001 - the preview is a convenience, the posts are saved
+        import logging
+
+        logging.getLogger(__name__).exception("social plan preview failed")
+        return None
+
+
 def _build_accounts(emit, job_id=None):
     async def list_social_accounts() -> str:
         """The client's connected social accounts (Facebook, Instagram, LinkedIn,
@@ -94,10 +128,15 @@ def _build_plan(emit, job_id=None):
             return "Not saved: %s" % exc
         emit("social", "system", "Saved social plan with %d draft post(s)."
              % len(saved["post_ids"]))
+        shown = await asyncio.to_thread(show_plan, ctx["org_id"], saved["plan_id"], job_id,
+                                        ctx["requester_id"])
+        preview = (" The preview (draft #%d) shows each post as it will look on its "
+                   "network; do not also save the posts with save_deliverable." % shown
+                   if shown else "")
         return ("Saved %d draft post(s) in plan #%d (post ids %s). The client reviews and "
                 "approves them on Create > Social posts; you can schedule approved ones with "
-                "schedule_social_posts." % (len(saved["post_ids"]), saved["plan_id"],
-                                            ", ".join(map(str, saved["post_ids"]))))
+                "schedule_social_posts.%s" % (len(saved["post_ids"]), saved["plan_id"],
+                                              ", ".join(map(str, saved["post_ids"])), preview))
 
     return save_social_plan
 
@@ -126,6 +165,9 @@ def _build_update(emit, job_id=None):
             return "There is no social post #%s for this client." % post_id
         except sp.SocialError as exc:
             return "Not changed: %s" % exc
+        if post.get("plan_id"):
+            await asyncio.to_thread(show_plan, ctx["org_id"], post["plan_id"], job_id,
+                                    ctx["requester_id"])
         return "Updated: %s" % json.dumps(_brief(ctx["org_id"], post))
 
     return update_social_post
