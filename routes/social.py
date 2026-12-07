@@ -90,7 +90,8 @@ def social_create():
     if problem:
         return problem
     try:
-        post = sp.create_post(org, request.get_json(silent=True) or {}, _actor())
+        post = sp.create_post(org, request.get_json(silent=True) or {},
+                              session.get("user_id"))
     except sp.SocialError as exc:
         return _fail(exc)
     return jsonify({"post": _out(post)})

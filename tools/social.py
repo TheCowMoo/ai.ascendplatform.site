@@ -89,7 +89,7 @@ def _build_plan(emit, job_id=None):
                 return "posts must be a list of post objects."
         try:
             saved = await asyncio.to_thread(sp.create_plan, ctx["org_id"], title, goal,
-                                            posts, "AI team")
+                                            posts, ctx["requester_id"])
         except sp.SocialError as exc:
             return "Not saved: %s" % exc
         emit("social", "system", "Saved social plan with %d draft post(s)."

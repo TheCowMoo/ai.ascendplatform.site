@@ -276,6 +276,12 @@ def test_roles_and_tenancy():
                  + datetime.timedelta(days=3)).isoformat()})
     check("a client admin can add a post", added.status_code, 200)
     STATE["manual_id"] = added.get_json()["post"]["id"]
+    # created_by is an INTEGER column: PostgreSQL refuses an email or a name there,
+    # even though SQLite stores it. It must be the user id.
+    check("a hand-made post stores the user id, not the email",
+          sp.get_post(org, STATE["manual_id"])["created_by"], STATE["admin_id"])
+    check("a name is never written into the user id column",
+          sp._user_id("AI team"), None)
 
 
 def test_schedule():
@@ -416,6 +422,8 @@ def test_tools():
                                                                  json.dumps(plan)))
     check("an admin's AI saves drafts", said.startswith("Saved 1 draft"), True)
     new_id = max(p["id"] for p in sp.calendar(org))
+    check("the AI's draft records who asked (a user id)",
+          sp.get_post(org, new_id)["created_by"], STATE["admin_id"])
     said = asyncio.run(tools_social._build_update(emit, admin_job)(
         new_id, caption="Tip: keep bread in a paper bag."))
     check("the AI can edit a draft", sp.get_post(org, new_id)["caption"],

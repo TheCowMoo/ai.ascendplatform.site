@@ -297,8 +297,20 @@ def _clean_post(org_id, data, partial=False, current=None):
     return values
 
 
+def _user_id(value):
+    """``created_by`` is an INTEGER user id. PostgreSQL refuses text there (SQLite does
+    not), so anything that is not a user id is stored as no user."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def create_plan(org_id, title, goal, posts, created_by=None):
     """Save a batch of planned posts as drafts. All or nothing."""
+    created_by = _user_id(created_by)
     if not isinstance(posts, list) or not posts:
         raise SocialError("A plan needs at least one post.")
     if len(posts) > MAX_PLAN_POSTS:
@@ -333,6 +345,7 @@ def create_plan(org_id, title, goal, posts, created_by=None):
 
 
 def create_post(org_id, data, created_by=None):
+    created_by = _user_id(created_by)
     values = _clean_post(org_id, data)
     with get_connection() as conn:
         cur = conn.execute(
