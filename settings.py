@@ -218,8 +218,9 @@ SPEC = [
                     "socialplanner/account.readonly, socialplanner/post.readonly and "
                     "socialplanner/post.write."),
             _f("GHL_CLIENT_SOCIAL_USER_ID", "Social Planner user id (optional)",
-               help="A user id in this sub-account, sent as userId/createdBy on posts. "
-                    "Needed only if GoHighLevel rejects scheduled posts without one."),
+               help="A user id in this sub-account, sent as userId/createdBy on posts "
+                    "(GoHighLevel requires one). Leave blank to use the sub-account's "
+                    "first admin, looked up once with the users.readonly scope."),
             _f("GHL_CLIENT_OPPORTUNITY_PIPELINE_ID", "Opportunity pipeline id (optional)",
                help="Leave blank to use the first pipeline in the sub-account."),
             _f("GHL_CLIENT_OPPORTUNITY_STAGE_ID", "Opportunity stage id (optional)",

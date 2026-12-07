@@ -91,6 +91,13 @@ def fake(method, url, headers, payload=None, timeout=20):
             {"id": "acc-li-old", "name": "Bloom", "platform": "linkedin",
              "isExpired": True, "active": True},
         ], "groups": []}})
+    if url == platform_mail.DEFAULT_BASE + "/users/?locationId=" + LOCATION:
+        if STATE.get("no_users"):
+            return 401, json.dumps({"message": "The token is not authorized for this scope."})
+        return 200, json.dumps({"users": [
+            {"id": "u-staff", "name": "Staff", "roles": {"role": "user"}},
+            {"id": "u-admin", "name": "Owner", "roles": {"role": "admin"}},
+        ]})
     if url == base + "/posts" and method == "POST":
         post_id = "ghl-%d" % (len(REMOTE) + 1)
         REMOTE[post_id] = "scheduled"
@@ -284,6 +291,16 @@ def test_roles_and_tenancy():
           sp._user_id("AI team"), None)
 
 
+def _try_schedule(org, post_id):
+    STATE["no_users"] = True
+    try:
+        return sp.schedule(org, [post_id], "test")
+    except sp.SocialError as exc:
+        return exc
+    finally:
+        STATE.pop("no_users", None)
+
+
 def test_schedule():
     org = STATE["org"]["id"]
     connect()
@@ -302,6 +319,21 @@ def test_schedule():
 
     os.environ["ALLOW_LIVE_ACTIONS"] = "1"
     try:
+        CALLS.clear()
+        STATE["no_users"] = True
+        try:
+            blocked = STATE["client"].post("/api/social/schedule", json={"ids": [fb_id]})
+        finally:
+            STATE.pop("no_users", None)
+        check("without a user to post as, nothing is sent", blocked.status_code, 400)
+        check("no post request went out", [c for c in CALLS if c["url"].endswith("/posts")],
+              [])
+        check("the client is not shown the setting name",
+              "GHL" in blocked.get_data(as_text=True), False)
+        check("the owner is told which setting or scope fixes it",
+              "GHL_CLIENT_SOCIAL_USER_ID" in str(_try_schedule(org, fb_id)), True)
+        sp.approve(org, [fb_id], "test")
+
         CALLS.clear()
         response = STATE["client"].post("/api/social/schedule",
                                         json={"ids": [fb_id, ig_id, li_id]})
@@ -324,6 +356,10 @@ def test_schedule():
         check("the time is sent in UTC", fb_body["scheduleDate"],
               fb["scheduled_at"].replace(" ", "T") + "Z")
         check("it uses the client's own token", sent[0]["auth"], "Bearer tok-client-ghl")
+        check("it posts as the sub-account's admin",
+              (fb_body.get("userId"), fb_body.get("createdBy")), ("u-admin", "u-admin"))
+        check("the looked-up user is remembered",
+              settings.get("GHL_CLIENT_SOCIAL_USER_ID", org_id=org), "u-admin")
         check("the instagram post carries its image",
               sent[1]["payload"]["media"][0]["url"].startswith("https://platform.test/"),
               True)

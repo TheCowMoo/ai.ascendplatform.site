@@ -409,7 +409,40 @@ def _iso(stamp):
     return stamp.replace(" ", "T") + "Z"
 
 
-def build_request(org_id, post, available):
+NO_USER = ("Social posts need a user on the client's GHL sub-account to post as. Set "
+           "GHL_CLIENT_SOCIAL_USER_ID for this client, or give its GHL token the "
+           "users.readonly scope so the platform can look one up.")
+
+
+def post_as(org_id, location=None):
+    """The GHL user id posts are created by. GHL refuses a post without one.
+
+    ``GHL_CLIENT_SOCIAL_USER_ID`` wins; otherwise the sub-account's first admin (else
+    first user) is looked up once and remembered in that setting.
+    """
+    user = (settings.get("GHL_CLIENT_SOCIAL_USER_ID", org_id=org_id) or "").strip()
+    if user:
+        return user
+    location = location or _location(org_id)
+    try:
+        data = _api("GET", "/users/?locationId=%s" % location, org_id)
+    except SocialError as exc:
+        raise SocialError("%s (%s)" % (NO_USER, exc))
+    people = [u for u in (data.get("users") or []) if isinstance(u, dict) and u.get("id")
+              and not u.get("deleted")]
+    admins = [u for u in people if str((u.get("roles") or {}).get("role") or "").lower()
+              == "admin"]
+    if not people:
+        raise SocialError(NO_USER)
+    user = str((admins or people)[0]["id"])
+    try:
+        settings.set_value("GHL_CLIENT_SOCIAL_USER_ID", user, "social planner", org_id)
+    except Exception:
+        pass  # remembering it is a convenience; the post still goes out
+    return user
+
+
+def build_request(org_id, post, available, user=""):
     """GoHighLevel's create-post body for one row, or a SocialError saying why not."""
     targets = [a["id"] for a in available if a["network"] == post["network"] and a["usable"]]
     if not targets:
@@ -429,7 +462,7 @@ def build_request(org_id, post, available):
         raise SocialError("This post's time has passed. Pick a new time, then schedule it.")
     body = {"type": post["post_type"], "accountIds": targets, "summary": post["caption"],
             "media": media, "status": "scheduled", "scheduleDate": _iso(post["scheduled_at"])}
-    user = (settings.get("GHL_CLIENT_SOCIAL_USER_ID", org_id=org_id) or "").strip()
+    user = user or (settings.get("GHL_CLIENT_SOCIAL_USER_ID", org_id=org_id) or "").strip()
     if user:
         body["userId"] = user
         body["createdBy"] = user
@@ -442,6 +475,7 @@ def schedule(org_id, post_ids, actor=""):
     """Send approved posts to the scheduler. Returns per-post results; never half-raises."""
     location = _location(org_id)
     available = accounts(org_id)
+    user = post_as(org_id, location)
     results = []
     for post_id in post_ids:
         post = get_post(org_id, post_id)
@@ -456,7 +490,7 @@ def schedule(org_id, post_ids, actor=""):
                             "error": "Only approved posts can be scheduled."})
             continue
         try:
-            body = build_request(org_id, post, available)
+            body = build_request(org_id, post, available, user)
             data = _api("POST", "/social-media-posting/%s/posts" % location, org_id, body)
         except SocialError as exc:
             _set(post["id"], status="failed", error=str(exc)[:1000])

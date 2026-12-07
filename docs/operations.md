@@ -299,11 +299,15 @@ fast their pages are.
   used for a client's posts. The AI's `schedule_social_posts` and `cancel_social_post`
   go through `actions.gate` instead.
 - The private integration token needs the scopes `socialplanner/account.readonly`,
-  `socialplanner/post.readonly` and `socialplanner/post.write`. The social accounts
-  themselves (Facebook, Instagram, LinkedIn, Google Business, TikTok...) are connected
-  inside the sub-account's Social Planner. `GHL_CLIENT_SOCIAL_ENABLED` turns scheduling
-  off per client; `GHL_CLIENT_SOCIAL_USER_ID` is sent as `userId`/`createdBy` when the
-  sub-account requires a user for OAuth channels.
+  `socialplanner/post.readonly` and `socialplanner/post.write`, plus `users.readonly`.
+  The social accounts themselves (Facebook, Instagram, LinkedIn, Google Business,
+  TikTok...) are connected inside the sub-account's Social Planner.
+  `GHL_CLIENT_SOCIAL_ENABLED` turns scheduling off per client.
+- GoHighLevel refuses a post without a `userId`. Every post is sent with
+  `GHL_CLIENT_SOCIAL_USER_ID` as `userId`/`createdBy`. When that setting is blank, the
+  sub-account's first admin (or first user) is looked up through `/users/` and saved into
+  it. If the token lacks `users.readonly`, nothing is sent: the owner sees which setting
+  or scope to fix, and the client sees a plain sentence.
 - A post whose network has no connected (or an expired) account, or that needs an image
   (Instagram, TikTok, YouTube, Pinterest) and has none, fails on its own with a sentence
   that says what to fix; the rest still go. Images from Media need `PLATFORM_URL` to be

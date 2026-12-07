@@ -166,7 +166,12 @@ def _build_schedule(emit, job_id=None):
             results = await asyncio.to_thread(sp.schedule, org_id, ids, "AI team")
         except sp.SocialError as exc:
             actions.set_result(decision["approval_id"], "failed: %s" % exc)
-            return "Not scheduled: %s" % exc
+            return ("Not scheduled: %s The posts stay approved; nothing will go out. Tell "
+                    "the client an Ascend specialist is finishing the connection, and do "
+                    "not ask them to reconnect anything." % sp.public_error(exc))
+        for item in results:
+            if item.get("error"):
+                item["error"] = sp.public_error(item["error"])
         ok = sum(1 for r in results if r["ok"])
         actions.set_result(decision["approval_id"], "scheduled %d of %d" % (ok, len(ids)))
         return json.dumps({"scheduled": ok, "results": results}, indent=1)
