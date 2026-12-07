@@ -181,6 +181,12 @@ cannot edit or complete it.
   Routes in `routes/search_presence.py`, tools in `tools/search_presence.py`, UI in
   `admin/views/seo.js`; recommendation rules `search_page_one`, `speed_up_site`,
   `link_search_console`.
+- Sample data on empty pages: Analytics (`sampleAnalytics` in `admin/admin.js`) and
+  Google search (`sampleSearch`, `sampleIndex`, `sampleSpeed` in `admin/views/seo.js`)
+  draw a preview only while nothing is collected. It always sits inside the labelled
+  `sampleBlock` and lives only in the browser, so the AI never reads it. Real data
+  replaces it (a real speed check removes it at once). `tests/test_sample_data.py` pins
+  this.
 - `social_mockup.py` — the one renderer for social post previews: each post drawn as it
   looks on its network (Facebook, Instagram, LinkedIn, X/Threads/Bluesky, TikTok, Google
   Business, Pinterest, YouTube), static escaped HTML/CSS with no script. `document()` is

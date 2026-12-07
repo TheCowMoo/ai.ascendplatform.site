@@ -10,7 +10,8 @@
     var api = shell.api, el = shell.el, esc = shell.esc, toast = shell.toast,
       state = shell.state, canAdmin = shell.canAdmin, isOwner = shell.isOwner,
       shortTime = shell.shortTime, askAgencyButton = shell.askAgencyButton,
-      openStudioWithPrompt = shell.openStudioWithPrompt;
+      openStudioWithPrompt = shell.openStudioWithPrompt,
+      sampleBlock = shell.sampleBlock, sampleBusinessName = shell.sampleBusinessName;
 
     function button(label, cls, onclick) {
       var b = el('button', cls || 'btn btn-ghost', label);
@@ -88,7 +89,11 @@
 
       function renderSearch(d) {
         var sc = d.search_console;
-        if (!sc) { renderConnect(d); return; }
+        if (!sc) {
+          renderConnect(d);
+          body.appendChild(sampleSearch());
+          return;
+        }
         var box = el('div', 'panel-card');
         var top = el('div', 'seo-head');
         top.innerHTML = '<div><h3>How people find you on Google</h3><div class="muted">' +
@@ -109,6 +114,7 @@
         if (!t) {
           box.appendChild(el('p', 'muted', 'No numbers yet. Google needs a few days of ' +
             'data for a new website.'));
+          body.appendChild(sampleSearch());
           return;
         }
         var p = sc.previous || {};
@@ -161,6 +167,85 @@
           })));
         }
         body.appendChild(topBox);
+      }
+
+      // ---------- Samples: what each part looks like once Google has data ----------
+      function kpis(rows) {
+        var grid = el('div', 'kpi-grid');
+        rows.forEach(function (k) {
+          var tile = el('div', 'panel-card kpi');
+          tile.innerHTML = '<div class="kpi-label">' + esc(k[0]) + '</div>' +
+            '<div class="kpi-value">' + esc(k[4]) + '</div>' + change(k[1], k[2], k[3]);
+          grid.appendChild(tile);
+        });
+        return grid;
+      }
+
+      function sampleSearch() {
+        var name = sampleBusinessName();
+        var box = sampleBlock('This is how your Google search numbers look once Search ' +
+          'Console has a few weeks of data. Your real searches replace it on their own.');
+        box.appendChild(kpis([
+          ['Visits from Google', 312, 264, false, '312'],
+          ['Times you were seen', 8940, 7410, false, '8940'],
+          ['Average position', 14.2, 17.8, true, '14.2'],
+          ['Click rate', 3.5, 3.2, false, '3.5%']]));
+        var ops = card('Close to page one', 'You already show up for these searches, just ' +
+          'not near the top. A page written for one is the quickest way to more visitors.');
+        [['services near me', 1240, 11.4], [name + ' prices', 380, 9.6],
+         ['best local services', 610, 13.1]].forEach(function (r) {
+          var item = el('div', 'seo-row');
+          item.innerHTML = '<div><strong>“' + esc(r[0]) + '”</strong><div class="muted">' +
+            'Seen ' + r[1] + ' times · position ' + r[2] + '</div></div>';
+          ops.appendChild(item);
+        });
+        box.appendChild(ops);
+        var top = card('Top searches');
+        top.appendChild(table(['Search', 'Visits', 'Seen', 'Position'], [
+          [name, 128, 690, 1.4], [name + ' opening hours', 54, 410, 2.1],
+          ['services near me', 41, 1240, 11.4], [name + ' reviews', 29, 260, 3.8]]));
+        box.appendChild(top);
+        return box;
+      }
+
+      function sampleIndex() {
+        var box = sampleBlock('This is how your pages’ Google status looks once Search ' +
+          'Console is linked.');
+        var inner = card('Your pages on Google', '9 of 10 pages are on Google.');
+        [['/', true, 'On Google'], ['/services', true, 'On Google'],
+         ['/about', true, 'On Google'], ['/contact', true, 'On Google'],
+         ['/holiday-hours', false, 'Found, not on Google yet. New pages usually take a few ' +
+           'days.']].forEach(function (r) {
+          var row = el('div', 'seo-row');
+          row.innerHTML = '<strong>' + esc(r[0]) + '</strong><span class="' +
+            (r[1] ? 'seo-yes' : 'seo-no') + '">' + esc(r[2]) + '</span>';
+          inner.appendChild(row);
+        });
+        box.appendChild(inner);
+        return box;
+      }
+
+      function sampleSpeed() {
+        var box = sampleBlock('This is what a speed check from Google Lighthouse shows. ' +
+          'Your own scores appear after your first check.');
+        var scores = el('div', 'seo-scores');
+        [['Speed', 94], ['Found by Google', 100], ['Easy for everyone', 96],
+         ['Good practice', 92]].forEach(function (s) {
+          var tile = el('div', scoreClass(s[1]));
+          tile.innerHTML = '<span class="seo-score-n">' + s[1] + '</span>' +
+            '<span class="seo-score-l">' + esc(s[0]) + '</span>';
+          scores.appendChild(tile);
+        });
+        box.appendChild(scores);
+        box.appendChild(el('p', 'muted', 'Main content shows after 1.6 s · speed was 81 ' +
+          'last time'));
+        var list = el('ul', 'seo-issues');
+        ['Images could be smaller (save about 0.4 s)',
+         'One font loads before the page can show'].forEach(function (t) {
+          list.appendChild(el('li', null, t));
+        });
+        box.appendChild(list);
+        return box;
       }
 
       function table(headers, rows) {
@@ -246,7 +331,10 @@
 
       // ---------- Is this page on Google? ----------
       function renderIndexCheck(d) {
-        if (!d.search_console) return;
+        if (!d.search_console) {
+          body.appendChild(sampleIndex());
+          return;
+        }
         var box = card('Is a page on Google?', 'Paste the address of one of your pages.');
         var form = el('form', 'seo-inline');
         var input = el('input');
@@ -281,6 +369,7 @@
         body.appendChild(box);
         if (!live.length) {
           box.appendChild(el('p', 'muted', 'Speed checks start once your website is live.'));
+          box.appendChild(sampleSpeed());
           return;
         }
         var checks = {};
@@ -293,6 +382,7 @@
           box.appendChild(row);
           paint(row, url, checks[url]);
         });
+        if (!Object.keys(checks).length) box.appendChild(sampleSpeed());
       }
 
       function paint(row, url, check) {
@@ -307,6 +397,8 @@
           var note = el('span', 'muted', ' Checking… this takes up to a minute.');
           headLine.appendChild(note);
           busy(run, api('POST', '/api/search/speed', { url: url })).then(function (r) {
+            var sample = row.parentNode && row.parentNode.querySelector('.sample-block');
+            if (sample) sample.remove();  // the real score replaces the sample
             paint(row, url, r.check);
           }).catch(function (e) { note.remove(); toast(e.message, false); });
         });

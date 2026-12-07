@@ -476,6 +476,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_google_business`
 - `test_search_presence`
 - `test_social_planner`
+- `test_sample_data`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -606,6 +607,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_publish_tool`
 - `test_read_only_jobs`
 - `test_recommendations`
+- `test_sample_data`
 - `test_scheduler_idempotency`
 - `test_search_presence`
 - `test_site_extras`

@@ -8033,12 +8033,29 @@
     askAgencyButton: askAgencyButton
   }).viewGoogle;
 
+  // ---------- Sample data on empty pages ----------
+  // A page with nothing collected yet shows what it becomes, so it is never a dead end.
+  // The sample is always inside this labelled block, never mixed with real numbers, and
+  // only drawn in the browser: no sample value is stored or read by the AI.
+  function sampleBlock(what) {
+    var box = el('div', 'sample-block');
+    var note = el('div', 'sample-note');
+    note.innerHTML = '<span class="sample-tag">Sample</span><span>' + esc(what) + '</span>';
+    box.appendChild(note);
+    return box;
+  }
+
+  function sampleBusinessName() {
+    return (state.user && state.user.org && state.user.org.name) || 'your business';
+  }
+
   // ---------- Workspace: Google search (Search Console and page speed) ----------
   // Lives in admin/views/seo.js (loaded before this file).
   var viewSeo = window.AscendViews.seo({
     api: api, el: el, esc: esc, toast: toast, state: state, canAdmin: canAdmin,
     isOwner: isOwner, shortTime: shortTime, askAgencyButton: askAgencyButton,
-    openStudioWithPrompt: openStudioWithPrompt
+    openStudioWithPrompt: openStudioWithPrompt, sampleBlock: sampleBlock,
+    sampleBusinessName: sampleBusinessName
   }).viewSeo;
 
   // ---------- Workspace: Social posts (AI-planned calendar and scheduling) ----------
@@ -9865,6 +9882,41 @@
       }, 'Add alert');
     }
 
+    function rankCard(title, rows, suffix) {
+      var top = Math.max.apply(null, rows.map(function (r) { return r[1] || 0; })) || 1;
+      var box = el('div', 'panel-card');
+      box.appendChild(el('h3', 'card-title', title));
+      var list = el('div', 'rank-list');
+      rows.forEach(function (r) {
+        var row = el('div', 'rank-row');
+        row.innerHTML = '<div class="rank-head"><span>' + esc(r[0]) +
+          '</span><span class="muted">' + esc(String(r[1])) + (suffix || '') + '</span></div>' +
+          '<div class="rank-track"><div class="rank-fill" style="width:' +
+          Math.round((r[1] / top) * 100) + '%"></div></div>';
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+      return box;
+    }
+
+    // What this page looks like with a normal week of visitors (sample, labelled).
+    function sampleAnalytics() {
+      var box = sampleBlock('This is how Analytics looks once visitors arrive. Your real ' +
+        'numbers replace it on their own.');
+      var grid = el('div', 'kpi-grid');
+      grid.appendChild(card('Page views', 3960, 8));
+      grid.appendChild(card('Visits', 1284, 12));
+      grid.appendChild(card('Website errors', 2, -50));
+      box.appendChild(grid);
+      var split = el('div', 'sample-split');
+      split.appendChild(rankCard('Top pages', [['/', 1420], ['/services', 860],
+        ['/about', 512], ['/contact', 388], ['/blog/how-to-choose', 274]]));
+      split.appendChild(rankCard('Where visitors come from', [['Google search', 46],
+        ['Typed your address', 24], ['Facebook', 14], ['Instagram', 9], ['Other', 7]], '%'));
+      box.appendChild(split);
+      return box;
+    }
+
     function render(d) {
       body.innerHTML = '';
       var now = d.current || {};
@@ -9887,17 +9939,7 @@
           wider.onclick = function () { days = 30; load(); };
           empty.querySelector('.empty-actions').appendChild(wider);
         }
-        // A preview of what this page becomes, so "no traffic" is not a dead end.
-        var preview = el('div', 'analytics-preview');
-        preview.appendChild(el('p', 'fine-print',
-          'Once visitors arrive you will see this, compared with the week before:'));
-        var ghost = el('div', 'kpi-grid');
-        ghost.setAttribute('aria-hidden', 'true');
-        ghost.appendChild(card('Visits', 120, 12));
-        ghost.appendChild(card('Page views', 340, 8));
-        ghost.appendChild(card('Website errors', 0, 0));
-        preview.appendChild(ghost);
-        body.appendChild(preview);
+        body.appendChild(sampleAnalytics());
       } else {
         var grid = el('div', 'kpi-grid');
         grid.appendChild(card('Page views', now.pageviews, change.pageviews));
