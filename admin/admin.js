@@ -10205,6 +10205,14 @@
       historyBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       historyBtn.textContent = open ? 'Hide history' : 'History';
     };
+    // In simple mode the chat list (and its own new-chat button) is folded behind
+    // History, so the way to start over has to sit in the header where it is seen.
+    var headNewChat = el('button', 'btn btn-primary', 'New chat');
+    headNewChat.type = 'button';
+    headNewChat.setAttribute('data-tour', 'studio-new-chat');
+    headNewChat.title = 'Start a new conversation, with a blank canvas';
+    headNewChat.onclick = function () { startNewChat(); };
+    if (simple) headActions.appendChild(headNewChat);
     if (simple) headActions.appendChild(historyBtn);
     var studioHelp = el('button', 'btn btn-ghost', simple ? 'How it works' : 'How Studio works');
     studioHelp.type = 'button';
@@ -10223,7 +10231,7 @@
     rail.setAttribute('data-tour', 'studio-chats');
     var railHead = el('div', 'asst-rail-head');
     railHead.appendChild(el('h3', 'asst-rail-title', simple ? 'Your past requests' : 'Chats'));
-    var newChat = el('button', 'btn btn-primary btn-sm', simple ? 'Start fresh' : '+ New');
+    var newChat = el('button', 'btn btn-primary btn-sm', simple ? 'New chat' : '+ New chat');
     newChat.type = 'button';
     newChat.title = 'Start a new conversation, with a blank canvas';
     railHead.appendChild(newChat);
