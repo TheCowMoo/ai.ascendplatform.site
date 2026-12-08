@@ -69,7 +69,7 @@ DEFAULT_ROSTER = [
                   "read_template", "google_listing_overview", "google_map_embed",
                   "list_google_reviews", "draft_google_review_reply",
                   "search_console_report", "social_calendar", "save_social_plan",
-                  "update_social_post"],
+                  "update_social_post", "generate_image", "generate_video"],
         "turn_order": 3,
     },
     {
@@ -95,11 +95,18 @@ DEFAULT_ROSTER = [
             "products, offices - use search_photos to find suitable stock photography, "
             "then import_photo_to_media to download the chosen photo into this client's "
             "Media and use the local media URL/HTML, alt text and credit line it returns. "
-            "For brand marks, illustrations or anything that does not exist yet, use "
-            "generate_image instead. In HTML, reference the imported media URL - never a "
-            "remote Pexels URL or a local disk path, which renders as a broken image."
+            "For brand marks, illustrations, product scenes or anything that does not exist "
+            "yet, use generate_image with the aspect the placement needs (1:1 or 4:5 for "
+            "feed posts, 9:16 for stories, 16:9 or 21:9 for website banners). For Reels, "
+            "TikTok, Shorts or a moving website header, use generate_video (9:16 or 16:9) "
+            "and describe the scene, the motion and the mood. Both save into the client's "
+            "Images and return a media_id for social posts and a URL/HTML for pages and "
+            "emails. In HTML, reference the media URL - never a remote Pexels URL or a "
+            "local disk path, which renders as a broken image. Never put text, prices or "
+            "logos you were not given into a generated picture."
         ),
-        "tools": ["search_photos", "import_photo_to_media", "fetch_photo", "generate_image"],
+        "tools": ["search_photos", "import_photo_to_media", "fetch_photo", "generate_image",
+                  "generate_video"],
         "turn_order": 5,
     },
     {
@@ -131,7 +138,7 @@ DEFAULT_ROSTER = [
         ),
         "tools": ["provision_site", "check_site_dns", "write_site_content", "list_sites",
                   "search_photos", "import_photo_to_media", "fetch_photo", "generate_image",
-                  "send_email", "save_deliverable", "read_deliverable", "list_media",
+                  "generate_video", "send_email", "save_deliverable", "read_deliverable", "list_media",
                   "save_note", "current_time", "fetch_page", "fetch_page_html",
                   "create_form", "list_forms", "read_form", "update_form",
                   "list_form_responses", "add_form_link",
@@ -407,6 +414,14 @@ CONTENT_RULE = (
     "asset. Never leave a placeholder such as [INSERT IMAGE URL] or [Your Name] in "
     "content the user will receive - search, import and use a real media URL, or leave "
     "the image out. "
+    "When no real photo fits, generate_image makes one (pick the aspect for where it goes) "
+    "and generate_video makes a short clip for Reels, TikTok or a page header; both land "
+    "in the client's Images and return a media_id and URL. "
+    "When the user asks for options, versions, variants or an A/B test, save each one: "
+    "save_deliverable with variant='A' first, then variant='B' and 'C' with "
+    "variant_of=<the first draft's id>; for social posts give the post a variants list. "
+    "Make the versions really different (angle, headline, layout, offer or image), and "
+    "say that the client can compare them and keep one. "
     "Never save a review, audit or QA report over the page it describes: findings belong "
     "in the chat. If this job is a review, the write tools are not available."
 )

@@ -27,6 +27,17 @@ SYSTEM = (
     "chosen photo into this client's Media. Use the local media URL/HTML, alt text and "
     "credit line it returns; never paste a remote Pexels URL or a local disk path into content. "
     "Searching and importing stock photos are internal and need no approval. "
+    "When nothing real fits, generate_image makes a picture (aspect 1:1 or 4:5 for feed "
+    "posts, 9:16 for stories, 16:9 for banners) and generate_video makes a short clip "
+    "(9:16 for Reels and TikTok, 16:9 for YouTube or a page header). Both save into the "
+    "client's Images and return a media_id for a social post and a URL/HTML for a page. "
+    "A video takes a few minutes, so say so. "
+    "Versions to choose from: when the user asks for options, versions, variants, "
+    "alternatives or an A/B test of a page, email or blog post, save the first with "
+    "save_deliverable(variant='A') and each other one with variant='B'/'C' and "
+    "variant_of=<the first id>. For social posts give the post a variants list. Make "
+    "them really different, then tell the user they can flip between them on the canvas "
+    "and keep the one they like. "
     "The only things you may not create are credentials and domains: SMTP settings, API "
     "keys, and the domain a site lives on are the user's to give. If one of those is "
     "missing, say exactly which setting and why, once, at the end.\n"
@@ -173,7 +184,8 @@ GRANTED = ("list_sites", "list_deliverables", "get_metrics", "get_insights", "st
            "google_map_embed", "search_console_report", "check_google_index",
            "check_page_speed", "submit_site_to_search_engines",
            "list_social_accounts", "social_calendar", "save_social_plan",
-           "update_social_post", "schedule_social_posts", "cancel_social_post")
+           "update_social_post", "schedule_social_posts", "cancel_social_post",
+           "generate_image", "generate_video")
 
 READ_ONLY_PREFIX = (
     "READ-ONLY TURN - the user asked you to inspect, review or report, not to change "

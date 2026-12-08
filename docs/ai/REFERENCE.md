@@ -195,6 +195,22 @@ cannot edit or complete it.
   click fills the composer, and on Analytics. With nothing collected
   (`has_data: False`) it shows the labelled `SAMPLE_IDEAS` instead; those live only in
   the browser. `tests/test_stat_ideas.py` pins this.
+- Versions to choose from (A/B/C): `deliverables.variant_group`/`variant_label`
+  (migration 0052). The first draft names the group `d<id>`. `save_deliverable(...,
+  variant, variant_of)` adds a version and never writes into another client's draft.
+  `deliverables.keep_variant` copies the kept version onto the first draft, so its id,
+  slug, site and history survive, then deletes the rest. Routes are
+  `GET /api/deliverables/<id>/variants` and `POST /api/deliverables/<id>/keep`
+  (client-admin) in `routes/variants.py`. Studio shows the `studio-variants` switcher and
+  a "Try other versions" button. Social posts: a plan item with `variants` becomes 2-3
+  rows sharing `social_posts.variant_group`. `social_planner.approve` refuses two
+  versions of one slot and keeps the approved one. `POST /api/social/posts/<id>/keep`.
+  `tests/test_variants_media.py` pins this.
+- AI media: `tools/media.py` `generate_image` (with an aspect) and `generate_video` (Veo,
+  polled in a thread) save into the client's Images through
+  `media_library.create_media_from_bytes` (same sniffing, cap and alt text as uploads),
+  return a `media_id` and URL, are dry-run by default and are metered with
+  `usage.record_image`/`record_video` (`rates.KINDS` includes `video`, per second).
 - `social_mockup.py` — the one renderer for social post previews: each post drawn as it
   looks on its network (Facebook, Instagram, LinkedIn, X/Threads/Bluesky, TikTok, Google
   Business, Pinterest, YouTube), static escaped HTML/CSS with no script. `document()` is

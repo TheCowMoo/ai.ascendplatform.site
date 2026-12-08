@@ -25,6 +25,7 @@ def _brief(org_id, post):
         "when": sp.local_time(post["scheduled_at"], org_id), "status": post["status"],
         "topic": post["topic"], "caption": post["caption"],
         "media": [m["url"] for m in post["media"]],
+        **({"version": post["variant_label"]} if post.get("variant_label") else {}),
         **({"problem": post["error"]} if post.get("error") else {}),
     }
 
@@ -112,7 +113,13 @@ def _build_plan(emit, job_id=None):
         topic: a few words, media_ids: [ids from the client's Images] or image_urls:
         [https links], post_type: post|story|reel}. Write one post per network: a caption
         for LinkedIn should not be the Instagram caption. Instagram, TikTok, YouTube and
-        Pinterest posts need an image or video. Nothing is published by saving."""
+        Pinterest posts need an image or video: use the client's Images, or make one
+        with generate_image (aspect 1:1 or 4:5; 9:16 for stories) or generate_video
+        (9:16 for Reels and TikTok, 16:9 for YouTube) and pass its media_id.
+        When the client asks for options or versions, give a post ``variants``: a list
+        of 2-3 {caption, media_ids} objects that share its network and time. They are
+        saved as versions A, B, C and the client keeps one. Nothing is published by
+        saving."""
         ctx, error = access.manage_context(job_id, "save a social plan", allow_system=True)
         if error:
             return error
@@ -207,9 +214,9 @@ def _build_schedule(emit, job_id=None):
             return "Not scheduled: %s" % decision["reason"]
         if decision["dry_run"]:
             return "[dry-run] Would %s. They stay as drafts." % summary
-        await asyncio.to_thread(sp.approve, org_id, ids, "AI team (approved #%s)"
-                                % decision["approval_id"])
         try:
+            await asyncio.to_thread(sp.approve, org_id, ids, "AI team (approved #%s)"
+                                    % decision["approval_id"])
             results = await asyncio.to_thread(sp.schedule, org_id, ids, "AI team")
         except sp.SocialError as exc:
             actions.set_result(decision["approval_id"], "failed: %s" % exc)

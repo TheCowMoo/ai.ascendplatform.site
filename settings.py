@@ -101,7 +101,15 @@ SPEC = [
             _f("GEMINI_MODEL", "Gemini model", default="gemini-2.5-flash",
                help="Text model only; voice uses the Live model in the Voice group."),
             _f("GEMINI_IMAGE_MODEL", "Gemini image model",
-               default="gemini-2.5-flash-image"),
+               default="gemini-2.5-flash-image",
+               help="Used by generate_image; pictures are saved in the client's Images."),
+            _f("GEMINI_VIDEO_MODEL", "Video model (Veo)",
+               default="veo-3.0-fast-generate-001",
+               help="Used by generate_video for short clips (Reels, TikTok, Shorts). "
+                    "Billed per second; add a 'video' row to the rate card."),
+            _f("VIDEO_TIMEOUT_SECONDS", "Video generation timeout (seconds)", kind="int",
+               default="420",
+               help="How long generate_video waits for a clip before giving up."),
         ],
     },
     {

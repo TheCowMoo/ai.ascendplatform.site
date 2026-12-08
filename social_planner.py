@@ -366,21 +366,61 @@ def _user_id(value):
         return None
 
 
+MAX_VARIANTS = 3
+VARIANT_LABELS = "ABC"
+
+
+def _expand_variants(item):
+    """A plan item with ``variants`` as one post per version (same slot, own caption
+    and media); ``[(item, "")]`` for an ordinary post."""
+    variants = item.get("variants")
+    if not variants:
+        return [(item, "")]
+    if not isinstance(variants, list):
+        raise SocialError("variants is a list of {caption, media_ids} objects.")
+    variants = [v for v in variants if v]
+    if len(variants) < 2:
+        return [(dict(item, **(variants[0] if variants and isinstance(variants[0], dict)
+                               else {})), "")] if variants else [(item, "")]
+    if len(variants) > MAX_VARIANTS:
+        raise SocialError("Write at most %d versions of one post." % MAX_VARIANTS)
+    out = []
+    for label, version in zip(VARIANT_LABELS, variants):
+        if isinstance(version, str):
+            version = {"caption": version}
+        if not isinstance(version, dict):
+            raise SocialError("Each version is a {caption, media_ids} object.")
+        merged = {key: value for key, value in item.items() if key != "variants"}
+        merged.update({key: value for key, value in version.items()
+                       if key in ("caption", "media_ids", "image_urls", "post_type",
+                                  "topic")})
+        out.append((merged, label))
+    return out
+
+
 def create_plan(org_id, title, goal, posts, created_by=None):
-    """Save a batch of planned posts as drafts. All or nothing."""
+    """Save a batch of planned posts as drafts. All or nothing.
+
+    A post with ``variants`` becomes two or three versions of the same slot (A, B, C);
+    the client keeps one when approving.
+    """
     created_by = _user_id(created_by)
     if not isinstance(posts, list) or not posts:
         raise SocialError("A plan needs at least one post.")
-    if len(posts) > MAX_PLAN_POSTS:
-        raise SocialError("Plan at most %d posts at a time." % MAX_PLAN_POSTS)
     cleaned = []
     for index, item in enumerate(posts, 1):
         if not isinstance(item, dict):
             raise SocialError("Post %d is not a post object." % index)
         try:
-            cleaned.append(_clean_post(org_id, item))
+            for version, label in _expand_variants(item):
+                values = _clean_post(org_id, version)
+                values["_slot"] = index if label else 0
+                values["_label"] = label
+                cleaned.append(values)
         except SocialError as exc:
             raise SocialError("Post %d: %s" % (index, exc))
+    if len(cleaned) > MAX_PLAN_POSTS:
+        raise SocialError("Plan at most %d posts at a time." % MAX_PLAN_POSTS)
     days = sorted(value["scheduled_at"][:10] for value in cleaned)
     with get_connection() as conn:
         cur = conn.execute(
@@ -391,13 +431,14 @@ def create_plan(org_id, title, goal, posts, created_by=None):
         plan_id = cur.lastrowid
         ids = []
         for values in cleaned:
+            group = ("pl%d-%d" % (plan_id, values["_slot"])) if values["_slot"] else ""
             cur = conn.execute(
                 "INSERT INTO social_posts (org_id, plan_id, network, post_type, caption, "
-                "media_json, topic, scheduled_at, created_by) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "media_json, topic, scheduled_at, created_by, variant_group, "
+                "variant_label) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (org_id, plan_id, values["network"], values["post_type"],
                  values["caption"], values["media_json"], values["topic"],
-                 values["scheduled_at"], created_by))
+                 values["scheduled_at"], created_by, group, values["_label"]))
             ids.append(cur.lastrowid)
     return {"plan_id": plan_id, "post_ids": ids}
 
@@ -449,10 +490,47 @@ def _set(post_id, **fields):
                      tuple(fields.values()) + (post_id,))
 
 
+def variant_siblings(org_id, post):
+    """Every version in ``post``'s slot (itself included); [] when it has none."""
+    if not post or not post.get("variant_group"):
+        return []
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT * FROM social_posts WHERE org_id = ? AND variant_group = ? "
+            "ORDER BY variant_label, id", (org_id, post["variant_group"])).fetchall()
+    return [_row(row) for row in rows]
+
+
+def keep_variant(org_id, post_id):
+    """Keep this version of a post and delete the other unscheduled versions."""
+    post = _require(org_id, post_id)
+    for other in variant_siblings(org_id, post):
+        if other["id"] != post["id"] and other["status"] in EDITABLE:
+            with get_connection() as conn:
+                conn.execute("DELETE FROM social_posts WHERE id = ? AND org_id = ?",
+                             (other["id"], org_id))
+    if post.get("variant_group"):
+        _set(post["id"], variant_group="", variant_label="")
+    return get_post(org_id, post["id"])
+
+
 def approve(org_id, post_ids, actor=""):
+    """Approve posts. Approving one version of a post keeps it and drops the others,
+    so two versions of the same slot can never both go out."""
+    posts = [_require(org_id, post_id) for post_id in post_ids]
+    slots = {}
+    for post in posts:
+        if post.get("variant_group"):
+            slots.setdefault(post["variant_group"], []).append(post)
+    for group in slots.values():
+        if len(group) > 1:
+            raise SocialError("Pick one version of the %s post on %s first; only one can "
+                              "go out." % (group[0]["network_label"],
+                                           local_time(group[0]["scheduled_at"], org_id)))
     done = []
-    for post_id in post_ids:
-        post = _require(org_id, post_id)
+    for post in posts:
+        if post.get("variant_group"):
+            post = keep_variant(org_id, post["id"])
         if post["status"] in ("draft", "failed", "cancelled"):
             _set(post["id"], status="approved", approved_by=str(actor)[:200],
                  approved_at=now_str(), error="")
@@ -623,9 +701,11 @@ def summary(org_id):
         def count(sql, params):
             return conn.execute(sql, params).fetchone()["n"]
         return {
-            "drafts": count("SELECT COUNT(*) AS n FROM social_posts WHERE org_id = ? AND "
-                            "status IN ('draft', 'approved') AND scheduled_at >= ?",
-                            (org_id, now)),
+            # Versions of one post are one post waiting for a decision.
+            "drafts": count("SELECT COUNT(DISTINCT CASE WHEN variant_group = '' THEN "
+                            "'i' || CAST(id AS TEXT) ELSE variant_group END) AS n FROM "
+                            "social_posts WHERE org_id = ? AND status IN ('draft', "
+                            "'approved') AND scheduled_at >= ?", (org_id, now)),
             "scheduled_next_7_days": count(
                 "SELECT COUNT(*) AS n FROM social_posts WHERE org_id = ? AND status = "
                 "'scheduled' AND scheduled_at >= ? AND scheduled_at <= ?",

@@ -141,9 +141,27 @@ def social_approve():
         return problem
     try:
         done = sp.approve(org, _ids(request.get_json(silent=True) or {}), _actor())
-    except LookupError as exc:
+    except (sp.SocialError, LookupError) as exc:
         return _fail(exc)
     return jsonify({"approved": done})
+
+
+@bp.route("/api/social/posts/<int:post_id>/keep", methods=["POST"])
+@client_admin_required
+def social_keep_version(post_id):
+    """Keep this version of a post; the other unscheduled versions are deleted."""
+    org, problem = _org()
+    if problem:
+        return problem
+    try:
+        post = sp.keep_variant(org, post_id)
+    except (sp.SocialError, LookupError) as exc:
+        return _fail(exc)
+    if post.get("plan_id"):
+        from tools.social import show_plan
+
+        show_plan(org, post["plan_id"])
+    return jsonify({"post": _out(post)})
 
 
 @bp.route("/api/social/schedule", methods=["POST"])

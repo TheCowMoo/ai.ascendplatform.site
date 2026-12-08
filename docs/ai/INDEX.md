@@ -114,8 +114,10 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE | `/api/deliverables/<int:deliverable_id>` | client_admin | `delete_deliverable` | `app.py` |
 | GET | `/api/deliverables/<int:deliverable_id>` | login | `get_deliverable` | `app.py` |
 | PUT | `/api/deliverables/<int:deliverable_id>` | client_admin | `update_deliverable` | `app.py` |
+| POST | `/api/deliverables/<int:deliverable_id>/keep` | client_admin | `keep_draft_variant` | `routes/variants.py` |
 | POST | `/api/deliverables/<int:deliverable_id>/publish` | client_admin | `publish_deliverable` | `app.py` |
 | POST | `/api/deliverables/<int:deliverable_id>/refine` | client_admin | `refine_deliverable` | `app.py` |
+| GET | `/api/deliverables/<int:deliverable_id>/variants` | login | `list_draft_variants` | `routes/variants.py` |
 | GET | `/api/deliverables/<int:deliverable_id>/versions` | client_admin | `list_deliverable_versions` | `app.py` |
 | POST | `/api/deliverables/<int:deliverable_id>/versions/<int:version_id>/restore` | client_admin | `restore_deliverable_version` | `app.py` |
 | GET | `/api/deliverables/unowned` | owner | `list_unowned_deliverables` | `app.py` |
@@ -238,6 +240,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE | `/api/social/posts/<int:post_id>` | client_admin | `social_delete` | `routes/social.py` |
 | PUT | `/api/social/posts/<int:post_id>` | client_admin | `social_update` | `routes/social.py` |
 | POST | `/api/social/posts/<int:post_id>/cancel` | client_admin | `social_cancel` | `routes/social.py` |
+| POST | `/api/social/posts/<int:post_id>/keep` | client_admin | `social_keep_version` | `routes/social.py` |
 | POST | `/api/social/schedule` | client_admin | `social_schedule` | `routes/social.py` |
 | POST | `/api/social/sync` | login | `social_sync` | `routes/social.py` |
 | GET | `/api/ssh-hosts` | owner | `list_ssh_hosts` | `app.py` |
@@ -290,6 +293,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GEMINI_API_KEY` | Google Gemini API key | platform | yes | AI providers |
 | `GEMINI_MODEL` | Gemini model | platform | no | AI providers |
 | `GEMINI_IMAGE_MODEL` | Gemini image model | platform | no | AI providers |
+| `GEMINI_VIDEO_MODEL` | Video model (Veo) | platform | no | AI providers |
+| `VIDEO_TIMEOUT_SECONDS` | Video generation timeout (seconds) | platform | no | AI providers |
 | `GEMINI_LIVE_MODEL` | Gemini Live voice model | platform | no | Voice |
 | `GEMINI_LIVE_API_VERSION` | Live API version | platform | no | Voice |
 | `GEMINI_VOICE` | Spoken voice | platform | no | Voice |
@@ -479,6 +484,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_social_planner`
 - `test_sample_data`
 - `test_stat_ideas`
+- `test_variants_media`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -621,6 +627,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_suggestions`
 - `test_usage`
 - `test_user_management`
+- `test_variants_media`
 - `test_widget_fallback`
 - `test_workspace_sync`
 

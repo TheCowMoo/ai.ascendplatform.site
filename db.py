@@ -775,6 +775,10 @@ deliverables = Table(
     Column("recipients", Text, nullable=False, server_default=_literal("")),
     Column("send_claimed_at", Text),
     Column("send_result", Text, nullable=False, server_default=_literal("")),
+    # Versions to choose from (migration 0052): drafts that share a group are A/B/C
+    # alternatives of one piece; "d<id>" names the first one, which keeps the result.
+    Column("variant_group", Text, nullable=False, server_default=_literal("")),
+    Column("variant_label", Text, nullable=False, server_default=_literal("")),
 )
 
 Index("idx_deliverables_org_updated", deliverables.c.org_id, deliverables.c.updated_at)
@@ -1210,6 +1214,10 @@ social_posts = Table(
     Column("approved_at", Text, nullable=False, server_default=_literal("")),
     _created_at(),
     Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    # Versions to choose from (migration 0052): posts in one group are alternatives for
+    # the same slot; approving one removes the others.
+    Column("variant_group", Text, nullable=False, server_default=_literal("")),
+    Column("variant_label", Text, nullable=False, server_default=_literal("")),
     Index("ix_social_posts_org_when", "org_id", "scheduled_at"),
 )
 
@@ -1816,6 +1824,11 @@ _ADDITIVE_COLUMNS = (
     ("deliverables", "recipients", "recipients TEXT NOT NULL DEFAULT ''"),
     ("deliverables", "send_claimed_at", "send_claimed_at TEXT"),
     ("deliverables", "send_result", "send_result TEXT NOT NULL DEFAULT ''"),
+    # Versions to choose from (migration 0052).
+    ("deliverables", "variant_group", "variant_group TEXT NOT NULL DEFAULT ''"),
+    ("deliverables", "variant_label", "variant_label TEXT NOT NULL DEFAULT ''"),
+    ("social_posts", "variant_group", "variant_group TEXT NOT NULL DEFAULT ''"),
+    ("social_posts", "variant_label", "variant_label TEXT NOT NULL DEFAULT ''"),
     # Activity feed and weekly summary (migration 0048).
     ("users", "notifications_seen_at", "notifications_seen_at TEXT"),
     ("users", "weekly_digest", "weekly_digest INTEGER NOT NULL DEFAULT 1"),

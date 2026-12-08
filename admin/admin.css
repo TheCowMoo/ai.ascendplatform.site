@@ -2371,3 +2371,32 @@ body.wt-active .assist-sheet { display: none; }
 .idea-why { font-size: var(--fs-sm); color: var(--ink-500); }
 .studio-ideas { margin-top: var(--s-4); }
 .studio-ideas:empty { display: none; }
+
+/* Versions to choose from (A/B/C): the Studio canvas switcher, list badges and the
+   side-by-side social post versions. */
+.studio-variants {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  padding: 6px 8px; margin: 4px 0 8px; border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--accent-50);
+}
+.studio-variants-label { font-size: var(--fs-sm); color: var(--ink-700); font-weight: 600; margin-right: 4px; }
+.studio-variants .btn { margin-left: auto; }
+.variant-chip {
+  font: inherit; font-size: var(--fs-sm); padding: 4px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink-700);
+  cursor: pointer; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.variant-chip:hover { border-color: var(--accent-600); }
+.variant-chip.active { background: var(--accent-600); border-color: var(--accent-600); color: #fff; }
+.variant-chip:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 2px; }
+.badge.badge-variant { background: var(--accent-50); color: var(--accent-700); }
+.social-note-versions {
+  margin: 0 0 var(--s-2); padding: 8px 12px; border-radius: var(--r-sm);
+  background: var(--accent-50); color: var(--accent-700); font-size: var(--fs-sm);
+}
+.social-versions {
+  grid-column: 1 / -1; border: 1px dashed var(--accent-600); border-radius: var(--r-md);
+  padding: var(--s-2); background: var(--raised);
+}
+.social-versions-head { font-size: var(--fs-sm); font-weight: 600; color: var(--accent-700); margin-bottom: var(--s-2); }
+.social-versions-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s-3); align-items: start; }

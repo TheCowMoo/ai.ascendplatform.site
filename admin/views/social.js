@@ -152,10 +152,27 @@
         body.appendChild(grid);
       }
 
+      // Versions of one post (A/B/C) share a variant_group; only one of them can go out.
+      function versionCounts(posts) {
+        var counts = {};
+        posts.forEach(function (p) {
+          if (p.variant_group) counts[p.variant_group] = (counts[p.variant_group] || 0) + 1;
+        });
+        return counts;
+      }
+
       function renderCalendar(d) {
         var posts = d.posts || [];
+        var versions = versionCounts(posts);
+        var undecided = {};
         var waiting = posts.filter(function (p) {
-          return p.status === 'draft' || p.status === 'approved';
+          if (p.status !== 'draft' && p.status !== 'approved') return false;
+          // "Approve all" cannot choose between versions; those wait for the person.
+          if (p.variant_group && versions[p.variant_group] > 1) {
+            undecided[p.variant_group] = true;
+            return false;
+          }
+          return true;
         });
         var bar = el('div', 'social-bar mt');
         bar.appendChild(el('h3', null, 'Calendar'));
@@ -181,6 +198,13 @@
         }
         bar.appendChild(tools);
         body.appendChild(bar);
+        var undecidedCount = Object.keys(undecided).length;
+        if (undecidedCount) {
+          body.appendChild(el('p', 'social-note-versions', undecidedCount === 1
+            ? 'One post has versions to choose from. Keep the one you like below.'
+            : undecidedCount + ' posts have versions to choose from. Keep the one you ' +
+              'like for each below.'));
+        }
         body.appendChild(el('p', 'muted', 'Times are shown in your computer’s time zone.' +
           (d.timezone && d.timezone !== 'UTC' ? ' Your AI team plans in ' + d.timezone +
             '.' : '')));
@@ -195,23 +219,46 @@
         }
         var lastDay = '';
         var list = null;
+        var group = null;
+        var groupKey = '';
         posts.forEach(function (p) {
           var key = dayKey(p.scheduled_at);
           if (key !== lastDay) {
             lastDay = key;
+            groupKey = '';
             body.appendChild(el('h4', 'social-day', dayLabel(p.scheduled_at)));
             list = el('div', 'social-list');
             body.appendChild(list);
           }
-          list.appendChild(postCard(p, d));
+          var many = p.variant_group && versions[p.variant_group] > 1;
+          if (!many) {
+            groupKey = '';
+            list.appendChild(postCard(p, d, 0));
+            return;
+          }
+          if (p.variant_group !== groupKey) {
+            // Side by side, so choosing is comparing.
+            groupKey = p.variant_group;
+            group = el('div', 'social-versions');
+            group.appendChild(el('div', 'social-versions-head',
+              versions[p.variant_group] + ' versions of this ' + p.network_label +
+              ' post. Keep the one you like.'));
+            var row = el('div', 'social-versions-row');
+            group.appendChild(row);
+            group._row = row;
+            list.appendChild(group);
+          }
+          group._row.appendChild(postCard(p, d, versions[p.variant_group]));
         });
       }
 
-      function postCard(p, d) {
+      function postCard(p, d, versionsOf) {
         var card = el('div', 'panel-card social-post is-' + p.status);
         var top = el('div', 'social-post-head');
         var st = STATUS[p.status] || [p.status, 'badge'];
-        top.innerHTML = '<div><strong>' + esc(p.network_label) + '</strong> <span ' +
+        top.innerHTML = '<div><strong>' + esc(p.network_label) + '</strong> ' +
+          (versionsOf && p.variant_label ? '<span class="badge badge-variant">Version ' +
+            esc(p.variant_label) + '</span> ' : '') + '<span ' +
           'class="muted">' + esc(timeLabel(p.scheduled_at)) +
           (p.post_type !== 'post' ? ' · ' + esc(p.post_type) : '') +
           (p.topic ? ' · ' + esc(p.topic) : '') + '</span></div>' +
@@ -256,8 +303,21 @@
           var editable = ['draft', 'approved', 'failed', 'cancelled'].indexOf(p.status) >= 0;
           if (editable && d.connected) {
             row.appendChild(button(p.status === 'failed' ? 'Try again' :
-              'Approve and schedule', 'btn btn-primary', function () {
+              versionsOf ? 'Keep and schedule' : 'Approve and schedule', 'btn btn-primary',
+              function () {
                 scheduleIds(this, [p.id]);
+              }));
+          }
+          if (editable && versionsOf) {
+            row.appendChild(button('Keep this version', d.connected ? 'btn btn-ghost' :
+              'btn btn-primary', function () {
+                if (!window.confirm('Keep version ' + p.variant_label + ' and delete the ' +
+                    'other versions of this post?')) return;
+                busy(this, api('POST', '/api/social/posts/' + p.id + '/keep'))
+                  .then(function () {
+                    toast('Kept version ' + p.variant_label + '.', true);
+                    load();
+                  }).catch(function (e) { toast(e.message, false); });
               }));
           }
           if (editable) {

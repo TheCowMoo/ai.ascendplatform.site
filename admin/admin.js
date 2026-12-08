@@ -6985,6 +6985,8 @@
         items.forEach(function (item) {
           var tr = el('tr');
           tr.innerHTML = '<td>' + esc(item.title) +
+            (item.variant_label ? ' <span class="badge badge-variant">Version ' +
+              esc(item.variant_label) + '</span>' : '') +
             (item.slug && item.kind !== 'email' && !simple
               ? '<div class="muted">/' + esc(item.slug) + '</div>' : '') +
             (item.kind === 'email' && item.status === 'scheduled' && item.send_at
@@ -10466,6 +10468,13 @@
     widthToggle.type = 'button';
     refresh.type = 'button';
     openFull.type = 'button';
+    // Asks the team for alternatives of the open draft; the composer is filled, not sent,
+    // so the person can say what should differ.
+    var tryVersions = el('button', 'btn btn-ghost btn-sm', 'Try other versions');
+    tryVersions.type = 'button';
+    tryVersions.hidden = true;
+    tryVersions.setAttribute('data-tour', 'studio-versions');
+    tools.appendChild(tryVersions);
     tools.appendChild(widthToggle);
     tools.appendChild(refresh);
     tools.appendChild(openFull);
@@ -10518,6 +10527,13 @@
     previewHead.appendChild(previewTitle);
     previewHead.appendChild(previewMeta);
     previewPane.appendChild(previewHead);
+    // Versions to choose from: when the team saved A/B/C versions of this draft, flip
+    // between them here and keep one.
+    var variantBar = el('div', 'studio-variants');
+    variantBar.hidden = true;
+    variantBar.setAttribute('role', 'group');
+    variantBar.setAttribute('aria-label', 'Versions to choose from');
+    previewPane.appendChild(variantBar);
     var recentWork = el('div', 'studio-recent');
     recentWork.hidden = true;
     previewPane.appendChild(recentWork);
@@ -10996,6 +11012,7 @@
       if (changed) writeStudioDraft(activeArtifact);
       renderChip();
       renderPreview(activeArtifact, opts);
+      paintVariants(activeArtifact);
       if (activeArtifact && !opts.keepHash) {
         try {
           // replaceState, never location.hash: a hashchange re-renders the whole shell
@@ -11011,6 +11028,71 @@
         toast(simple ? 'Opened ' + (activeArtifact.title || 'your page') : 'Draft #' + activeArtifact.id + ' is on the canvas', true);
       }
     }
+
+    var variantKey = '';
+    function paintVariants(item) {
+      var key = item ? [item.id, item.variant_group || '', item.updated_at || ''].join('|') : '';
+      if (key === variantKey) return;
+      variantKey = key;
+      tryVersions.hidden = !item || !!item.variant_group;
+      if (!item || !item.variant_group) {
+        variantBar.hidden = true;
+        variantBar.innerHTML = '';
+        return;
+      }
+      api('GET', '/api/deliverables/' + item.id + '/variants').then(function (d) {
+        if (!activeArtifact || activeArtifact.id !== item.id) return;
+        var rows = d.variants || [];
+        variantBar.innerHTML = '';
+        if (rows.length < 2) { variantBar.hidden = true; return; }
+        variantBar.hidden = false;
+        variantBar.appendChild(el('span', 'studio-variants-label',
+          rows.length + ' versions to choose from'));
+        rows.forEach(function (row) {
+          var on = row.id === item.id;
+          var chip = el('button', 'variant-chip' + (on ? ' active' : ''),
+            'Version ' + (row.variant_label || '?'));
+          chip.type = 'button';
+          chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+          chip.onclick = function () {
+            if (on) return;
+            chip.disabled = true;
+            api('GET', '/api/deliverables/' + row.id).then(function (full) {
+              if (full.deliverable) setArtifact(full.deliverable);
+            }).catch(function (e) {
+              chip.disabled = false;
+              toast(e.message, false);
+            });
+          };
+          variantBar.appendChild(chip);
+        });
+        if (!canAdmin(state.user)) return;
+        var keep = el('button', 'btn btn-primary btn-sm',
+          'Keep version ' + (item.variant_label || 'this'));
+        keep.type = 'button';
+        keep.onclick = function () {
+          if (!window.confirm('Keep version ' + (item.variant_label || '') +
+              ' and delete the other versions?')) return;
+          keep.disabled = true;
+          api('POST', '/api/deliverables/' + item.id + '/keep').then(function (r) {
+            toast('Kept version ' + (item.variant_label || '') + '.', true);
+            if (r.deliverable) setArtifact(r.deliverable, { flash: true });
+          }).catch(function (e) {
+            keep.disabled = false;
+            toast(e.message, false);
+          });
+        };
+        variantBar.appendChild(keep);
+      }).catch(function () { variantBar.hidden = true; });
+    }
+
+    tryVersions.onclick = function () {
+      if (!activeArtifact) return;
+      box.value = 'Make two more versions of "' + (activeArtifact.title || 'this') +
+        '" (B and C) with a different angle each, so I can compare them and keep one.';
+      box.focus();
+      try { box.setSelectionRange(box.value.length, box.value.length); } catch (e) { /* old browser */ }
+    };
 
     function refreshArtifact() {
       if (!activeArtifact) return;
@@ -11779,7 +11861,7 @@
         { name: 'model', label: 'Model', value: rate.model || '',
           placeholder: 'deepseek-chat' },
         { name: 'kind', label: 'Kind', type: 'select',
-          options: ['model', 'voice', 'image'], value: rate.kind || 'model' },
+          options: ['model', 'voice', 'image', 'video'], value: rate.kind || 'model' },
         { name: 'input_per_1m', label: 'Input ($ / 1M tokens)',
           value: rate.input_per_1m || 0 },
         { name: 'cached_input_per_1m', label: 'Cached input ($ / 1M)',
@@ -11788,7 +11870,7 @@
           value: rate.cache_write_per_1m || 0 },
         { name: 'output_per_1m', label: 'Output ($ / 1M)',
           value: rate.output_per_1m || 0 },
-        { name: 'per_unit', label: 'Per minute / per image ($)',
+        { name: 'per_unit', label: 'Per minute (voice) / image / second (video) ($)',
           value: rate.per_unit || 0 },
         { name: 'note', label: 'Note', value: rate.note || '',
           placeholder: 'list price 2026-11' }

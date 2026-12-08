@@ -647,6 +647,13 @@ def _build_describe_capabilities(emit, job_id=None):
                 "note": ("Use this instead of stopping when list_media is empty. The photo "
                          "is stored in this client's Media."),
             },
+            "ai_media": {
+                "configured": bool(settings_mod.get("GEMINI_API_KEY")),
+                "tools": "generate_image(prompt, alt, aspect), generate_video(prompt, alt, "
+                         "aspect)",
+                "note": ("Saved in this client's Images; use the media_id on social "
+                         "posts and the URL/HTML in pages and emails."),
+            },
             "agent_tools": [tool["name"] for tool in _approved_tools(org_id)],
             "note": ("Outward tools (send_email, publish_page, publish_site, provision_site) "
                      "need a gate node before them or the graph is refused. Approved "

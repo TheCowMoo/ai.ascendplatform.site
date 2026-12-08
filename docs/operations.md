@@ -315,6 +315,22 @@ fast their pages are.
 - The scheduler queues a `social_sync` job every 3 hours per client with due scheduled
   posts; it reads `/posts/list` back and marks posts published, failed or cancelled.
   Clients never see the provider name; provider errors are shown to the owner only.
+- Versions: when a client asks for options, the AI can write 2-3 versions of one post
+  (`variants` on a plan item). They share a time slot; the Social posts page shows them
+  side by side. Approving or keeping one deletes the others, and "Approve and schedule
+  all" skips slots that still have versions to choose from.
+
+### AI images and video
+
+- `generate_image` (the `GEMINI_IMAGE_MODEL`) and `generate_video` (Veo,
+  `GEMINI_VIDEO_MODEL`, default `veo-3.0-fast-generate-001`) save into the client's
+  Images with alt text and the prompt as the description. They can then be used on social
+  posts (`media_ids`), pages and emails. Both need `GEMINI_API_KEY` and live actions;
+  in dry-run nothing is generated (it costs money).
+- A clip takes one to five minutes; `VIDEO_TIMEOUT_SECONDS` (default 420) caps the
+  wait. Usage is metered per image (`image` rate) and per second of video (add a `video`
+  row to the rate card, dollars per second; a clip is counted as 8 seconds).
+- Media links in posts and emails need `PLATFORM_URL` to be a public https address.
 
 ### One-click Google setup
 

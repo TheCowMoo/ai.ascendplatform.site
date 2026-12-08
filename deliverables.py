@@ -97,7 +97,8 @@ def out(row, include_content=True):
         # A list of 200 drafts should not carry 200 full documents. The editor and
         # preview fetch the one row they need from /api/deliverables/<id>.
         item.pop("content", None)
-    for key in ("summary", "url", "slug", "recipients", "send_result"):
+    for key in ("summary", "url", "slug", "recipients", "send_result", "variant_group",
+                "variant_label"):
         item[key] = item.get(key) or ""
     # Internal scheduler bookkeeping; the card shows send_at and send_result.
     item.pop("send_claimed_at", None)
@@ -107,7 +108,8 @@ def out(row, include_content=True):
 # The list projection: everything the cards use, without the document body.
 _LIST_COLUMNS = (
     "id, org_id, site_id, kind, title, slug, status, summary, url, job_id, "
-    "created_by, created_at, updated_at, send_at, recipients, send_result"
+    "created_by, created_at, updated_at, send_at, recipients, send_result, "
+    "variant_group, variant_label"
 )
 
 
@@ -471,6 +473,130 @@ def delete_deliverable(deliverable_id):
                      (deliverable_id,))
         conn.execute("DELETE FROM deliverables WHERE id = ?", (deliverable_id,))
     return True
+
+
+# ---------------------------------------------------------------------------
+# Versions to choose from (A/B/C)
+# ---------------------------------------------------------------------------
+# Not the same thing as ``versions()`` above, which is the undo history of one draft.
+# These are alternatives written side by side: the first draft (the "base") names the
+# group as ``d<id>`` and keeps the result, so its id, slug, site and publish history
+# survive whichever version the client keeps.
+MAX_VARIANTS = 4
+VARIANT_LABELS = "ABCD"
+
+
+def variant_label(value):
+    """``"B"`` from ``"b"``, ``"Version B"`` or ``2``; ``""`` when it is not a label."""
+    text = str(value or "").strip().upper()
+    if text.isdigit() and 1 <= int(text) <= MAX_VARIANTS:
+        return VARIANT_LABELS[int(text) - 1]
+    text = re.sub(r"^(VERSION|VARIANT|OPTION)\s*", "", text).strip()
+    return text if len(text) == 1 and text in VARIANT_LABELS else ""
+
+
+def _variant_base_id(group):
+    match = re.match(r"^d(\d+)$", str(group or ""))
+    return int(match.group(1)) if match else 0
+
+
+def variant_siblings(item):
+    """Every version in ``item``'s group (itself included), by label; [] when none."""
+    group = (item or {}).get("variant_group") or ""
+    if not group:
+        return []
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT " + _LIST_COLUMNS + " FROM deliverables WHERE variant_group = ? "
+            "AND (org_id = ? OR (org_id IS NULL AND ? IS NULL)) "
+            "ORDER BY variant_label, id",
+            (group, item.get("org_id"), item.get("org_id"))).fetchall()
+    return [out(row, include_content=False) for row in rows]
+
+
+def _set_variant(deliverable_id, group, label):
+    with get_connection() as conn:
+        conn.execute("UPDATE deliverables SET variant_group = ?, variant_label = ? "
+                     "WHERE id = ?", (group, label, deliverable_id))
+
+
+def mark_first_variant(item, label=""):
+    """Make ``item`` version A (or ``label``) of its own group, if it has none yet."""
+    if not item or item.get("variant_group"):
+        return item
+    _set_variant(item["id"], "d%d" % item["id"], variant_label(label) or "A")
+    return get_deliverable(item["id"])
+
+
+def save_variant(base, data, label="", created_by=None):
+    """Create or update one version of ``base``. Returns ``(item, created)``.
+
+    ``data`` carries content, summary, title and job_id. The same label twice updates
+    that version instead of adding another, so a retry does not pile up copies.
+    """
+    if not base:
+        raise DeliverableError("The draft to add a version to was not found.")
+    base = mark_first_variant(base)
+    group = base["variant_group"]
+    siblings = variant_siblings(base)
+    taken = {row["variant_label"]: row for row in siblings}
+    label = variant_label(label)
+    if not label:
+        label = next((ch for ch in VARIANT_LABELS if ch not in taken), "")
+    if label in taken:
+        changes = {"content": data.get("content") or "", "job_id": data.get("job_id")}
+        if data.get("summary"):
+            changes["summary"] = data["summary"]
+        return update_deliverable(taken[label]["id"], changes), False
+    if not label or len(siblings) >= MAX_VARIANTS:
+        raise DeliverableError(
+            "This draft already has %d versions. Ask the client to keep one first, or "
+            "update an existing version by its letter." % len(siblings))
+    slug = base.get("slug") or ""
+    item = create_deliverable({
+        "kind": base["kind"],
+        "title": (data.get("title") or base.get("title") or "").strip() or base["title"],
+        "slug": ("%s-v-%s" % (slug, label.lower())) if slug else "",
+        "content": data.get("content") or "",
+        "summary": data.get("summary") or "",
+        "status": "draft",
+        "job_id": data.get("job_id"),
+        "site_id": base.get("site_id"),
+    }, org_id=base.get("org_id"), created_by=created_by)
+    _set_variant(item["id"], group, label)
+    return get_deliverable(item["id"]), True
+
+
+def keep_variant(deliverable_id):
+    """Keep this version and remove the others. Returns the draft that holds it.
+
+    The base row survives: when another version is kept, its content and summary are
+    copied onto the base (recorded in the undo history like any edit) and the copy is
+    removed. A draft with no versions is returned unchanged.
+    """
+    chosen = get_deliverable(deliverable_id)
+    if not chosen:
+        raise DeliverableError("Draft not found.")
+    siblings = variant_siblings(chosen)
+    if not siblings:
+        return chosen
+    base_id = _variant_base_id(chosen["variant_group"])
+    base = next((row for row in siblings if row["id"] == base_id), None)
+    keeper = chosen
+    if base and base["id"] != chosen["id"]:
+        keeper = update_deliverable(base["id"], {
+            "content": chosen.get("content") or "",
+            "summary": chosen.get("summary") or base.get("summary") or "",
+        })
+    for row in siblings:
+        if row["id"] != keeper["id"]:
+            delete_deliverable(row["id"])
+    if keeper.get("slug"):
+        plain = re.sub(r"-v-[a-d]$", "", keeper["slug"])
+        if plain != keeper["slug"]:
+            update_deliverable(keeper["id"], {"slug": plain})
+    _set_variant(keeper["id"], "", "")
+    return get_deliverable(keeper["id"])
 
 
 # ---------------------------------------------------------------------------

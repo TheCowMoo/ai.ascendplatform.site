@@ -233,6 +233,18 @@ def record_image(org_id=None, user_id=None, count=1, provider="gemini",
     return event_id
 
 
+def record_video(org_id=None, user_id=None, seconds=0, provider="gemini",
+                 model="", label="video"):
+    """Record generated video seconds. The rate card prices video per second."""
+    where = _context(org_id, user_id, None)
+    credits_milli, rate = rates.price_unit(provider, model, "video", seconds)
+    event_id = _insert_event(
+        "video", provider, model, "", label, {}, seconds, "seconds", "raw",
+        credits_milli, rate, where["org_id"], where["user_id"], where["job_id"])
+    _charge(where["org_id"], credits_milli, label)
+    return event_id
+
+
 # ---------------------------------------------------------------------------
 # The ledger
 # ---------------------------------------------------------------------------

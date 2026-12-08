@@ -30,6 +30,11 @@ DESCRIPTION = (
     "For a second website page, pass slug='about' (and site_id when known) so it is a "
     "sibling page, not an overwrite of the page on the canvas. "
     "It is always saved as a draft - the user decides when to publish or send. "
+    "Versions to choose from: when the user asks for options, versions, variants or "
+    "an A/B test, save the first one with variant='A', then each other one with "
+    "variant='B' (then 'C') and variant_of=<the id the first save returned>. Make them "
+    "genuinely different (angle, headline, layout or offer), not reworded copies. The "
+    "client compares them side by side and keeps one. "
     "Not for social media posts: use save_social_plan, which saves them for scheduling "
     "and previews each one as it looks on Facebook, Instagram and so on."
 )
@@ -147,7 +152,8 @@ def _draft_from_this_job(job_id, org_id, kind, title):
 def _build_save_deliverable(emit, job_id=None):
     async def save_deliverable(kind: str, title: str, content: str = "", summary: str = "",
                                deliverable_id: int = 0, slug: str = "",
-                               site_id: int = 0) -> str:
+                               site_id: int = 0, variant: str = "",
+                               variant_of: int = 0) -> str:
         """Save content you have written as a draft the user can open in the console.
 
         For an additional page on the same site, pass a distinct ``slug`` (for example
@@ -202,6 +208,16 @@ def _build_save_deliverable(emit, job_id=None):
                  % (deliverables_service.TABS.get(requested, "Library"),
                     requested, model_kind or "unspecified"))
         kind = requested or model_kind
+        label = deliverables_service.variant_label(variant)
+        if variant and not label:
+            return "Nothing was saved: variant is a letter from A to D."
+        try:
+            variant_base = int(variant_of or 0)
+        except (TypeError, ValueError):
+            return "Nothing was saved: variant_of must be the id of the first version."
+        if variant_base:
+            return _save_variant(emit, job_id, org_id, requester, variant_base, label,
+                                 title, content, summary)
         wanted_slug = ""
         raw_slug = str(slug or "").strip().strip("/")
         if raw_slug.lower().endswith(".html"):
@@ -286,16 +302,46 @@ def _build_save_deliverable(emit, job_id=None):
                 emit("tool", "tool_error", "save_deliverable: " + message)
             return message
 
+        if label and not item.get("variant_group"):
+            item = deliverables_service.mark_first_variant(item, label)
         tab = deliverables_service.TABS.get(item["kind"], "Library")
         message = (
             "%s %s '%s' as draft #%s (%d characters). It is in the %s tab."
             % (verb, item["kind"], item["title"], item["id"], len(item["content"] or ""), tab)
         )
+        if item.get("variant_label"):
+            message += (" This is version %s; save the others with variant_of=%s."
+                        % (item["variant_label"], item["id"]))
         if emit is not None:
             emit("tool", "tool_result", "save_deliverable: " + message)
         return message
 
     return save_deliverable
+
+
+def _save_variant(emit, job_id, org_id, requester, base_id, label, title, content,
+                  summary):
+    """Save one more version of draft ``base_id`` (never another client's)."""
+    base = deliverables_service.get_deliverable(base_id)
+    if not base or base.get("org_id") != org_id:
+        return "Nothing was saved: draft #%s does not belong to this client." % base_id
+    try:
+        item, created = deliverables_service.save_variant(
+            base, {"title": title, "content": content, "summary": summary,
+                   "job_id": job_id}, label, created_by=requester)
+    except deliverables_service.DeliverableError as exc:
+        message = "Could not save: %s" % exc
+        if emit is not None:
+            emit("tool", "tool_error", "save_deliverable: " + message)
+        return message
+    count = len(deliverables_service.variant_siblings(item))
+    message = ("%s version %s of '%s' as draft #%s. There are %d versions; the client "
+               "compares them on the canvas and keeps one."
+               % ("Saved" if created else "Updated", item["variant_label"],
+                  base["title"], item["id"], count))
+    if emit is not None:
+        emit("tool", "tool_result", "save_deliverable: " + message)
+    return message
 
 
 MAX_READ_CHARS = 200_000

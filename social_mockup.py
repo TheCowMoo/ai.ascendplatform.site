@@ -241,6 +241,8 @@ def document(title, posts, names, zone_name="", locals_=None):
         label = "%s &middot; %s%s" % (
             _e(LABELS.get(network, network)), _e(("%s, %s" % (day, time)) if day else ""),
             (" " + _e(zone_name)) if zone_name and day else "")
+        if post.get("variant_label"):
+            label += " &middot; Version %s" % _e(post["variant_label"])
         status = STATUS.get(post.get("status"), post.get("status") or "")
         blocks.append(
             '<section class="smock-slot"><div class="smock-label"><span>%s</span>'

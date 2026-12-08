@@ -28,7 +28,7 @@ CREDITS_PER_USD = 1000
 MILLI_PER_CREDIT = 1000
 MILLI_PER_USD = CREDITS_PER_USD * MILLI_PER_CREDIT
 
-KINDS = ("model", "voice", "image")
+KINDS = ("model", "voice", "image", "video")
 
 FIELDS = ("input_per_1m", "cached_input_per_1m", "cache_write_per_1m",
           "output_per_1m", "per_unit", "note")
@@ -155,7 +155,10 @@ def price_model(provider, model, split):
 
 
 def price_unit(provider, model, kind, quantity):
-    """``(milli_credits, rate)`` for voice seconds or images."""
+    """``(milli_credits, rate)`` for voice seconds, images or video seconds.
+
+    Voice is priced per minute, images per image and video per second.
+    """
     rate = rate_for(provider, model, kind)
     if not rate:
         return None, None
