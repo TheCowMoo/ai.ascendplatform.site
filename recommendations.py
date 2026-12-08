@@ -413,6 +413,98 @@ def candidates(signals):
     return out[:MAX_CANDIDATES]
 
 
+def _idea(key, source, title, why, prompt, href):
+    return {"key": key[:80], "source": source, "title": " ".join(title.split())[:120],
+            "why": " ".join(why.split())[:320], "prompt": " ".join(prompt.split())[:500],
+            "href": href}
+
+
+def stat_ideas(org_id, limit=4):
+    """Content ideas drawn from the client's own numbers, for Studio and the stats pages.
+
+    Every idea names the number behind it. ``has_data`` is False when nothing has been
+    collected yet (no Search Console numbers, no visits, no speed check); the browser
+    then shows its own labelled sample ideas, which never come from or reach the server.
+    """
+    out = {"ideas": [], "has_data": False}
+    if org_id is None:
+        return out
+    ideas = []
+    try:
+        import search_presence
+
+        metrics = (search_presence.get_site(org_id) or {}).get("metrics") or {}
+        if metrics.get("totals"):
+            out["has_data"] = True
+        for row in (metrics.get("opportunities") or [])[:2]:
+            query = str(row.get("query") or "").strip()
+            if not query:
+                continue
+            ideas.append(_idea(
+                "search:" + query, "Google search", "Write a page for “%s”" % query,
+                "Seen %s times on Google, around position %s. A page written for this "
+                "search can reach page one." % (row.get("impressions", 0),
+                                                row.get("position", 0)),
+                "Write a website page or blog post that answers the search “%s” for my "
+                "business." % query, "#/app/seo"))
+        for row in (metrics.get("slipping") or [])[:1]:
+            query = str(row.get("query") or "").strip()
+            if query:
+                ideas.append(_idea(
+                    "slipping:" + query, "Google search", "Win back “%s”" % query,
+                    "Visits from this search fell from %s to %s." % (
+                        row.get("clicks_before", 0), row.get("clicks_now", 0)),
+                    "Refresh the page that answers the search “%s” so it wins its visits "
+                    "back." % query, "#/app/seo"))
+    except Exception:
+        pass
+    try:
+        import review
+
+        brief = review.brief(org_id, days=7)
+        now, before = brief.get("current") or {}, brief.get("previous") or {}
+        if now.get("pageviews") or now.get("sessions"):
+            out["has_data"] = True
+        pages = [p for p in (now.get("top_pages") or []) if p.get("path") not in ("", "/")]
+        if pages:
+            page = pages[0]
+            ideas.append(_idea(
+                "page:" + page["path"], "Analytics", "Build on your %s page" % page["path"],
+                "One of your most visited pages (%d views this week). A follow-up post "
+                "linked from it keeps visitors reading." % page["views"],
+                "Write a blog post that follows on from my %s page and links back to it."
+                % page["path"], "#/app/analytics"))
+        was, is_now = before.get("sessions") or 0, now.get("sessions") or 0
+        if was >= 20 and is_now < was * 0.8:
+            ideas.append(_idea(
+                "visits_down", "Analytics", "Bring visitors back",
+                "Visits fell from %d to %d compared with the week before." % (was, is_now),
+                "Write an email and a social post that bring past visitors back to my "
+                "website.", "#/app/analytics"))
+    except Exception:
+        pass
+    try:
+        import search_presence
+
+        checks = [c for c in search_presence.latest_checks(org_id, limit=10)
+                  if c.get("strategy") == "mobile" and c.get("performance") is not None]
+        if checks:
+            out["has_data"] = True
+        slow = sorted((c for c in checks if c["performance"] < 70),
+                      key=lambda c: c["performance"])
+        for check in slow[:1]:
+            ideas.append(_idea(
+                "speed:" + check["url"], "Website speed", "Speed up %s" % check["url"],
+                "Google scored it %s out of 100 for speed on phones. Faster pages keep "
+                "more visitors." % check["performance"],
+                "Check the speed of %s and fix the biggest problems." % check["url"],
+                "#/app/seo"))
+    except Exception:
+        pass
+    out["ideas"] = ideas[:max(1, int(limit))]
+    return out
+
+
 def _preserve(old_cards, new_cards):
     old = {item.get("key"): item for item in (old_cards or [])}
     result = []

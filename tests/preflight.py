@@ -63,6 +63,7 @@ FAST_SUITES = (
     "test_search_presence",
     "test_social_planner",
     "test_sample_data",
+    "test_stat_ideas",
     "test_google_setup",
     "test_analytics_consent",
     "test_provider_probe",

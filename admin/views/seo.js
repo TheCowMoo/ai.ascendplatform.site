@@ -11,7 +11,8 @@
       state = shell.state, canAdmin = shell.canAdmin, isOwner = shell.isOwner,
       shortTime = shell.shortTime, askAgencyButton = shell.askAgencyButton,
       openStudioWithPrompt = shell.openStudioWithPrompt,
-      sampleBlock = shell.sampleBlock, sampleBusinessName = shell.sampleBusinessName;
+      sampleBlock = shell.sampleBlock, sampleBusinessName = shell.sampleBusinessName,
+      ideasPanel = shell.ideasPanel;
 
     function button(label, cls, onclick) {
       var b = el('button', cls || 'btn btn-ghost', label);
@@ -205,6 +206,9 @@
           [name, 128, 690, 1.4], [name + ' opening hours', 54, 410, 2.1],
           ['services near me', 41, 1240, 11.4], [name + ' reviews', 29, 260, 3.8]]));
         box.appendChild(top);
+        box.appendChild(ideasPanel(null, function (prompt) {
+          openStudioWithPrompt(prompt, false);
+        }, { sample: true, title: 'What your AI team would suggest' }));
         return box;
       }
 

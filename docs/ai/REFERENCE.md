@@ -187,6 +187,14 @@ cannot edit or complete it.
   `sampleBlock` and lives only in the browser, so the AI never reads it. Real data
   replaces it (a real speed check removes it at once). `tests/test_sample_data.py` pins
   this.
+- Ideas from the numbers: `recommendations.stat_ideas` turns a client's own statistics
+  into content ideas that each name their number. The sources are Search Console
+  opportunities and slipping searches, the most visited page, a drop in visits and a
+  slow page. They are served by `GET /api/ideas/stats` (`routes/ideas.py`, session
+  client only). `ideasPanel` in `admin/admin.js` shows them in Studio's welcome, where a
+  click fills the composer, and on Analytics. With nothing collected
+  (`has_data: False`) it shows the labelled `SAMPLE_IDEAS` instead; those live only in
+  the browser. `tests/test_stat_ideas.py` pins this.
 - `social_mockup.py` — the one renderer for social post previews: each post drawn as it
   looks on its network (Facebook, Instagram, LinkedIn, X/Threads/Bluesky, TikTok, Google
   Business, Pinterest, YouTube), static escaped HTML/CSS with no script. `document()` is

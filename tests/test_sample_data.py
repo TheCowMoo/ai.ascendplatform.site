@@ -81,6 +81,24 @@ def main():
     paint = function_body(seo, "paint")
     check("a real speed check removes the sample", "sample.remove()" in paint, True)
 
+    panel = function_body(console, "ideasPanel")
+    check("sample ideas carry the Sample label",
+          '<span class="sample-tag">Sample</span>' in panel and
+          "var sample = opts.sample || !real.length;" in panel, True)
+    check("the analytics sample includes what the AI would suggest",
+          "ideasPanel(null" in function_body(function_body(console, "viewAnalytics"),
+                                             "sampleAnalytics"), True)
+    check("the search sample includes what the AI would suggest",
+          "ideasPanel(null" in function_body(seo, "sampleSearch"), True)
+    studio = function_body(console, "addStatIdeas")
+    check("Studio shows ideas from the numbers, filling the composer only",
+          ("loadStatIdeas()" in studio, "box.value = prompt;" in studio,
+           "submit" in studio), (True, True, False))
+    welcome = function_body(console, "welcome")
+    check("both Studio welcomes show them, never while editing a draft",
+          (welcome.count("addStatIdeas(card)"), "if (!editing) addStatIdeas(card);" in welcome),
+          (2, True))
+
     leaked = []
     for name in os.listdir(ROOT):
         if name.endswith(".py"):

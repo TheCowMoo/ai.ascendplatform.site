@@ -8049,13 +8049,75 @@
     return (state.user && state.user.org && state.user.org.name) || 'your business';
   }
 
+  // ---------- Ideas from the numbers ----------
+  // GET /api/ideas/stats turns the client's own statistics into content ideas, each
+  // naming the number behind it. With nothing collected yet the panel shows these
+  // labelled samples (they match the sample statistics on Analytics and Google search).
+  // Samples live only here: they are never sent to or read by the AI as facts.
+  var SAMPLE_IDEAS = [
+    { source: 'Google search', title: 'Write a page for “services near me”',
+      why: 'Seen 1240 times on Google, around position 11.4. A page written for this ' +
+        'search can reach page one.',
+      prompt: 'Write a website page that answers the search “services near me” ' +
+        'for my business.' },
+    { source: 'Analytics', title: 'Build on your /services page',
+      why: 'One of your most visited pages (860 views this week). A follow-up post ' +
+        'linked from it keeps visitors reading.',
+      prompt: 'Write a blog post that follows on from my services page and links back ' +
+        'to it.' },
+    { source: 'Analytics', title: 'Turn Facebook visitors into enquiries',
+      why: '14% of your visitors come from Facebook. Posts that link to one clear offer ' +
+        'bring more of them in.',
+      prompt: 'Plan two weeks of Facebook posts that link to an offer page on my ' +
+        'website.' },
+    { source: 'Website speed', title: 'Make your images smaller',
+      why: 'The speed check says smaller images would show the page 0.4 s sooner.',
+      prompt: 'Check my website speed and make the images smaller.' }
+  ];
+
+  function loadStatIdeas() {
+    return api('GET', '/api/ideas/stats')
+      .catch(function () { return { ideas: [], has_data: false }; });
+  }
+
+  // A list of ideas; ``onPick(prompt)`` decides what a click does (fill the composer,
+  // or open Studio with it). Real ideas when there are any, otherwise labelled samples.
+  function ideasPanel(data, onPick, opts) {
+    opts = opts || {};
+    var real = (data && data.ideas) || [];
+    var sample = opts.sample || !real.length;
+    var ideas = (sample ? SAMPLE_IDEAS : real).slice(0, opts.limit || 3);
+    var box = el('div', 'ideas-panel' + (sample ? ' is-sample' : ''));
+    var head = el('div', 'ideas-head');
+    head.innerHTML = '<strong>' + esc(opts.title || 'Ideas from your numbers') + '</strong>' +
+      (sample ? '<span class="sample-tag">Sample</span>' : '');
+    box.appendChild(head);
+    if (sample && !opts.sample) {
+      box.appendChild(el('p', 'fine-print', data && data.has_data
+        ? 'Nothing in your numbers needs action right now. These are examples of what ' +
+          'shows up here.'
+        : 'Examples of what your AI team suggests once your website and Google numbers ' +
+          'come in.'));
+    }
+    ideas.forEach(function (idea) {
+      var row = el('button', 'idea-row');
+      row.type = 'button';
+      row.innerHTML = '<span class="idea-source">' + esc(idea.source) + '</span>' +
+        '<span class="idea-title">' + esc(idea.title) + '</span>' +
+        '<span class="idea-why">' + esc(idea.why) + '</span>';
+      row.onclick = function () { onPick(idea.prompt, idea); };
+      box.appendChild(row);
+    });
+    return box;
+  }
+
   // ---------- Workspace: Google search (Search Console and page speed) ----------
   // Lives in admin/views/seo.js (loaded before this file).
   var viewSeo = window.AscendViews.seo({
     api: api, el: el, esc: esc, toast: toast, state: state, canAdmin: canAdmin,
     isOwner: isOwner, shortTime: shortTime, askAgencyButton: askAgencyButton,
     openStudioWithPrompt: openStudioWithPrompt, sampleBlock: sampleBlock,
-    sampleBusinessName: sampleBusinessName
+    sampleBusinessName: sampleBusinessName, ideasPanel: ideasPanel
   }).viewSeo;
 
   // ---------- Workspace: Social posts (AI-planned calendar and scheduling) ----------
@@ -9914,6 +9976,9 @@
       split.appendChild(rankCard('Where visitors come from', [['Google search', 46],
         ['Typed your address', 24], ['Facebook', 14], ['Instagram', 9], ['Other', 7]], '%'));
       box.appendChild(split);
+      box.appendChild(ideasPanel(null, function (prompt) {
+        openStudioWithPrompt(prompt, false);
+      }, { sample: true, title: 'What your AI team would suggest' }));
       return box;
     }
 
@@ -9946,6 +10011,16 @@
         grid.appendChild(card('Visits', now.sessions, change.sessions));
         grid.appendChild(card('Website errors', now.errors, change.errors));
         body.appendChild(grid);
+        var ideaSlot = el('div');
+        body.appendChild(ideaSlot);
+        loadStatIdeas().then(function (data) {
+          if (!ideaSlot.isConnected || !(data.ideas || []).length) return;
+          var cardBox = el('div', 'panel-card');
+          cardBox.appendChild(ideasPanel(data, function (prompt) {
+            openStudioWithPrompt(prompt, false);
+          }, { title: 'What your AI team suggests' }));
+          ideaSlot.appendChild(cardBox);
+        });
         var measured = (d.sources || []).map(sourceLabel).join(', ');
         body.appendChild(el('p', 'fine-print',
           'Measured from ' + (measured || 'no connected source') +
@@ -10630,6 +10705,7 @@
             again.appendChild(link);
           });
         }).catch(function () { /* the cards are enough */ });
+        addStatIdeas(card);
         thread.appendChild(card);
         return;
       }
@@ -10645,7 +10721,23 @@
         });
       }
       card.appendChild(chips);
+      if (!editing) addStatIdeas(card);
       thread.appendChild(card);
+    }
+
+    // Ideas from the client's statistics under the starting points: what to make next
+    // because of what the numbers say. A click only fills the composer.
+    function addStatIdeas(card) {
+      var slot = el('div', 'studio-ideas');
+      card.appendChild(slot);
+      loadStatIdeas().then(function (data) {
+        if (!slot.isConnected || activeArtifact) return;
+        slot.appendChild(ideasPanel(data, function (prompt) {
+          box.value = prompt;
+          box.focus();
+          try { box.setSelectionRange(box.value.length, box.value.length); } catch (e) { /* old browser */ }
+        }));
+      });
     }
 
     function renderMessages(messages) {

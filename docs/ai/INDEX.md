@@ -143,6 +143,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/google-listing/sync` | client_admin | `google_listing_sync` | `routes/google_listing.py` |
 | GET | `/api/health` | public | `health` | `app.py` |
 | POST | `/api/help/request` | login | `help_request` | `routes/help.py` |
+| GET | `/api/ideas/stats` | login | `stat_ideas` | `routes/ideas.py` |
 | GET | `/api/invites` | client_admin | `list_invites` | `app.py` |
 | POST | `/api/invites` | client_admin | `create_invite` | `app.py` |
 | POST | `/api/invites/<int:invite_id>/resend` | client_admin | `resend_invite` | `app.py` |
@@ -477,6 +478,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_search_presence`
 - `test_social_planner`
 - `test_sample_data`
+- `test_stat_ideas`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -615,6 +617,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_site_validation`
 - `test_social_planner`
 - `test_sse_auth`
+- `test_stat_ideas`
 - `test_suggestions`
 - `test_usage`
 - `test_user_management`
