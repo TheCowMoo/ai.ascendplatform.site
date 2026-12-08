@@ -366,6 +366,16 @@ a secret, token or provider key into a URL, log line or client-facing error.
 
 `admin/admin.js` is a no-build SPA:
 
+- Phones (360-390px wide) are a supported screen. The shared rules are in the "Phones"
+  block at the end of `admin/admin.css`:
+  - Form fields are 16px, so an iPhone does not zoom in.
+  - `table.table` becomes one card per row. `stackTables()` in `admin.js` labels every
+    cell from its column header through a MutationObserver, so a new table needs no
+    extra code; add `no-stack` to opt out.
+  - Auto-fill grids use `minmax(min(Npx, 100%), 1fr)`.
+  - Popups scroll inside `.modal-backdrop`.
+  - Buttons wrap, and number tiles sit two to a row.
+  - `tests/test_mobile_layout.py` pins these.
 - `AREAS.app` and `AREAS.platform` define nav groups and leaves. Everyone gets the
   grouped workspace nav (Studio, Home, Website, Content, Leads, Account; the active group
   open). Website is one destination: a client's old `#/app/domains` list link redirects

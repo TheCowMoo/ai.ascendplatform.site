@@ -190,7 +190,65 @@
       nav.appendChild(link);
     });
     wrap.appendChild(nav);
+    // On a phone the strip scrolls sideways: bring the current tab into view (it was
+    // cut off at the edge on Settings) and fade the edge while more tabs are hidden.
+    function markMore() {
+      nav.classList.toggle('has-more',
+        nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+    }
+    nav.addEventListener('scroll', markMore, { passive: true });
+    requestAnimationFrame(function () {
+      var active = nav.querySelector('.section-tab.active');
+      if (active && nav.scrollWidth > nav.clientWidth) {
+        nav.scrollLeft = Math.max(0, active.offsetLeft - nav.offsetLeft - 24);
+      }
+      markMore();
+    });
     return wrap;
+  }
+
+  // Phones show a table as one card per row (admin.css, table.table.stack). Every cell
+  // carries its column name as data-label so the card can say what each value is; the
+  // first named column is the card's title and unnamed ones (the row's buttons) span the
+  // card. Done once here for every table, including rows a view re-renders later.
+  var stackQueued = false;
+  function stackTables() {
+    stackQueued = false;
+    var tables = document.querySelectorAll('table.table');
+    Array.prototype.forEach.call(tables, function (table) {
+      if (table.classList.contains('no-stack')) return;
+      var heads = table.querySelectorAll('thead th');
+      if (!heads.length) return;
+      var labels = Array.prototype.map.call(heads, function (th) {
+        return (th.textContent || '').trim();
+      });
+      table.classList.add('stack');
+      Array.prototype.forEach.call(table.querySelectorAll('tbody tr'), function (tr) {
+        var cells = tr.cells;
+        if (!cells.length || cells[0].hasAttribute('data-label')) return;
+        var column = 0;
+        var titled = false;
+        Array.prototype.forEach.call(cells, function (td) {
+          var span = td.colSpan || 1;
+          var label = span > 1 ? '' : (labels[column] || '');
+          td.setAttribute('data-label', label);
+          if (!label) td.classList.add('stack-wide');
+          else if (!titled && !td.classList.contains('check')) {
+            td.classList.add('stack-title');
+            titled = true;
+          }
+          column += span;
+        });
+      });
+    });
+  }
+  // typeof guards: the nav test harness evaluates this file without a browser.
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    new MutationObserver(function () {
+      if (stackQueued) return;
+      stackQueued = true;
+      requestAnimationFrame(stackTables);
+    }).observe(document.documentElement, { childList: true, subtree: true });
   }
 
   function visibleChildren(item) {
@@ -10461,7 +10519,9 @@
     canvasHead.appendChild(tabs);
 
     var tools = el('div', 'studio-tools');
-    var widthToggle = el('button', 'btn btn-ghost btn-sm', simple ? 'Phone view' : 'Mobile');
+    // On a phone the preview already is the phone view, so the toggle hides there.
+    var widthToggle = el('button', 'btn btn-ghost btn-sm studio-width-toggle',
+      simple ? 'Phone view' : 'Mobile');
     var refresh = el('button', 'btn btn-ghost btn-sm', 'Refresh');
     var openFull = el('button', 'btn btn-ghost btn-sm', simple ? 'Full screen' : 'Open full');
     if (simple) refresh.hidden = true;

@@ -191,7 +191,7 @@ a:hover { color: var(--accent-700); }
   background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-md); box-shadow: var(--shadow-1);
 }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(272px, 100%), 1fr)); gap: 16px; }
 .bot-card {
   padding: 18px; display: flex; flex-direction: column; gap: 14px;
   transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
@@ -299,7 +299,7 @@ input[type=color] {
 .chip-input .search-input { flex: 1; min-width: 220px; }
 
 /* ---------- Stats ---------- */
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr)); gap: 16px; margin-bottom: 24px; }
 .stat-card { padding: 18px 20px; }
 .stat-value { font-size: var(--fs-display); font-weight: 650; letter-spacing: -0.03em; color: var(--ink-900); font-variant-numeric: tabular-nums; }
 .stat-label { color: var(--ink-400); font-size: var(--fs-micro); margin-top: 6px; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
@@ -446,13 +446,16 @@ input[type=color] {
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 100; padding: 24px;
   display: flex; align-items: center; justify-content: center;
+  /* A popup taller than the screen (a short phone, or the keyboard open) scrolls
+     instead of losing its top and its Save button off the edges. */
+  overflow-y: auto; overscroll-behavior: contain;
   background: rgba(11, 17, 32, .45);
   backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
 }
 .modal {
   background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-md); box-shadow: var(--shadow-2);
-  width: 100%; max-width: 560px; padding: 26px;
+  width: 100%; max-width: 560px; padding: 26px; margin: auto;
 }
 .modal h3 { margin-bottom: 16px; font-size: 17px; letter-spacing: -0.015em; }
 .modal code {
@@ -1640,7 +1643,7 @@ body.graph-full { overflow: hidden; }
 .media-search { max-width: 320px; }
 .media-filter { width: auto; min-width: 150px; }
 .media-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 16px;
 }
 .media-grid .empty-state { grid-column: 1 / -1; }
@@ -2076,7 +2079,7 @@ textarea.build-input { min-height: 92px; resize: vertical; }
 .sample-block > .panel-card, .sample-block .panel-card.mt { margin-top: 0; }
 .sample-note { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink-500); }
 .sample-tag { flex: none; background: var(--accent-50); color: var(--accent-700); border: 1px solid #c7d2fe; border-radius: var(--r-4); padding: 2px 10px; font-size: var(--t-1); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.sample-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s-3); }
+.sample-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--s-3); }
 .usage-warning { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--danger-50); color: var(--danger-700); font-size: var(--fs-sm); font-weight: 600; }
 .studio-recent { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
 .studio-recent-item {
@@ -2347,7 +2350,7 @@ body.wt-active .assist-sheet { display: none; }
 .social-bar h3 { margin: 0; }
 .social-bar-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .social-day { margin: var(--s-5) 0 var(--s-2); color: var(--ink-3); font-size: var(--t-3); }
-.social-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s-3); align-items: start; }
+.social-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: var(--s-3); align-items: start; }
 .social-mockup { background: #eef0f3; border-radius: var(--r-2); padding: var(--s-2); display: flex; justify-content: center; }
 .social-mockup .smock { width: 100%; }
 .social-post { display: flex; flex-direction: column; gap: var(--s-2); }
@@ -2399,4 +2402,90 @@ body.wt-active .assist-sheet { display: none; }
   padding: var(--s-2); background: var(--raised);
 }
 .social-versions-head { font-size: var(--fs-sm); font-weight: 600; color: var(--accent-700); margin-bottom: var(--s-2); }
-.social-versions-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s-3); align-items: start; }
+.social-versions-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--s-3); align-items: start; }
+
+/* ---------- Phones ----------
+   One place for the small-screen rules that cut across screens. */
+@media (max-width: 720px) {
+  /* iPhone Safari zooms into any field under 16px and stays zoomed, which made every
+     form feel broken. */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
+  select, textarea { font-size: 16px; }
+
+  /* Tables become one card per row: each value carries its column name (data-label,
+     set by stackTables in admin.js) and the row's buttons sit in plain view instead of
+     off the right edge of a sideways-scrolling table. */
+  table.table.stack { display: block; overflow: visible; min-width: 0; }
+  table.table.stack thead { display: none; }
+  table.table.stack tbody { display: block; }
+  table.table.stack tr { display: block; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+  table.table.stack tr:last-child { border-bottom: 0; }
+  table.table.stack td {
+    display: flow-root; padding: 3px 0; border: 0; text-align: right;
+    overflow-wrap: anywhere; font-size: var(--fs-body);
+  }
+  table.table.stack td::before {
+    content: attr(data-label); float: left; margin-right: 12px; max-width: 45%;
+    text-align: left; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-500);
+  }
+  table.table.stack td.stack-title,
+  table.table.stack td.stack-wide { text-align: left; }
+  table.table.stack td.stack-title::before,
+  table.table.stack td.stack-wide::before { content: none; }
+  table.table.stack td.stack-title { font-weight: 600; color: var(--ink-900); padding-bottom: 6px; }
+  table.table.stack td.stack-wide:empty { display: none; }
+  table.table.stack td.stack-wide { padding-top: 8px; }
+  table.table.stack td.row-actions {
+    display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center;
+    gap: 6px; text-align: left; padding-top: 8px;
+  }
+  table.table.stack td.row-actions::before { content: none; }
+  /* The buttons now sit on the left, so their "..." menu opens rightwards. */
+  table.table.stack .row-menu-list { right: auto; left: 0; }
+  table.table.stack td.stack-wide .btn,
+  table.table.stack td.row-actions .btn { min-height: 40px; }
+
+  /* The tabs along the top scroll sideways; the fade says there are more. */
+  .section-tabs.has-more {
+    -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent);
+    mask-image: linear-gradient(90deg, #000 82%, transparent);
+  }
+  .section-tab { white-space: nowrap; }
+}
+
+@media (max-width: 600px) {
+  /* Number tiles two to a row: four full-width tiles filled the first screen. */
+  .stats-grid, .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stats-grid > *, .kpi-grid > *,
+  body.simple-ui .stats-grid > .panel-card, body.simple-ui .kpi-grid > .panel-card { margin: 0; }
+  /* A long label ("Ask an Ascend specialist to connect them") wraps inside its card
+     instead of running past the edge. */
+  .btn { white-space: normal; max-width: 100%; text-align: center; line-height: 1.25; }
+  .btn:not(.btn-sm) { height: auto; min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  .btn-sm, body.simple-ui .btn-sm { height: auto; min-height: 34px; padding-top: 6px; padding-bottom: 6px; }
+  .stat-card, .kpi { padding: 14px; }
+  .kpi-value { font-size: 24px; margin: 6px 0 2px; }
+  .stat-value { font-size: 24px; }
+
+  .modal-backdrop { padding: 12px; }
+  .modal { padding: 20px 18px; }
+
+  /* Less card-in-card padding, so text gets the width. */
+  .studio-chat, .studio-canvas { padding: var(--s-2); }
+  .studio-width-toggle { display: none; }
+
+  .social-post-head .muted { white-space: nowrap; }
+  .social-versions { padding: 6px; }
+  .social-versions .social-post { padding: 12px; }
+  .social-mockup { padding: 4px; }
+}
+
+/* iPhone Safari counts the area under its toolbar in 100vh, so a popup sized with vh
+   hid its last button. dvh is the visible height. */
+@supports (height: 100dvh) {
+  .bug-modal { max-height: calc(100dvh - 40px); }
+  .modal-wide { max-height: 88dvh; }
+  .auto-panel { max-height: 82dvh; }
+  .bell-panel { max-height: min(520px, calc(100dvh - 80px)); }
+  .mgr-panel { max-height: 66dvh; }
+}

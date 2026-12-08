@@ -485,6 +485,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_sample_data`
 - `test_stat_ideas`
 - `test_variants_media`
+- `test_mobile_layout`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -601,6 +602,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_markup_calls`
 - `test_media_describe`
 - `test_migrations`
+- `test_mobile_layout`
 - `test_model_info`
 - `test_observability`
 - `test_onboarding_setup`
