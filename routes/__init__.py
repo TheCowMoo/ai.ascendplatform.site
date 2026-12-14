@@ -4,11 +4,11 @@
 it a ``register(app)`` function; see ``routes/bugs.py`` for the pattern.
 """
 
-from routes import (activity, bugs, google_listing, help, ideas, media_ai,
+from routes import (activity, bugs, google_files, google_listing, help, ideas, media_ai,
                     search_presence, social, variants)
 
-MODULES = (activity, bugs, google_listing, help, ideas, media_ai, search_presence,
-           social, variants)
+MODULES = (activity, bugs, google_files, google_listing, help, ideas, media_ai,
+           search_presence, social, variants)
 
 
 def register_all(app):
