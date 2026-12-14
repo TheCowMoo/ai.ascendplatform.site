@@ -947,6 +947,56 @@ oauth_connections = Table(
 
 Index("idx_oauth_connections_org", oauth_connections.c.org_id)
 
+# One person's Google Drive or Google Photos grant in one client. Kept apart from
+# oauth_connections so Analytics keeps its own scopes and callback. Every query is by
+# client AND person: Google's picker shows that person's own files, so a colleague must
+# not inherit the grant. Tokens are encrypted and have no plaintext column.
+google_connections = Table(
+    "google_connections",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("user_id", Integer, nullable=False),
+    Column("service", Text, nullable=False),  # drive | photos
+    Column("account_email", Text, nullable=False, server_default=_literal("")),
+    Column("scopes", Text, nullable=False, server_default=_literal("")),
+    Column("refresh_token_enc", Text, nullable=False, server_default=_literal("")),
+    Column("access_token_enc", Text, nullable=False, server_default=_literal("")),
+    Column("expires_at", Text),
+    Column("needs_reconnect", Integer, nullable=False, server_default=text("0")),
+    # The one open Google Photos picking session, if any.
+    Column("picker_session_id", Text, nullable=False, server_default=_literal("")),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    UniqueConstraint("org_id", "user_id", "service", name="uq_google_connections_owner"),
+)
+
+# Files a person picked in Google's picker. media_id is set once one is imported.
+google_picked_files = Table(
+    "google_picked_files",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("user_id", Integer, nullable=False),
+    Column("service", Text, nullable=False),
+    Column("external_id", Text, nullable=False),
+    Column("name", Text, nullable=False, server_default=_literal("")),
+    Column("mime", Text, nullable=False, server_default=_literal("")),
+    Column("bytes", Integer, nullable=False, server_default=text("0")),
+    Column("width", Integer),
+    Column("height", Integer),
+    Column("taken_at", Text, nullable=False, server_default=_literal("")),
+    # Google Photos only: a download address that Google expires after an hour.
+    Column("source_url", Text, nullable=False, server_default=_literal("")),
+    Column("source_ready", Integer, nullable=False, server_default=text("1")),
+    Column("source_at", Text),
+    Column("media_id", Integer),
+    _created_at(),
+    Column("updated_at", Text, nullable=False, server_default=_now_default()),
+    UniqueConstraint("org_id", "user_id", "service", "external_id",
+                     name="uq_google_picked_files_item"),
+)
+
 # GA4 metadata for one connected property. The data source is still the generic binding;
 # this table holds what the Data/Admin APIs told us about it, and the chosen GTM container.
 analytics_properties = Table(

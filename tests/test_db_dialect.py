@@ -128,6 +128,7 @@ def test_sqlite_schema():
         "ghl_object_links", "user_events", "password_resets", "bugs", "bug_events",
         "recommendation_batches", "suggestion_turns", "google_listings", "google_reviews",
         "search_console_sites", "page_speed_checks", "social_plans", "social_posts",
+        "google_connections", "google_picked_files",
     }
     assert tables == expected, tables
     print("tables:", sorted(tables))
