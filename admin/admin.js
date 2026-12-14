@@ -3347,6 +3347,12 @@
       }
       row.appendChild(right);
       if (field.help) row.appendChild(el('div', 'hint', field.help));
+      if (field.effective !== undefined) {
+        // The exact value to copy into Google Cloud, also when the box is blank.
+        var used = el('div', 'hint', field.effective ? 'In use: ' : 'Not known yet: set PLATFORM_URL.');
+        if (field.effective) used.appendChild(el('code', null, field.effective));
+        row.appendChild(used);
+      }
       card.appendChild(row);
     });
 
@@ -7783,6 +7789,7 @@
         var built = mediaUploadCard(function () { return maxBytes; }, refresh);
         uploadHint = built.hint;
         uploadHint.textContent = 'Up to ' + formatBytes(maxBytes) + '.';
+        uploadHost.appendChild(googleFiles.panel(refresh));
         uploadHost.appendChild(built.card);
       }).catch(function () {
         var built = mediaUploadCard(function () { return maxBytes; }, refresh);
@@ -8187,6 +8194,12 @@
     formModal: formModal, fmtDate: fmtDate, utcToLocalInput: utcToLocalInput,
     askAgencyButton: askAgencyButton, openStudioWithPrompt: openStudioWithPrompt
   }).viewSocial;
+
+  // ---------- Workspace: Google Drive and Google Photos on the Media page ----------
+  // Lives in admin/views/google_files.js (loaded before this file).
+  var googleFiles = window.AscendViews.googleFiles({
+    api: api, el: el, esc: esc, toast: toast, formatBytes: formatBytes
+  });
 
   // ---------- Platform: email and invitations ----------
   function viewPlatformEmail() {

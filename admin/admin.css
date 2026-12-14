@@ -1678,6 +1678,32 @@ body.graph-full { overflow: hidden; }
 .media-alt { margin: 0; font-size: var(--fs-sm); }
 .media-desc { margin: 0; font-size: var(--fs-sm); color: var(--ink-500); }
 .media-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; }
+/* Google Drive and Google Photos: connections, then the review list before saving. */
+.gfiles { margin-bottom: 18px; }
+.gfiles > p { margin: 4px 0 0; }
+.gfiles-row {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line);
+}
+.gfiles-row:first-of-type { margin-top: 12px; }
+.gfiles-text { min-width: 0; overflow-wrap: anywhere; }
+.gfiles-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gfiles-note {
+  flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  font-size: var(--fs-sm); color: var(--ink-500);
+}
+.gfiles-item { padding: 14px 0; border-top: 1px solid var(--line); }
+.gfiles-item-head {
+  display: flex; gap: 12px; align-items: center; margin-bottom: 10px; cursor: pointer;
+}
+.gfiles-item-head input { flex: none; width: auto; }
+.gfiles-thumb {
+  flex: none; width: 72px; height: 72px; object-fit: cover;
+  border-radius: var(--r-sm); background: var(--raised);
+}
+.gfiles-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.gfiles-item-note { font-size: var(--fs-sm); color: var(--ink-500); }
+.google-picker-page { max-width: 520px; margin: 48px auto; padding: 0 20px; text-align: center; }
 .media-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
 .media-form > .field { margin-bottom: 0; }
 .media-form > .field > span {

@@ -247,7 +247,9 @@ def _token_request(payload):
     if response.status >= 400 or not body.get("access_token"):
         reason = _reason(body)
         log.warning("Google token request failed: %s %s", response.status, reason)
-        if reason == "invalid_grant":
+        # unauthorized_client: the token was issued to another OAuth client, which is
+        # what happens to old connections after GOOGLE_OAUTH_CLIENT_ID changes.
+        if reason in ("invalid_grant", "unauthorized_client"):
             raise ReconnectNeeded("Google access has expired or was removed. "
                                   "Connect the account again.")
         raise GoogleFilesError("Google did not accept the sign-in. Try again.")
@@ -363,6 +365,7 @@ def service_status(org_id, user_id, service):
         "needs_reconnect": bool(row and row["needs_reconnect"]),
         "connected_at": row["created_at"] if row else None,
         "waiting": len(items(org_id, user_id, service)) if row else 0,
+        "picking": bool(row and row["picker_session_id"]),
     }
 
 
