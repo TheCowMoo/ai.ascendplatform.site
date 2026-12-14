@@ -194,6 +194,72 @@ when asked, with the current page highlighted. The platform owner keeps the full
 workspace nav for cross-client work.
 
 
+## Google Drive and Google Photos
+
+A client admin connects their own Google account under Create -> Images and brings files
+into Media. Drive and Photos are separate connections, and neither touches the Analytics
+one. A connection belongs to one person in one client: a colleague connects their own.
+
+### Google Cloud setup
+
+Do this in the project that owns the OAuth client (the Analytics one, unless you set a
+separate `GOOGLE_OAUTH_CLIENT_ID`).
+
+1. **APIs & Services -> Library**: enable **Google Drive API**, **Google Picker API** and
+   **Google Photos Picker API**.
+2. **OAuth consent screen -> Data access**: add these scopes, and no broader ones:
+
+   ```text
+   https://www.googleapis.com/auth/drive.file
+   https://www.googleapis.com/auth/photospicker.mediaitems.readonly
+   openid
+   https://www.googleapis.com/auth/userinfo.email
+   ```
+
+   While the app is in *Testing*, add each person as a test user. Google also ends their
+   access after seven days, and Media then shows **Reconnect**. Publish the app, and
+   complete any verification Google asks for, before clients use it.
+3. **Credentials -> your OAuth web client -> Authorized redirect URIs**: add the URI shown
+   in Platform settings -> Google Drive & Photos, normally:
+
+   ```text
+   https://<ADMIN_DOMAIN>/api/google/oauth/callback
+   ```
+
+4. **Credentials -> Create credentials -> API key**. Restrict it to the **Google Picker
+   API** and to these websites:
+
+   ```text
+   https://<ADMIN_DOMAIN>/*
+   https://docs.google.com/*
+   ```
+
+   Google's picker window runs on `docs.google.com`. With only the platform domain listed,
+   it answers "The API developer key is invalid".
+5. In Platform settings -> **Google Drive & Photos**, save the API key and the **project
+   number** (Cloud Console -> Dashboard; the number, not the name).
+
+`OAUTH_TOKEN_KEY` (or `SECRET_KEY`) must be set and stable: tokens are encrypted with it.
+
+### How it behaves
+
+- Photos opens a Google tab. The links Google hands back last an hour, so picks have to
+  be added, or picked again, within that time. Up to 50 items at once.
+- Drive opens a picker window. Google Docs, Sheets and Slides are saved as PDF; Google
+  limits that export to 10 MB. Up to 20 files at once.
+- Media's own rules apply: allowed types, `MEDIA_MAX_BYTES`, alt text and a description.
+- Agents see only picked files. An agent import follows `ALLOW_LIVE_ACTIONS` and approvals.
+- **Disconnect** deletes our tokens and keeps imported media. Google can only revoke an
+  account's access to the whole project, so we leave Google's side in place when Analytics
+  or the other service may use the same account. The person can remove it at
+  <https://myaccount.google.com/permissions>.
+- If someone uses one Google account for Analytics and for Drive, Google may return a
+  token that also carries Analytics permissions. That token is never given to the browser,
+  and the Drive picker says so. Fix it with a separate OAuth client from **another Google
+  Cloud project**, with its own consent screen, API key and project number, saved as
+  `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`. People who were already
+  connected then have to connect again.
+
 ## Analytics sources
 
 Analytics is workspace-scoped. A client admin can connect a Google Analytics 4

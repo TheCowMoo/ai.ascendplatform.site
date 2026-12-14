@@ -52,7 +52,7 @@ They are large and contain stale snapshots.
 
 | Area | Primary files |
 |---|---|
-| Flask API, auth, routes | `app.py`, `routes/` (Blueprints: `bugs`, `media_ai`) |
+| Flask API, auth, routes | `app.py`, `routes/` (Blueprints: `bugs`, `media_ai`, `google_files`) |
 | Session, roles, tenant scope | `web_auth.py` (re-exported by `app.py`) |
 | FastAPI SSE/providers bridge | `asgi.py` |
 | Schema and query adapter | `db.py`, `alembic/versions/` |
@@ -67,6 +67,7 @@ They are large and contain stale snapshots.
 | Content / deliverables | `deliverables.py`, `builds.py`, `build_service.py`, `site_builder.py` |
 | CRM and forms | `contacts.py`, `forms.py`, `forms_engine.py`, `tools/forms.py`, `contact_sync.py` |
 | Analytics and GA4 | `analytics.py`, `site_logs.py`, `ga4.py`, `analytics_oauth.py` |
+| Google Drive and Photos | `google_files.py`, `routes/google_files.py`, `admin/views/google_files.js`, `admin/google-picker.js`, `tools/google_files.py` |
 | Billing / credits | `usage.py`, `rates.py` |
 | Scheduled email | `email_schedule.py` (+ `deliverables.py` send fields) |
 | Error tracking | `observability.py` (Sentry, off unless `SENTRY_DSN`) |

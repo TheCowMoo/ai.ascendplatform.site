@@ -111,6 +111,8 @@ caddy ──▶ app (Flask + FastAPI via a2wsgi, uvicorn --workers 2)
 | `mail_senders`, `invites` | platform mail identity; invites hold a SHA-256 token |
 | `data_sources`, `metrics_daily`, `sync_runs` | analytics spine; metrics have a unique point key |
 | `oauth_connections` | per-client Google grant (refresh/access token); GA4 sources point at it with `oauth:<id>` |
+| `google_connections` | one person's Google Drive or Photos grant in one client (encrypted tokens); separate from GA4 |
+| `google_picked_files` | files that person picked, and the `media` row each became |
 | `site_versions` | one row per publish, restorable |
 
 Postgres `RETURNING id` is appended only for tables that actually have an `id` column

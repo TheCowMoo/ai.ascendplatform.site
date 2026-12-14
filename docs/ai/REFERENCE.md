@@ -271,6 +271,16 @@ cannot edit or complete it.
 - `servers.py`, `actions.py` — SSH fleet and approval gate.
 - `bugs.py` — private agency issue tracker.
 - `media_library.py` — uploaded media with validation and thumbnails.
+- `google_files.py` — Google Drive (`drive.file` + browser Picker) and Google Photos
+  (Photos Picker API) into Media. `google_connections` is per person, per client, per
+  service, encrypted, and separate from `oauth_connections`; `google_picked_files` holds
+  only picked files. Imports go through `media_library.create_media`. Access tokens are
+  refreshed with the one narrow scope, and `drive_picker()` refuses to hand the browser a
+  token that carries more. Revoking at Google ends the whole project grant, so
+  `_grant_is_shared()` skips it when Analytics may use the same account. Routes in
+  `routes/google_files.py`; `/google/drive-picker` is its own page with its own CSP,
+  because the console's policy refuses Google's script. UI in
+  `admin/views/google_files.js`, tools in `tools/google_files.py` (imports are gated).
 
 ## Data model groups
 

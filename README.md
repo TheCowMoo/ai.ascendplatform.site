@@ -170,6 +170,10 @@ is why `tests/test_migrations.py` runs the whole chain against an empty database
 | `NOTIFICATIONS_ENABLED` | Email client admins about new leads and automation notices (`1` by default) |
 | `GA4_OAUTH_CLIENT_ID` / `GA4_OAUTH_CLIENT_SECRET` | Google OAuth web client for client-owned GA4 connections |
 | `GA4_OAUTH_REDIRECT_URI` | Exact Google callback URI; defaults to `PLATFORM_URL` + `/api/analytics/oauth/google/callback` |
+| `GOOGLE_PICKER_API_KEY` | Browser key for the Google Drive file picker: Picker API only, limited to the platform domain and `https://docs.google.com` |
+| `GOOGLE_PICKER_APP_ID` | Google Cloud project number that owns the OAuth client |
+| `GOOGLE_OAUTH_REDIRECT_URI` | Google Drive and Photos callback URI; defaults to `PLATFORM_URL` + `/api/google/oauth/callback` (Settings shows the exact value) |
+| `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | Optional separate OAuth client for Google Drive and Photos; blank reuses the GA4 one |
 | `GA4_SERVICE_ACCOUNT_KEY_PATH` | Fallback Google Analytics service-account JSON for non-OAuth sources |
 | `GA4_SERVICE_ACCOUNT_EMAIL` | Service-account email shown as the agency-managed fallback |
 | `ARTIFACTS_DIR` | Where generated images/files are written |

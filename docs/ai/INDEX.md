@@ -143,6 +143,18 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/google-listing/reviews/<int:review_id>/draft` | client_admin | `google_listing_review_draft` | `routes/google_listing.py` |
 | POST | `/api/google-listing/reviews/<int:review_id>/reply` | client_admin | `google_listing_review_reply` | `routes/google_listing.py` |
 | POST | `/api/google-listing/sync` | client_admin | `google_listing_sync` | `routes/google_listing.py` |
+| POST | `/api/google/<name>/disconnect` | client_admin | `google_files_disconnect` | `routes/google_files.py` |
+| POST | `/api/google/<name>/import` | client_admin | `google_files_import` | `routes/google_files.py` |
+| DELETE | `/api/google/<name>/items` | client_admin | `google_files_discard` | `routes/google_files.py` |
+| GET | `/api/google/<name>/items` | client_admin | `google_files_items` | `routes/google_files.py` |
+| POST | `/api/google/drive/files` | client_admin | `google_drive_pick` | `routes/google_files.py` |
+| GET | `/api/google/drive/picker` | client_admin | `google_drive_picker` | `routes/google_files.py` |
+| GET | `/api/google/oauth/callback` | public | `google_files_callback` | `routes/google_files.py` |
+| POST | `/api/google/oauth/start` | client_admin | `google_files_connect` | `routes/google_files.py` |
+| GET | `/api/google/photos/items/<int:item_id>/thumb` | client_admin | `google_photos_thumb` | `routes/google_files.py` |
+| GET | `/api/google/photos/session` | client_admin | `google_photos_poll` | `routes/google_files.py` |
+| POST | `/api/google/photos/session` | client_admin | `google_photos_start` | `routes/google_files.py` |
+| GET | `/api/google/status` | client_admin | `google_files_status` | `routes/google_files.py` |
 | GET | `/api/health` | public | `health` | `app.py` |
 | POST | `/api/help/request` | login | `help_request` | `routes/help.py` |
 | GET | `/api/ideas/stats` | login | `stat_ideas` | `routes/ideas.py` |
@@ -275,6 +287,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | GET | `/artifacts/<path:filename>` | public | `artifact_file` | `app.py` |
 | GET | `/demo` | public | `demo` | `app.py` |
 | GET | `/f/<slug>` | public | `public_form_page` | `app.py` |
+| GET | `/google/drive-picker` | client_admin | `google_drive_picker_page` | `routes/google_files.py` |
 | GET | `/media/<int:media_id>/<path:filename>` | public | `media_file` | `app.py` |
 | GET | `/media/<int:media_id>/thumb/<path:filename>` | public | `media_thumb` | `app.py` |
 | GET | `/webhooks/meta` | public | `meta_verify` | `app.py` |
@@ -345,6 +358,11 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GOOGLE_MAPS_EMBED_KEY` | Google Maps Embed API key | platform | no | Analytics |
 | `GOOGLE_PAGESPEED_API_KEY` | Google PageSpeed Insights API key | platform | yes | Analytics |
 | `INDEXNOW_ENABLED` | Tell search engines about new pages | platform | no | Analytics |
+| `GOOGLE_PICKER_API_KEY` | Google Picker API key | platform | yes | Google Drive & Photos |
+| `GOOGLE_PICKER_APP_ID` | Google Cloud project number | platform | no | Google Drive & Photos |
+| `GOOGLE_OAUTH_REDIRECT_URI` | Google Drive & Photos redirect URI | platform | no | Google Drive & Photos |
+| `GOOGLE_OAUTH_CLIENT_ID` | Separate Google OAuth client ID | platform | no | Google Drive & Photos |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | Separate Google OAuth client secret | platform | yes | Google Drive & Photos |
 | `ANALYTICS_AUTONOMY` | Let the AI set up Google Analytics for me | client | no | Website statistics |
 | `ANALYTICS_ALERTS_ENABLED` | Tell me about big changes in my traffic | client | no | Website statistics |
 | `SOCIAL_TIMEZONE` | Your time zone | client | no | Social media |
@@ -406,7 +424,9 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `form_responses`
 - `forms`
 - `ghl_object_links`
+- `google_connections`
 - `google_listings`
+- `google_picked_files`
 - `google_reviews`
 - `invites`
 - `job_artifacts`
@@ -486,6 +506,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_stat_ideas`
 - `test_variants_media`
 - `test_mobile_layout`
+- `test_google_files`
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
@@ -589,6 +610,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_ga4_denied`
 - `test_ga4_oauth`
 - `test_google_business`
+- `test_google_files`
 - `test_google_setup`
 - `test_graph_canvas`
 - `test_help_request`
