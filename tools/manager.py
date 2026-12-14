@@ -647,6 +647,13 @@ def _build_describe_capabilities(emit, job_id=None):
                 "note": ("Use this instead of stopping when list_media is empty. The photo "
                          "is stored in this client's Media."),
             },
+            "google_files": {
+                "flow": ("The user picks files in Media (Import from Google Drive or "
+                         "Google Photos). Then list_google_drive_files -> "
+                         "import_from_google_drive, or import_from_google_photos."),
+                "requires_approval": True,
+                "note": "Only files the user picked are visible; never their whole Drive.",
+            },
             "ai_media": {
                 "configured": bool(settings_mod.get("GEMINI_API_KEY")),
                 "tools": "generate_image(prompt, alt, aspect), generate_video(prompt, alt, "

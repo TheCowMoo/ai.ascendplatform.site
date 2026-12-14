@@ -69,7 +69,9 @@ DEFAULT_ROSTER = [
                   "read_template", "google_listing_overview", "google_map_embed",
                   "list_google_reviews", "draft_google_review_reply",
                   "search_console_report", "social_calendar", "save_social_plan",
-                  "update_social_post", "generate_image", "generate_video"],
+                  "update_social_post", "generate_image", "generate_video",
+                  "list_google_drive_files", "import_from_google_drive",
+                  "import_from_google_photos"],
         "turn_order": 3,
     },
     {
@@ -150,7 +152,9 @@ DEFAULT_ROSTER = [
                   "google_listing_overview", "list_google_reviews",
                   "draft_google_review_reply", "reply_to_google_review",
                   "list_google_posts", "create_google_post", "update_google_listing",
-                  "google_map_embed", "submit_site_to_search_engines"],
+                  "google_map_embed", "submit_site_to_search_engines",
+                  "list_google_drive_files", "import_from_google_drive",
+                  "import_from_google_photos"],
         "turn_order": 7,
     },
 ]

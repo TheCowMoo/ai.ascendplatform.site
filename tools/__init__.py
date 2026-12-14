@@ -36,6 +36,7 @@ READ_ONLY_TOOLS = frozenset({
     "social_calendar",
     "google_map_embed",
     "compare_nearby_businesses",
+    "list_google_drive_files",
     "list_google_posts",
     "list_google_reviews",
     "list_chat_assistants",
@@ -149,6 +150,7 @@ from . import pexels as _pexels_tools  # noqa: E402,F401
 from . import mail as _mail_tools  # noqa: E402,F401
 from . import deliverable as _deliverable_tools  # noqa: E402,F401
 from . import library as _library_tools  # noqa: E402,F401
+from . import google_files as _google_files_tools  # noqa: E402,F401
 from . import forms as _form_tools  # noqa: E402,F401
 from . import manager as _manager_tools  # noqa: E402,F401
 from . import chat as _chat_tools  # noqa: E402,F401

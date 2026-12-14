@@ -168,6 +168,8 @@ SYSTEM = (
 GRANTED = ("list_sites", "list_deliverables", "get_metrics", "get_insights", "start_job",
            "list_google_accounts", "setup_analytics",
            "save_deliverable", "read_deliverable", "list_media", "search_photos",
+           "list_google_drive_files", "import_from_google_drive",
+           "import_from_google_photos",
            "import_photo_to_media", "propose_automation", "describe_capabilities",
            "propose_tool", "ask_user", "create_template", "list_templates",
            "read_template", "update_template", "list_contacts",
