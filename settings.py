@@ -315,6 +315,32 @@ SPEC = [
         ],
     },
     {
+        "id": "google_files",
+        "label": "Google Drive & Photos",
+        "icon": "image",
+        "blurb": "Lets client admins bring files and photos from their own Google account "
+                 "into Media. Uses the Google OAuth client from Analytics unless a "
+                 "separate one is set here.",
+        "fields": [
+            _f("GOOGLE_PICKER_API_KEY", "Google Picker API key", secret=True,
+               help="A browser key for the Drive file picker, restricted to the Google "
+                    "Picker API and to two websites: this platform's address and "
+                    "https://docs.google.com (Google's picker window runs there)."),
+            _f("GOOGLE_PICKER_APP_ID", "Google Cloud project number",
+               help="The number, not the project name. It must be the project that owns "
+                    "the OAuth client."),
+            _f("GOOGLE_OAUTH_REDIRECT_URI", "Google Drive & Photos redirect URI",
+               help="Add this exact URI to the Google OAuth client. Leave blank to use "
+                    "PLATFORM_URL plus /api/google/oauth/callback."),
+            _f("GOOGLE_OAUTH_CLIENT_ID", "Separate Google OAuth client ID",
+               help="Optional. Blank reuses the Analytics client. Use a client from "
+                    "another Google Cloud project when people connect the same Google "
+                    "account to Analytics and to Drive."),
+            _f("GOOGLE_OAUTH_CLIENT_SECRET", "Separate Google OAuth client secret",
+               secret=True, help="Only needed with a separate client ID."),
+        ],
+    },
+    {
         "id": "analytics_automation",
         "label": "Website statistics",
         "icon": "trend",
@@ -758,6 +784,11 @@ def _field_for_ui(field, org_id=None):
         out["preview"] = mask(value)
     elif not field["secret"]:
         out["value"] = value
+    if key == "GOOGLE_OAUTH_REDIRECT_URI" and allowed:
+        # What Google must be told, including when the box is blank.
+        import google_files
+
+        out["effective"] = google_files.redirect_uri()
     return out
 
 

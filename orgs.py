@@ -240,6 +240,9 @@ def delete_org(org_id):
             "This client still has %d connected domain(s). Remove them in "
             "Platform -> Domains first." % sites
         )
+    import google_files
+
+    google_files.forget(org_id=org_id)
     with get_connection() as conn:
         conn.execute("DELETE FROM orgs WHERE id = ?", (org_id,))
     return True

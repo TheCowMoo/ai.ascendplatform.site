@@ -337,6 +337,13 @@ def create_user(data, actor_id, actor_owner, actor_org):
     return get_user(uid)
 
 
+def _forget_google(user_id):
+    """Drop the person's Google Drive/Photos grants; imported media stays."""
+    import google_files
+
+    google_files.forget(user_id=user_id)
+
+
 def update_user(user_id, data, actor_id, actor_owner, actor_org):
     data = data or {}
     target = get_user(user_id)
@@ -399,6 +406,10 @@ def update_user(user_id, data, actor_id, actor_owner, actor_org):
             (email, name, new_role, new_org, new_status, now_str(), user_id),
         )
 
+    if new_org != old_org or (new_role == MEMBER and old_role != MEMBER):
+        # They can no longer reach the page that would let them disconnect.
+        _forget_google(user_id)
+
     detail = {}
     for field, before, after in (
         ("email", target["email"], email),
@@ -456,6 +467,7 @@ def delete_user(user_id, actor_id, actor_owner, actor_org):
     _audit(actor_id, user_id, target["org_id"], "delete", {
         "email": target["email"], "role": role,
     })
+    _forget_google(user_id)
     with get_connection() as conn:
         conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     return True
