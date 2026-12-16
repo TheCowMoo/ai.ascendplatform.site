@@ -2670,3 +2670,20 @@ body.simple-ui .stat-card .stat-trend { font-weight: 500; }
 .auth-logo { height: 46px; margin: 0 auto 22px; }
 .auth-card h1 { text-align: center; font-size: 24px; }
 .auth-card .sub { text-align: center; }
+
+/* A filter row: the search box takes the room, each drop-down is as wide as its words.
+   (They inherited width:100%, so every filter took a line of its own.) */
+.chip-input select { width: auto; flex: 0 1 auto; max-width: 100%; }
+.chip-input > input[type="search"], .chip-input > .search-input { flex: 1 1 220px; min-width: 0; width: auto; }
+@media (max-width: 600px) { .chip-input select { flex: 1 1 140px; } }
+
+/* Sample blocks: every example tile says so itself, not only the note at the top. */
+.sample-note strong { color: var(--ink-900); }
+.sample-block .kpi-label::after { content: " (example)"; color: var(--ink-400); font-weight: 500; }
+.sample-block .kpi-value, .sample-block .seo-score-n { opacity: .72; }
+
+/* Business details: Save is a footer bar across the page, not a chip over a field. */
+.save-bar { width: auto; max-width: none; padding: 12px 180px 12px 14px; }
+@media (max-width: 600px) { .save-bar { padding-right: 70px; } }
+.save-bar .btn { flex: none; white-space: nowrap; }
+@media (max-width: 600px) { .sample-block .kpi-label::after { content: " *"; } }

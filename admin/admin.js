@@ -2977,7 +2977,9 @@
     }
     users.forEach(function (u) {
       var tr = el('tr');
-      tr.innerHTML = '<td><strong>' + esc(u.name) + '</strong></td>' +
+      var isSelf = !!state.user && u.id === state.user.id;
+      tr.innerHTML = '<td><strong>' + esc(u.name) + '</strong>' +
+        (isSelf ? ' <span class="muted">(you)</span>' : '') + '</td>' +
         '<td>' + esc(u.email) + '</td>' +
         '<td>' + personRoleBadge(u.role) + '</td>' +
         (showClient ? '<td class="muted">' + esc(u.org_name || 'Agency') + '</td>' : '') +
@@ -2995,7 +2997,8 @@
       var toggle = el('button', 'btn btn-ghost btn-sm',
         u.status === 'active' ? 'Disable' : 'Enable');
       toggle.onclick = function () { changePersonStatus(u, platformMode, onChanged); };
-      td.appendChild(toggle);
+      // Nobody means to lock themselves out with one click on their own row.
+      if (!isSelf) td.appendChild(toggle);
       if (!state.user || u.id !== state.user.id) {
         var del = el('button', 'btn btn-danger btn-sm', 'Remove');
         del.onclick = function () { removePerson(u, platformMode, onChanged); };
@@ -3169,9 +3172,20 @@
       body.innerHTML = '';
       body.appendChild(peopleTable(shown, false, [], load));
       inviteBox.innerHTML = '';
+      // A client with nobody invited does not need an empty section about invitations.
+      if (!invites.length && !isOwner(state.user)) {
+        if (people.length < 2) {
+          inviteBox.appendChild(el('p', 'muted', 'Working with someone else? Invite them ' +
+            'and they get their own sign-in. You choose whether they can change ' +
+            'everything or only create and view.'));
+        }
+        return;
+      }
       var heading = el('div', 'page-head');
-      heading.innerHTML = '<div><h3>Pending invitations</h3><p class="muted">' +
-        'Each link works once. Resending retires the previous link.</p></div>';
+      heading.innerHTML = '<div><h3>' + (isOwner(state.user) ? 'Pending invitations'
+        : 'Invitations waiting for an answer') + '</h3><p class="muted">' +
+        (isOwner(state.user) ? 'Each link works once. Resending retires the previous link.'
+          : 'Each invitation link works once. Send it again if it got lost.') + '</p></div>';
       inviteBox.appendChild(heading);
       inviteBox.appendChild(inviteRows(invites, null, load));
     }
@@ -6084,15 +6098,42 @@
     container.appendChild(el('p', 'muted',
       'Each client gets their own workspace: their sites, content, chatbots and team. ' +
       'Creating one also creates the first admin login, so a client is never left unable to sign in.'));
+    // Finding one client in a long list: type part of the name. Shown once the list is
+    // long enough to need it.
+    var search = el('input', 'search-input');
+    search.type = 'search';
+    search.placeholder = 'Search clients by name';
+    search.setAttribute('aria-label', 'Search clients');
+    var searchBar = el('div', 'chip-input');
+    searchBar.style.marginTop = '12px';
+    searchBar.hidden = true;
+    searchBar.appendChild(search);
+    container.appendChild(searchBar);
     var body = el('div');
     container.appendChild(body);
+    var allOrgs = [];
+    search.oninput = function () { draw(); };
 
     function refresh() {
       api('GET', '/api/orgs').then(function (d) {
+        allOrgs = d.orgs || [];
+        searchBar.hidden = allOrgs.length < 9;
+        draw();
+      }).catch(function (e) { toast(e.message, false); });
+    }
+
+    function draw() {
         body.innerHTML = '';
-        var orgs = d.orgs || [];
-        if (!orgs.length) {
+        var needle = (search.value || '').trim().toLowerCase();
+        var orgs = allOrgs.filter(function (org) {
+          return !needle || (String(org.name) + ' ' + String(org.slug)).toLowerCase().indexOf(needle) !== -1;
+        });
+        if (!allOrgs.length) {
           body.appendChild(el('p', 'muted', 'No clients yet. Create the first one.'));
+          return;
+        }
+        if (!orgs.length) {
+          body.appendChild(el('p', 'muted', 'No client matches \u201c' + search.value.trim() + '\u201d.'));
           return;
         }
         var table = el('table', 'table');
@@ -6108,6 +6149,10 @@
             esc(org.status) + '</span></td>' +
             '<td class="muted">' + esc((org.created_at || '').slice(0, 10)) + '</td>';
           var td = el('td', 'row-actions');
+          // The thing an operator does most: step into the client's workspace.
+          var openWs = el('button', 'btn btn-ghost btn-sm', 'Open workspace');
+          openWs.onclick = function () { openClientWorkspace(org); };
+          td.appendChild(openWs);
           var edit = el('button', 'btn btn-ghost btn-sm', 'Edit');
           edit.onclick = function () { showClientForm(org, refresh); };
           td.appendChild(edit);
@@ -6119,7 +6164,6 @@
         });
         table.appendChild(tbody);
         body.appendChild(table);
-      }).catch(function (e) { toast(e.message, false); });
     }
     refresh();
     return container;
@@ -8565,7 +8609,9 @@
   function sampleBlock(what) {
     var box = el('div', 'sample-block');
     var note = el('div', 'sample-note');
-    note.innerHTML = '<span class="sample-tag">Sample</span><span>' + esc(what) + '</span>';
+    // Say it first and in bold: someone skimming must not take these for their own.
+    note.innerHTML = '<span class="sample-tag">Sample</span><span><strong>Example numbers, ' +
+      'not yours.</strong> ' + esc(what) + '</span>';
     box.appendChild(note);
     return box;
   }
@@ -10502,7 +10548,7 @@
 
     // What this page looks like with a normal week of visitors (sample, labelled).
     function sampleAnalytics() {
-      var box = sampleBlock('This is how Analytics looks once visitors arrive. Your real ' +
+      var box = sampleBlock('This is how this page looks once visitors arrive. Your real ' +
         'numbers replace it on their own.');
       var grid = el('div', 'kpi-grid');
       grid.appendChild(card('Page views', 3960, 8));
@@ -10877,7 +10923,8 @@
     };
     // In simple mode the chat list (and its own new-chat button) is folded behind
     // History, so the way to start over has to sit in the header where it is seen.
-    var headNewChat = el('button', 'btn btn-primary', 'New chat');
+    // Send is the main button on this page; starting over is a side door.
+    var headNewChat = el('button', simple ? 'btn btn-ghost' : 'btn btn-primary', 'New chat');
     headNewChat.type = 'button';
     headNewChat.setAttribute('data-tour', 'studio-new-chat');
     headNewChat.title = 'Start a new conversation, with a blank canvas';
@@ -15746,7 +15793,8 @@
       sheet = el('div', 'assist-sheet');
       var head = el('div', 'assist-head');
       head.appendChild(el('strong', null, labelled ? 'Ask for help' : 'Ask the AI'));
-      var fresh = el('button', 'btn btn-ghost btn-sm', 'New');
+      var fresh = el('button', 'btn btn-ghost btn-sm', labelled ? 'Start over' : 'New');
+      fresh.title = 'Start a new chat';
       fresh.onclick = function () {
         // The only way to start a new thread. Typing, talking and the Studio all share
         // the same active session until this clears it.
@@ -15758,6 +15806,7 @@
       var toPage = el('button', 'btn btn-ghost btn-sm', 'Full screen');
       toPage.onclick = function () { closeAll(); location.hash = '#/app/studio'; };
       var close = el('button', 'btn btn-ghost btn-sm', '×');
+      close.setAttribute('aria-label', 'Close');
       close.onclick = closeAll;
       head.appendChild(fresh);
       head.appendChild(toPage);
@@ -15768,8 +15817,8 @@
       sheet.appendChild(log);
       var row = el('div', 'chip-input');
       var input = el('input');
-      input.placeholder = 'What do you want done?';
-      input.setAttribute('aria-label', 'Ask the AI');
+      input.placeholder = labelled ? 'What do you need help with?' : 'What do you want done?';
+      input.setAttribute('aria-label', labelled ? 'Ask for help' : 'Ask the AI');
       var go = el('button', 'btn btn-primary btn-sm', 'Send');
       var mic = el('button', 'btn btn-ghost btn-sm', 'Talk');
       mic.style.display = 'none';
