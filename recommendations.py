@@ -184,6 +184,14 @@ def _domain_href(site):
     return "#/app/domains/%s" % site_id if site_id else "#/app/sites"
 
 
+def _and_list(words):
+    """'a, b and c': a list a person would say out loud."""
+    words = [str(word) for word in words if word]
+    if len(words) < 2:
+        return "".join(words)
+    return ", ".join(words[:-1]) + " and " + words[-1]
+
+
 def _card(key, category, priority, title, why, action, href, evidence,
           audience="all"):
     return {
@@ -213,8 +221,8 @@ def candidates(signals):
         out.append(_card(
             "complete_profile", "Business details", 1,
             "Complete your business details",
-            "The AI is missing %s, so content and answers stay generic."
-            % ", ".join(missing),
+            "Your AI team does not know your %s yet, so what it writes stays generic. "
+            "It takes a few minutes." % _and_list(missing),
             "Help me complete my business details: %s." % ", ".join(missing),
             "#/app/profile", ["Missing: " + ", ".join(missing)]))
     sites = data.get("sites") or []

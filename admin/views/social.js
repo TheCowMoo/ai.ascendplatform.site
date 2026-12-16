@@ -211,7 +211,7 @@
 
         if (!posts.length) {
           var empty = el('div', 'panel-card empty-state');
-          empty.innerHTML = '<div class="big">✎</div><strong>No posts planned yet' +
+          empty.innerHTML = '<div class="big"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></div><strong>No posts planned yet' +
             '</strong><p>Ask your AI team to plan a few weeks of posts. They show up ' +
             'here for you to check before anything goes out.</p>';
           body.appendChild(empty);

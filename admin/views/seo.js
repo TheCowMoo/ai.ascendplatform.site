@@ -266,7 +266,7 @@
 
       function renderConnect(d) {
         var box = el('div', 'panel-card empty-state');
-        box.innerHTML = '<div class="big">⌕</div><strong>See what people search to ' +
+        box.innerHTML = '<div class="big"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></div><strong>See what people search to ' +
           'find you</strong><p>Link Google Search Console and your AI team can see the ' +
           'searches that bring visitors, spot the ones you are close to winning, and ' +
           'write pages for them.</p>';

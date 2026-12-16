@@ -1492,8 +1492,8 @@ body.graph-full { overflow: hidden; }
 .auto-node.done text { fill: #065f46; }
 .kpi-grid { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: var(--s-4); }
 .kpi { padding: var(--s-5); }
-.kpi-label { font: 600 var(--t-1)/1 inherit; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-.kpi-value { font: 600 var(--t-7)/1.1 inherit; letter-spacing: -.02em; color: var(--ink); margin: var(--s-3) 0 var(--s-2); font-variant-numeric: tabular-nums; }
+.kpi-label { font: 600 var(--t-1)/1 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.kpi-value { font: 600 var(--t-7)/1.1 var(--font); letter-spacing: -.02em; color: var(--ink); margin: var(--s-3) 0 var(--s-2); font-variant-numeric: tabular-nums; }
 .pill {
   display: inline-block; padding: 3px 8px; border-radius: var(--r-4);
   font: 600 var(--t-2)/1 inherit; font-variant-numeric: tabular-nums;
@@ -2053,7 +2053,7 @@ textarea.build-input { min-height: 92px; resize: vertical; }
 .bell-count {
   position: absolute; top: -3px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 8px; background: var(--danger-600); color: #fff;
-  font: 700 10px/16px inherit; text-align: center;
+  font: 700 10px/16px var(--font); text-align: center;
 }
 .bell-count[hidden] { display: none; }
 .bell-panel {
@@ -2097,8 +2097,10 @@ textarea.build-input { min-height: 92px; resize: vertical; }
 .stat-trend { margin-top: 6px; font-size: var(--fs-micro); font-weight: 600; color: var(--ink-500); }
 .stat-trend.is-up { color: var(--success-700); }
 .stat-trend.is-down { color: var(--danger-700); }
-.setup-progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 4px 0 10px; }
-.setup-progress > span { display: block; height: 100%; background: var(--accent-600); }
+/* Was also called .setup-progress, which is the wizard's row of step pills: the 6px
+   height and overflow here clipped the wizard's steps to a sliver. */
+.meter-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 4px 0 10px; }
+.meter-bar > span { display: block; height: 100%; background: var(--accent-600); border-radius: 3px; transition: width .3s var(--ease); }
 
 /* Sample data on an empty page: clearly labelled, never mixed with real numbers. */
 .sample-block { margin-top: var(--s-4); padding: var(--s-4); border: 1.5px dashed #c7cbe0; border-radius: var(--r-3); background: var(--raised); display: flex; flex-direction: column; gap: var(--s-3); }
@@ -2354,7 +2356,7 @@ body.wt-active .assist-sheet { display: none; }
 .seo-speed + .seo-speed { margin-top: var(--s-4); }
 .seo-scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); margin: var(--s-2) 0; }
 .seo-score { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); text-align: center; }
-.seo-score-n { font: 600 var(--t-6)/1 inherit; font-variant-numeric: tabular-nums; }
+.seo-score-n { font: 600 var(--t-6)/1 var(--font); font-variant-numeric: tabular-nums; }
 .seo-score-l { font-size: var(--t-2); color: var(--ink-3); }
 .seo-score.is-good .seo-score-n { color: var(--success-700); }
 .seo-score.is-ok .seo-score-n { color: var(--warn-600); }
@@ -2526,3 +2528,104 @@ body.studio-strip-on .content { padding-bottom: 150px; }
   body.studio-strip-on .assist-orb { bottom: 84px; }
 }
 body.studio-strip-on .assist-sheet { bottom: 132px; max-height: min(520px, calc(100vh - 160px)); }
+
+/* ---------- Polish pass: shell, cards and empty states ---------- */
+/* Cards inside a grid are spaced by the grid's gap. The stacked-card margins
+   (.panel-card + .panel-card, .mt) pushed every card but the first down a row. */
+.stats-grid > .panel-card, .kpi-grid > .panel-card, .sample-split > .panel-card,
+body.simple-ui .stats-grid > .panel-card, body.simple-ui .kpi-grid > .panel-card,
+body.simple-ui .sample-split > .panel-card,
+body.simple-ui .stats-grid > .panel-card.mt, body.simple-ui .kpi-grid > .panel-card.mt,
+body.simple-ui .sample-split > .panel-card.mt { margin: 0; }
+
+/* The rail is one dark surface from top to bottom; the logo sits on it in its light
+   form, large enough to read as the product's name. */
+.side-brand {
+  background: transparent; padding: 20px 18px 14px; justify-content: flex-start;
+  border-bottom: 0;
+}
+.side-brand-link { display: block; border-radius: 8px; }
+.side-brand-link:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 4px; }
+.side-brand .logo-img { height: 38px; }
+.side-workspace { margin: 0 12px 10px; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .08); border-radius: 10px; background: rgba(255, 255, 255, .04); }
+body.simple-ui .side-workspace-label { font-size: 12px; color: #94a3b8; }
+.side-workspace-name { font-size: 15px; color: #fff; overflow-wrap: anywhere; }
+.topbar .logo-img { height: 28px; }
+
+/* Search and filters on one line; a select is as wide as its words. */
+.filter-bar { flex-wrap: wrap; align-items: center; }
+.filter-bar[hidden] { display: none; }
+.filter-bar select { width: auto; flex: 0 0 auto; min-width: 150px; }
+@media (max-width: 600px) { .filter-bar select { flex: 1 1 140px; } }
+
+/* Empty states: the icon sits in a soft badge so every one has the same weight,
+   whichever glyph it carries. */
+.empty-state .big {
+  width: 56px; height: 56px; border-radius: 16px; align-items: center;
+  background: var(--accent-50); color: var(--accent-700); margin: 0 auto 14px;
+  font-size: 22px; line-height: 1;
+}
+.empty-state .big .icon { width: 26px; height: 26px; stroke-width: 1.6; }
+.empty-state strong { font-size: 17px; }
+body.simple-ui .empty-state p { font-size: var(--fs-body); }
+/* The tile label is a sentence for a client, not a small-caps code. */
+body.simple-ui .kpi-label { font-size: var(--fs-sm); font-weight: 500; line-height: 1.35; color: var(--ink-500); }
+@media (min-width: 601px) { .kpi-value { font-size: 28px; } }
+.side-brand .logo-img { height: 44px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Home: number tiles that open the list behind the number. */
+.stat-card { position: relative; }
+a.stat-link { display: block; color: inherit; text-decoration: none; transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease); }
+a.stat-link:hover { box-shadow: var(--shadow-2); border-color: #dde1e8; transform: translateY(-1px); }
+a.stat-link:focus-visible { outline: 2px solid var(--accent-600); outline-offset: 2px; }
+.stat-icon {
+  position: absolute; top: 16px; right: 16px; width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center; background: var(--accent-50); color: var(--accent-700);
+}
+.stat-icon .icon { width: 18px; height: 18px; }
+body.simple-ui .stat-card .stat-label { margin-top: 4px; padding-right: 0; color: var(--ink-700); font-weight: 600; line-height: 1.35; }
+body.simple-ui .stat-card .stat-trend { font-weight: 500; }
+@media (max-width: 600px) {
+  .stat-icon { top: 12px; right: 12px; width: 28px; height: 28px; border-radius: 8px; }
+  .stat-icon .icon { width: 15px; height: 15px; }
+}
+
+/* Home: the getting-started checklist. */
+.checklist-row { align-items: center; padding: 12px 0; }
+.checklist-row .checklist-label { flex: 1; min-width: 0; font-weight: 600; color: var(--ink-900); }
+.checklist-mark {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  border: 1.5px solid #c7cbe0; color: var(--ink-500); font-size: 13px; font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.checklist-row.is-done .checklist-mark { background: var(--success-50); border-color: #bbe5c8; color: var(--success-700); }
+.checklist-row.is-done .checklist-mark .icon { width: 15px; height: 15px; stroke-width: 2.4; }
+.checklist-row.is-done .checklist-label { color: var(--ink-500); font-weight: 500; text-decoration: line-through; text-decoration-color: #c5cad3; }
+.checklist-card > .fine-print { margin: 12px 0 0; }
+
+/* Create on a phone: starting points as compact rows, so the box you type in is on the
+   first screen. */
+@media (max-width: 900px) {
+  .starter-cards { gap: 8px; }
+  .starter-card { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; row-gap: 1px; align-items: center; padding: 11px 14px; }
+  .starter-card .starter-icon { grid-row: 1 / span 2; }
+  .starter-card .starter-text { flex-basis: auto; }
+}
+
+/* Business details: Save stays in reach on a long page. */
+.save-bar {
+  position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; gap: 12px;
+  flex-wrap: wrap; margin: 8px 0 24px; padding: 12px 14px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-2);
+  max-width: 560px;
+}
+.save-bar[hidden] { display: none; }
+@media (max-width: 600px) { .save-bar { bottom: 12px; margin-right: 64px; } }
+.plain-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.plain-fieldset[disabled] input, .plain-fieldset[disabled] textarea { background: var(--raised); }
+.plain-fieldset[disabled] .btn { display: none; }
+.media-form.is-empty .media-required, .media-form.is-empty > .btn-primary,
+.media-form.is-empty > .fine-print { display: none; }
+.media-toolbar[hidden] { display: none; }

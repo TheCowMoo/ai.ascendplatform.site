@@ -90,7 +90,7 @@
 
       function renderConnect(d) {
         var box = el('div', 'panel-card empty-state');
-        box.innerHTML = '<div class="big">★</div><strong>Link your Google listing' +
+        box.innerHTML = '<div class="big"><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></div><strong>Link your Google listing' +
           '</strong><p>Once it is linked, your AI team can draft replies to reviews, post ' +
           'updates and offers, keep your hours right and tell you how many people called ' +
           'or asked for directions.</p>';
