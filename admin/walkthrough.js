@@ -42,65 +42,72 @@
   var AUDIO_DIR = '/admin/walkthrough/';
   var SCRIPT = [
     { id: '01-welcome', hash: '#/app/dashboard',
-      say: '[warmly] Welcome to AscendPlatform. Think of it as a whole marketing team ' +
-           'that never sleeps, all in one place. Let me show you what it can do.' },
+      say: '[warmly] Welcome to Ascend: a whole marketing team that never sleeps, all in ' +
+           'one place. [short pause] Sit back. You don\'t need to click anything.' },
     { id: '02-ai-team',
-      say: 'Behind the scenes is a team of AI specialists. One plans, one researches, one ' +
-           'writes, one designs, and one checks the work. [short pause] They work ' +
-           'together, in your voice, using your business details.' },
+      say: 'Behind the scenes, a team of AI specialists plans, researches, writes, designs ' +
+           'and checks the work, [short pause] in your voice, using your business details.' },
     { id: '03-menu', target: '.side-nav-places', menu: true,
-      say: 'Everything they do lives in five places on the left.' },
+      say: 'Everything lives in five places on the left: Home, Create, My website, My ' +
+           'customers, and Settings.' },
     { id: '04-your-week', hash: '#/app/dashboard', target: '.stats-grid',
-      say: 'Home shows how your week is going: new customers, chatbot conversations and ' +
-           'form replies, all counted for you.' },
+      say: 'Home shows how your week is going: new leads, chatbot conversations, form ' +
+           'answers and published pages.' },
     { id: '05-next-step', target: '[data-tour="home-next"]',
-      say: 'The platform looks at your business and suggests the one thing worth doing ' +
-           'next. [short pause] One click, and the team gets to work.' },
+      say: 'Your next step is the one thing most worth doing now. [short pause] One click, ' +
+           'and the team gets to work.' },
     { id: '06-bell', target: ['.sidebar .bell-btn', '.topbar .bell-btn'],
-      say: 'The bell lets you know the moment something new comes in.' },
+      say: 'The bell tells you the moment something new comes in.' },
     { id: '07-help', target: '.assist-orb',
-      say: '[reassuring] Stuck? Press Ask for help. Ask a question, or an Ascend ' +
-           'specialist can do it for you.' },
-
-    { id: '08-create', hash: '#/app/studio', target: '[data-tour="studio-composer"]',
-      say: '[upbeat] This is Create. Just type what you need, in your own words, like ' +
-           '“a page for our holiday hours”.' },
-    { id: '09-starters', target: '[data-tour="studio-starters"]',
-      say: 'Or pick a starting point: a blog post, a page for an offer, or an email.' },
-    { id: '10-watch',
-      say: '[excited] Then watch your AI team write it, live, right next to the chat. ' +
-           'It even finds real photos to go with it. [short pause] Nothing goes live ' +
-           'until you say so.' },
-    { id: '11-my-content', hash: '#/app/library', target: '.filter-chips',
-      say: 'Everything the team makes is saved under My content.' },
-    { id: '12-open', target: ['.table .row-actions .btn-primary', '.empty-state'],
-      say: 'Press Open to see it, put it live, or ask for changes.' },
-
-    { id: '13-my-website', hash: '#/app/sites', target: ['.grid .bot-card', '.grid .empty-state'],
-      say: 'My website is where your website lives. The platform hosts it for you, on ' +
-           'your own web address, with the padlock that tells visitors it’s safe.' },
-    { id: '14-connect', target: ['.bot-card .card-actions', '.panel-card'], admin: true,
-      say: 'Not connected yet? Follow the steps, [short pause] or an Ascend specialist ' +
-           'can do it for you.' },
-    { id: '15-chatbot', target: '.section-tab[href="#/app/bots"]',
-      say: 'Your chatbot answers visitors day and night, and it can answer on ' +
-           'Instagram, Facebook Messenger and WhatsApp too, once an Ascend specialist ' +
-           'connects them.' },
-
-    { id: '16-my-customers', hash: '#/app/contacts', target: ['.section-tabs', '.table', '.empty-state'],
-      say: 'Every person who fills in a form or chats with your bot lands here, in one ' +
-           'list, and stays in sync with your other customer tools.' },
-    { id: '17-visitors', hash: '#/app/analytics', target: '.section-tab[href="#/app/analytics"]',
-      say: 'Connect Google Analytics, and the platform keeps an eye on your website ' +
-           'traffic, and tells you when something changes, like a sudden drop in visitors.' },
-    { id: '18-settings', hash: '#/app/profile', target: '.section-tabs',
-      say: 'In Settings, keep your business details up to date. That’s how everything ' +
-           'the team writes sounds like you. [short pause] Your emails can even go out ' +
-           'from your own address.' },
-
-    { id: '19-finish', hash: '#/app/studio',
-      say: '[cheerful] That’s AscendPlatform: your website, content, customers and ' +
-           'chatbot, run by an AI team that works for you. Let’s make something.' }
+      say: '[reassuring] Stuck? Press Ask for help, down in the corner, or have an Ascend ' +
+           'specialist do it for you.' },
+    { id: '08-visitors', hash: '#/app/analytics', target: '.section-tab[href="#/app/analytics"]',
+      say: 'Website visitors shows how your site is doing, and warns you if traffic ' +
+           'suddenly drops.' },
+    { id: '09-google-search', hash: '#/app/seo', target: '.section-tab[href="#/app/seo"]',
+      say: 'Google search shows what people type to find you. [short pause] Your team can ' +
+           'write a page for any of those searches.' },
+    { id: '10-create', hash: '#/app/studio', target: '[data-tour="studio-composer"]',
+      say: '[upbeat] This is Create. Just type what you need, in your own words, like “a ' +
+           'page for our holiday hours”.' },
+    { id: '11-starters', target: '[data-tour="studio-starters"]',
+      say: 'Or pick a starting point: a blog post, an offer page, or an email.' },
+    { id: '12-talk', target: ['.studio-voice-row .btn', '.studio-voice-row'],
+      say: 'Rather talk? Press Talk, and just say it out loud, like you would to your own ' +
+           'team.' },
+    { id: '13-watch',
+      say: '[excited] Then watch your AI team build it, live, next to the chat, with real ' +
+           'photos. [short pause] Nothing goes live until you say so.' },
+    { id: '14-my-content', hash: '#/app/library', target: '.filter-chips',
+      say: 'Everything the team makes is saved in My content. Press Open on anything to ' +
+           'see it, put it live, or ask for changes.' },
+    { id: '15-social', hash: '#/app/social', target: '.section-tab[href="#/app/social"]',
+      say: 'In Social posts, the team plans your posts for the weeks ahead. You approve ' +
+           'them, and they go out on time.' },
+    { id: '16-images', hash: '#/app/media', target: '.section-tab[href="#/app/media"]',
+      say: 'Images keeps your photos, videos and PDFs, ready for any page, email or post.' },
+    { id: '17-my-website', hash: '#/app/sites', target: ['.grid .bot-card', '.grid .empty-state'],
+      say: 'My website is where your website lives. We host it for you, on your own web ' +
+           'address, with the padlock that tells visitors it\'s safe.' },
+    { id: '18-connect', target: ['.bot-card .card-actions', '.panel-card'], admin: true,
+      say: 'Not connected yet? Follow the steps, [short pause] or press the button and an ' +
+           'Ascend specialist will do it for you.' },
+    { id: '19-google-listing', hash: '#/app/google', target: '.section-tab[href="#/app/google"]',
+      say: 'Google listing is how you show up on Google Search and Maps: your reviews, ' +
+           'opening hours and posts.' },
+    { id: '20-chatbot', hash: '#/app/bots', target: '.section-tab[href="#/app/bots"]',
+      say: 'Your chatbot answers visitors day and night, and on Instagram, Messenger and ' +
+           'WhatsApp once an Ascend specialist connects them.' },
+    { id: '21-my-customers', hash: '#/app/contacts', target: ['.section-tabs', '.table', '.empty-state'],
+      say: 'Everyone who fills in a form or chats with your bot lands in My customers, in ' +
+           'one list.' },
+    { id: '22-settings', hash: '#/app/profile', target: '.section-tabs',
+      say: 'In Settings, keep your business details up to date. That\'s how everything the ' +
+           'team writes sounds like you. [short pause] It\'s also where you check your ' +
+           'credits.' },
+    { id: '23-finish', hash: '#/app/studio',
+      say: '[cheerful] That\'s Ascend: your website, content, customers and chatbot, run by ' +
+           'an AI team that works for you. [short pause] Let\'s make something.' }
   ];
 
   // The words people read and the browser speaks: the line without its audio tags.

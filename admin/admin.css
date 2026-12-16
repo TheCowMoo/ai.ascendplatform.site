@@ -2515,3 +2515,14 @@ body.wt-active .assist-sheet { display: none; }
   .bell-panel { max-height: min(520px, calc(100dvh - 80px)); }
   .mgr-panel { max-height: 66dvh; }
 }
+
+/* Room under every page for the floating Ask for help button and the Create strip, so
+   neither sits on top of the last field or button on the page. */
+.content { padding-bottom: 96px; }
+/* A kept Create chat puts its strip in the corner; Ask for help moves up above it. */
+body.studio-strip-on .assist-orb { bottom: 78px; }
+body.studio-strip-on .content { padding-bottom: 150px; }
+@media (max-width: 700px) {
+  body.studio-strip-on .assist-orb { bottom: 84px; }
+}
+body.studio-strip-on .assist-sheet { bottom: 132px; max-height: min(520px, calc(100vh - 160px)); }

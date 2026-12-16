@@ -8,7 +8,7 @@ longer or shorter.
 
 ## How to record it
 
-**The way it is set up now: one recording of the whole script.**
+**The way it is set up: one recording of the whole script.** The script changed in December 2026, so the old recording was removed; until the new one is in place the tour uses the browser voice.
 
 1. In ElevenLabs, use **Text to Speech** with the **Eleven v4** model. Paste all of
    [walkthrough-voiceover.txt](walkthrough-voiceover.txt) at once, square brackets
@@ -22,7 +22,7 @@ longer or shorter.
    fix one highlight that lands early or late, change that line's `start` in `tour.json`.
 
 **Alternative: one clip per line.** Delete `tour.json`, then save each line as its own MP3
-named after its heading below (`01-welcome.mp3` ... `19-finish.mp3`). Each screen then lasts
+named after its heading below (`01-welcome.mp3` ... `23-finish.mp3`). Each screen then lasts
 exactly as long as its clip. With neither, the tour uses the browser's own voice.
 
 Use one voice and the same settings throughout, so it sounds like one person. A warm,
@@ -38,102 +38,122 @@ Changing a line: edit its `say` text in `admin/walkthrough.js`, update the same 
 and in the .txt file, then re-record and re-time (or re-record that one clip). `tests/walkthrough.mjs` fails if they
 disagree.
 
-Line 14 is only played to workspace admins, because members do not see those buttons. It is
+Line 18 is only played to workspace admins, because members do not see those buttons. It is
 still recorded like the others; for members the recording skips over it.
 
-## The script (19 lines, about 2.6 minutes)
+## The script (23 lines, about 2.9 minutes)
 
 ### 01-welcome.mp3
 *On screen: Home*
 
-> [warmly] Welcome to AscendPlatform. Think of it as a whole marketing team that never sleeps, all in one place. Let me show you what it can do.
+> [warmly] Welcome to Ascend: a whole marketing team that never sleeps, all in one place. [short pause] Sit back. You don't need to click anything.
 
 ### 02-ai-team.mp3
 *On screen: Home*
 
-> Behind the scenes is a team of AI specialists. One plans, one researches, one writes, one designs, and one checks the work. [short pause] They work together, in your voice, using your business details.
+> Behind the scenes, a team of AI specialists plans, researches, writes, designs and checks the work, [short pause] in your voice, using your business details.
 
 ### 03-menu.mp3
 *On screen: Home, highlighting the menu on the left (on a phone, the menu slides open)*
 
-> Everything they do lives in five places on the left.
+> Everything lives in five places on the left: Home, Create, My website, My customers, and Settings.
 
 ### 04-your-week.mp3
-*On screen: Home, highlighting the numbers across the top*
+*On screen: Home, highlighting the four numbers at the top*
 
-> Home shows how your week is going: new customers, chatbot conversations and form replies, all counted for you.
+> Home shows how your week is going: new leads, chatbot conversations, form answers and published pages.
 
 ### 05-next-step.mp3
-*On screen: Home, highlighting “Your next step”*
+*On screen: Home, highlighting Your next step*
 
-> The platform looks at your business and suggests the one thing worth doing next. [short pause] One click, and the team gets to work.
+> Your next step is the one thing most worth doing now. [short pause] One click, and the team gets to work.
 
 ### 06-bell.mp3
 *On screen: Home, highlighting the bell*
 
-> The bell lets you know the moment something new comes in.
+> The bell tells you the moment something new comes in.
 
 ### 07-help.mp3
-*On screen: Home, highlighting the “Ask for help” button in the corner*
+*On screen: Home, highlighting Ask for help in the bottom corner*
 
-> [reassuring] Stuck? Press Ask for help. Ask a question, or an Ascend specialist can do it for you.
+> [reassuring] Stuck? Press Ask for help, down in the corner, or have an Ascend specialist do it for you.
 
-### 08-create.mp3
-*On screen: Create, highlighting the box where you type*
+### 08-visitors.mp3
+*On screen: Home > Website visitors, highlighting its tab*
+
+> Website visitors shows how your site is doing, and warns you if traffic suddenly drops.
+
+### 09-google-search.mp3
+*On screen: Home > Google search, highlighting its tab*
+
+> Google search shows what people type to find you. [short pause] Your team can write a page for any of those searches.
+
+### 10-create.mp3
+*On screen: Create, highlighting the message box*
 
 > [upbeat] This is Create. Just type what you need, in your own words, like “a page for our holiday hours”.
 
-### 09-starters.mp3
-*On screen: Create, highlighting the three starting-point cards*
+### 11-starters.mp3
+*On screen: Create, highlighting the three starting points*
 
-> Or pick a starting point: a blog post, a page for an offer, or an email.
+> Or pick a starting point: a blog post, an offer page, or an email.
 
-### 10-watch.mp3
+### 12-talk.mp3
+*On screen: Create, highlighting Talk under the message box*
+
+> Rather talk? Press Talk, and just say it out loud, like you would to your own team.
+
+### 13-watch.mp3
 *On screen: Create*
 
-> [excited] Then watch your AI team write it, live, right next to the chat. It even finds real photos to go with it. [short pause] Nothing goes live until you say so.
+> [excited] Then watch your AI team build it, live, next to the chat, with real photos. [short pause] Nothing goes live until you say so.
 
-### 11-my-content.mp3
-*On screen: My content, highlighting the Everything / Blog posts / Offer pages / Emails buttons*
+### 14-my-content.mp3
+*On screen: Create > My content, highlighting the filters*
 
-> Everything the team makes is saved under My content.
+> Everything the team makes is saved in My content. Press Open on anything to see it, put it live, or ask for changes.
 
-### 12-open.mp3
-*On screen: My content, highlighting the first Open button*
+### 15-social.mp3
+*On screen: Create > Social posts, highlighting its tab*
 
-> Press Open to see it, put it live, or ask for changes.
+> In Social posts, the team plans your posts for the weeks ahead. You approve them, and they go out on time.
 
-### 13-my-website.mp3
-*On screen: My website, highlighting the web address card*
+### 16-images.mp3
+*On screen: Create > Images, highlighting its tab*
 
-> My website is where your website lives. The platform hosts it for you, on your own web address, with the padlock that tells visitors it’s safe.
+> Images keeps your photos, videos and PDFs, ready for any page, email or post.
 
-### 14-connect.mp3
-*On screen: My website, highlighting the card’s buttons (workspace admins only)*
+### 17-my-website.mp3
+*On screen: My website, highlighting your website*
 
-> Not connected yet? Follow the steps, [short pause] or an Ascend specialist can do it for you.
+> My website is where your website lives. We host it for you, on your own web address, with the padlock that tells visitors it's safe.
 
-### 15-chatbot.mp3
-*On screen: My website, highlighting the Chatbot tab*
+### 18-connect.mp3
+*On screen: My website, highlighting the web address steps (workspace admins only)*
 
-> Your chatbot answers visitors day and night, and it can answer on Instagram, Facebook Messenger and WhatsApp too, once an Ascend specialist connects them.
+> Not connected yet? Follow the steps, [short pause] or press the button and an Ascend specialist will do it for you.
 
-### 16-my-customers.mp3
-*On screen: My customers, highlighting the tabs at the top*
+### 19-google-listing.mp3
+*On screen: My website > Google listing, highlighting its tab*
 
-> Every person who fills in a form or chats with your bot lands here, in one list, and stays in sync with your other customer tools.
+> Google listing is how you show up on Google Search and Maps: your reviews, opening hours and posts.
 
-### 17-visitors.mp3
-*On screen: Home → Website visitors, highlighting that tab*
+### 20-chatbot.mp3
+*On screen: My website > Chatbot, highlighting its tab*
 
-> Connect Google Analytics, and the platform keeps an eye on your website traffic, and tells you when something changes, like a sudden drop in visitors.
+> Your chatbot answers visitors day and night, and on Instagram, Messenger and WhatsApp once an Ascend specialist connects them.
 
-### 18-settings.mp3
-*On screen: Settings, highlighting the tabs at the top*
+### 21-my-customers.mp3
+*On screen: My customers, highlighting its tabs*
 
-> In Settings, keep your business details up to date. That’s how everything the team writes sounds like you. [short pause] Your emails can even go out from your own address.
+> Everyone who fills in a form or chats with your bot lands in My customers, in one list.
 
-### 19-finish.mp3
+### 22-settings.mp3
+*On screen: Settings, highlighting its tabs*
+
+> In Settings, keep your business details up to date. That's how everything the team writes sounds like you. [short pause] It's also where you check your credits.
+
+### 23-finish.mp3
 *On screen: Create (the tour ends here)*
 
-> [cheerful] That’s AscendPlatform: your website, content, customers and chatbot, run by an AI team that works for you. Let’s make something.
+> [cheerful] That's Ascend: your website, content, customers and chatbot, run by an AI team that works for you. [short pause] Let's make something.

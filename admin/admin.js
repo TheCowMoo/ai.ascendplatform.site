@@ -1335,7 +1335,14 @@
       err.textContent = '';
       btn.disabled = true;
       api('POST', '/api/auth/login', { email: email.value, password: password.value })
-        .then(function (d) { state.user = d.user; render(); firstRun(); })
+        .then(function (d) {
+          state.user = d.user;
+          // Boot only adds Ask for help for a session that already exists, so a fresh
+          // sign-in had no help button (and the tour's help line had nothing to show)
+          // until the page was reloaded.
+          if (state.user && !document.querySelector('.assist-orb')) assistOrb();
+          render(); firstRun();
+        })
         .catch(function (e) { err.textContent = e.message; })
         .finally(function () { btn.disabled = false; });
     };
@@ -1615,7 +1622,10 @@
       // Only when something the AI needs is actually missing. A workspace whose
       // required details are filled is set up as far as the client can tell; showing
       // "Set up your workspace" above "You are set up" contradicted itself.
-      if (!setup.can_edit || setup.completed_at || !missing.length) {
+      // "Your next step" already asks for the business details: a second card asking
+      // for the same thing just reads as more to do.
+      if (!setup.can_edit || setup.completed_at || !missing.length ||
+          host.getAttribute('data-covered') === 'yes') {
         host.hidden = true;
         return;
       }
@@ -1926,12 +1936,18 @@
         renderChecklist.apply(null, [checklist].concat(checklistArgs, [recKeys]));
       }
     }
+    var setupHost = null;
     loadDashboardRecommendations(recHost, function (rows) {
       recKeys = rows.map(function (row) { return row.key || ''; });
+      if (setupHost && recKeys.some(function (key) {
+        return String(key).indexOf('complete_profile') === 0;
+      })) {
+        setupHost.setAttribute('data-covered', 'yes');
+        setupHost.hidden = true;
+      }
       paintChecklist();
     });
 
-    var setupHost = null;
     if (!owner && canAdmin(state.user)) {
       setupHost = el('div', 'panel-card mt setup-callout');
       setupHost.hidden = true;
@@ -3631,7 +3647,7 @@
     var identity = section('Your business',
       'The basics your team should never get wrong.');
     identity.appendChild(row(
-      field('Business name', 'name', { placeholder: 'Acme Ltd' }),
+      field('Business name', 'name', { placeholder: 'e.g. Rivera Plumbing' }),
       field('Industry', 'industry', { placeholder: 'Retail, SaaS, agency...' })
     ));
     identity.appendChild(field('Tagline', 'tagline', { placeholder: 'One line that sums you up' }));
@@ -4053,7 +4069,7 @@
 
     function basicsStep() {
       var box = card('Your business', 'The basics your team should never get wrong.');
-      box.appendChild(field('Business name *', 'name', { placeholder: 'Acme Ltd' }));
+      box.appendChild(field('Business name *', 'name', { placeholder: 'e.g. Rivera Plumbing' }));
       box.appendChild(row(
         field('Industry', 'industry', { placeholder: 'Retail, SaaS, agency…' }),
         field('Website', 'website', { placeholder: 'https://example.com' })
@@ -14924,7 +14940,8 @@
     var state = el('span', 'studio-strip-state', studioStripWord());
     var last = el('span', 'studio-strip-last');
     var talk = el('button', 'btn btn-ghost btn-sm', 'Talk');
-    var open = el('button', 'btn btn-ghost btn-sm', 'Open');
+    // "Open" on its own did not say open what.
+    var open = el('button', 'btn btn-primary btn-sm', 'Back to chat');
     talk.type = 'button';
     open.type = 'button';
     talk.onclick = function () {
@@ -14967,7 +14984,7 @@
 
   // A client knows the page as Create; the operator still calls it the Studio.
   function studioStripWord() {
-    return state.user && !isOwner(state.user) ? 'Create' : 'Studio';
+    return state.user && !isOwner(state.user) ? 'Your Create chat' : 'Studio';
   }
 
   function showStudioStrip() {
@@ -15351,11 +15368,13 @@
     function syncOrbVisibility() {
       var hash = location.hash || '';
       var onStudio = hash.indexOf('#/app/studio') === 0;
-      // A kept Studio already has a door (the strip), so a second floating one would
-      // only cover the page it is meant to sit beside.
-      var kept = !!studioKept.node && hash.indexOf('#/app/') === 0;
-      orb.style.display = (onStudio || kept) ? 'none' : '';
-      if (onStudio || kept) closeAll();
+      // A kept Studio shows its strip in the same corner. Help stays reachable: the
+      // button moves up above the strip instead of disappearing on every page.
+      var kept = !!studioKept.node && hash.indexOf('#/app/') === 0 &&
+        !!studioStripEl && !studioStripEl.hidden;
+      document.body.classList.toggle('studio-strip-on', kept);
+      orb.style.display = onStudio ? 'none' : '';
+      if (onStudio) closeAll();
     }
     syncOrbAfterRender = syncOrbVisibility;
     window.addEventListener('hashchange', syncOrbVisibility);
@@ -15899,7 +15918,7 @@
     tourCardBody(card, {
       label: 'Welcome',
       title: 'Welcome to ' + BRAND,
-      text: 'Take a short guided tour with sound. In about two minutes it shows you ' +
+      text: 'Take a short guided tour with sound. In about three minutes it shows you ' +
             'everything your workspace can do. You don\u2019t need to click anything.',
       secondary: [tourButton('btn-link tour-skip', 'Not now', function () {
         done();

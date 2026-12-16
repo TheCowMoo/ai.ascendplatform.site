@@ -657,6 +657,9 @@ def login():
         "last_login_at": row.get("last_login_at"),
         # Sent with the login too, so the nav is correct without a reload.
         "is_owner": user_service.is_owner_role(row["role"]),
+        # The same workspace /api/auth/me returns. Without it a client who has just
+        # signed in was told "No workspace is attached" on Website visitors until a reload.
+        "org": orgs_service.get_org(row["org_id"]) if row["org_id"] else None,
     }})
 
 
