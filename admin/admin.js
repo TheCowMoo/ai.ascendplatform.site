@@ -1101,7 +1101,10 @@
       // Five places, no groups to open: everything inside a place is a tab on its page.
       var placeNav = el('nav', 'side-nav side-nav-places');
       placeNav.setAttribute('aria-label', 'Main');
-      var here = clientPlaceFor(tab === 'sites' ? 'sites' : tab);
+      // One chatbot's conversations are reached from My customers, so that place stays
+      // lit (the route itself starts with "bot", which belongs to My website).
+      var here = clientPlaceFor(parts[1] === 'bot' && parts[3] === 'conversations'
+        ? 'conversations' : tab);
       (AREAS.app.clientNav || []).forEach(function (place) {
         var on = here && here.id === place.id;
         var link = el('a', 'side-item side-place' + (on ? ' active' : ''));
@@ -1310,8 +1313,8 @@
     var wrap = el('div', 'auth-wrap');
     var card = el('div', 'auth-card');
     card.innerHTML = '<img class="auth-logo" src="/admin/logo-trim.png" alt="' +
-      esc(BRAND) + '" /><h1>' + esc(BRAND) +
-      '</h1><p class="sub">Sign in to your growth platform</p>';
+      esc(BRAND) + '" /><h1>Welcome back</h1>' +
+      '<p class="sub">Sign in to see what is new for your business.</p>';
     var form = el('form', 'auth-form');
     var err = authError();
     var email = el('input');
@@ -1346,7 +1349,14 @@
           if (state.user && !document.querySelector('.assist-orb')) assistOrb();
           render(); firstRun();
         })
-        .catch(function (e) { err.textContent = e.message; })
+        .catch(function (e) {
+          // Say what to do next, not only that it failed.
+          err.textContent = /invalid email or password/i.test(e.message || '')
+            ? 'That email or password is not right. Check for typos, or use Forgot password below.'
+            : e.message;
+          password.focus();
+          try { password.select(); } catch (ignore) { /* not selectable */ }
+        })
         .finally(function () { btn.disabled = false; });
     };
     card.appendChild(form);
@@ -1511,6 +1521,106 @@
     backdrop.appendChild(modal);
     backdrop.onclick = function (e) { if (e.target === backdrop) backdrop.remove(); };
     document.body.appendChild(backdrop);
+  }
+
+  // A client's way to get the chatbot onto a website. Their own Ascend website takes
+  // one press (link the bot, then write the chat button into the page); the code to
+  // paste is only for a website built somewhere else, so it waits folded underneath.
+  function showPutOnWebsite(bot) {
+    var snippet = '<script src="' + location.origin + '/widget.js?v=2" data-bot="' + bot.id + '"><\/script>';
+    var backdrop = el('div', 'modal-backdrop');
+    var modal = el('div', 'modal');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.appendChild(el('h3', null, 'Put your chatbot on your website'));
+    var list = el('div', 'put-site-list');
+    list.appendChild(el('p', 'muted', 'Looking for your website\u2026'));
+    modal.appendChild(list);
+
+    var other = el('details', 'put-site-other');
+    other.appendChild(el('summary', null, 'My website was built somewhere else'));
+    other.appendChild(el('p', 'fine-print', 'Give this line to whoever looks after that ' +
+      'website. It goes just before </body> on every page.'));
+    other.appendChild(el('code', null, snippet));
+    var copy = el('button', 'btn btn-ghost btn-sm', 'Copy the line');
+    copy.type = 'button';
+    copy.onclick = function () {
+      navigator.clipboard.writeText(snippet).then(function () {
+        copy.textContent = 'Copied';
+        setTimeout(function () { copy.textContent = 'Copy the line'; }, 1400);
+      }).catch(function () { toast('Could not copy. Select the line and copy it by hand.', false); });
+    };
+    other.appendChild(copy);
+    modal.appendChild(other);
+
+    var actions = el('div', 'modal-actions');
+    var close = el('button', 'btn btn-ghost', 'Close');
+    close.type = 'button';
+    close.onclick = function () { backdrop.remove(); };
+    actions.appendChild(close);
+    modal.appendChild(actions);
+    backdrop.appendChild(modal);
+    backdrop.onclick = function (e) { if (e.target === backdrop) backdrop.remove(); };
+    backdrop.addEventListener('keydown', function (e) { if (e.key === 'Escape') backdrop.remove(); });
+    document.body.appendChild(backdrop);
+    close.focus();
+
+    function paint(sites) {
+      list.innerHTML = '';
+      if (!sites.length) {
+        list.appendChild(el('p', 'muted', 'Your web address is not connected yet. Once ' +
+          'it is, one press here puts the chatbot on every page.'));
+        var go = el('a', 'btn btn-primary btn-sm', 'Connect my web address');
+        go.href = '#/app/sites';
+        go.onclick = function () { backdrop.remove(); };
+        list.appendChild(go);
+        return;
+      }
+      sites.forEach(function (site) {
+        var row = el('div', 'put-site-row');
+        var on = String(site.linked_bot_id || '') === String(bot.id);
+        var text = el('div');
+        text.appendChild(el('strong', null, site.domain));
+        var note = el('div', 'fine-print', on ? 'Your chatbot is on this website.'
+          : (site.linked_bot_id ? 'Another chatbot is on this website now.'
+                                : 'No chatbot on this website yet.'));
+        text.appendChild(note);
+        row.appendChild(text);
+        var add = el('button', on ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm',
+          on ? 'Refresh it' : 'Add it here');
+        add.type = 'button';
+        add.onclick = function () {
+          add.disabled = true;
+          add.textContent = 'Working\u2026';
+          api('PUT', '/api/sites/' + site.id, { linked_bot_id: bot.id }).then(function () {
+            site.linked_bot_id = bot.id;
+            return api('POST', '/api/sites/' + site.id + '/widget').then(function (d) {
+              note.textContent = d.already ? 'Your chatbot is already on this website.'
+                : (d.dry_run || d.approval_id
+                  ? 'Saved. It shows on your website the next time the website is updated.'
+                  : 'Done. Your chatbot is on this website now.');
+            }, function () {
+              // No page yet, or the website is not online: the link is saved, and the
+              // button is written in when the website goes up.
+              note.textContent = 'Saved. It appears as soon as your website is online.';
+            });
+          }).then(function () {
+            add.className = 'btn btn-ghost btn-sm';
+            add.textContent = 'Refresh it';
+            add.disabled = false;
+          }).catch(function (e) {
+            note.textContent = e.message;
+            note.className = 'form-error';
+            add.textContent = 'Try again';
+            add.disabled = false;
+          });
+        };
+        row.appendChild(add);
+        list.appendChild(row);
+      });
+    }
+    api('GET', '/api/sites?summary=1').then(function (d) { paint(d.sites || []); })
+      .catch(function () { paint([]); });
   }
 
   // ---------- Dashboard ----------
@@ -2106,8 +2216,10 @@
         : 'A chatbot answers visitors on your website day and night, in your voice, ' +
           'and passes you their details.') + '</p>';
     head.appendChild(hwrap);
+    var newBtn = null;
     if (manager) {
-      var newBtn = el('button', 'btn btn-primary', isOwner(state.user) ? '+ New Chatbot' : '+ New chatbot');
+      newBtn = el('button', isOwner(state.user) ? 'btn btn-primary' : 'btn btn-ghost',
+        isOwner(state.user) ? '+ New Chatbot' : '+ Add another chatbot');
       newBtn.onclick = function () { location.hash = '#/bot/new'; };
       head.appendChild(newBtn);
     }
@@ -2128,6 +2240,7 @@
                 'and you can try it before it goes on your website.'
               : 'Ask an admin on your team to set one up.')) +
           '</p><div class="empty-actions"></div></div>';
+        if (manager && !isOwner(state.user) && newBtn) newBtn.hidden = true;
         if (manager) {
           var firstBot = el('button', 'btn btn-primary',
             isOwner(state.user) ? 'New chatbot' : 'Set up my chatbot');
@@ -2151,11 +2264,42 @@
         var meta = el('div', 'bot-card-meta');
         var count = bot.message_count || 0;
         // The id is what the operator greps for; a client sees the conversation count.
-        meta.innerHTML = '<span>' + count + (count === 1 ? ' message' : ' messages') +
+        meta.innerHTML = '<span>' + (!isOwner(state.user) && !count
+          ? 'No conversations yet'
+          : count + (count === 1 ? ' message' : ' messages')) +
           '</span>' + (isOwner(state.user)
             ? '<span>ID ' + esc(bot.id.slice(0, 10)) + '</span>' : '');
         card.appendChild(meta);
         var actions = el('div', 'card-actions');
+        if (!isOwner(state.user)) {
+          // A client's card: the next thing to do, then the two things they come back
+          // for. Numbers and deleting wait in the menu.
+          if (manager) {
+            var put = el('button', 'btn btn-primary btn-sm', 'Put it on my website');
+            put.onclick = function () { showPutOnWebsite(bot); };
+            actions.appendChild(put);
+            var change = el('button', 'btn btn-ghost btn-sm', 'Change it');
+            change.onclick = function () { location.hash = '#/app/bot/' + bot.id; };
+            actions.appendChild(change);
+          }
+          var chats = el('button', 'btn btn-ghost btn-sm', 'Conversations');
+          chats.onclick = function () { location.hash = '#/app/bot/' + bot.id + '/conversations'; };
+          actions.appendChild(chats);
+          var extra = [{ label: 'How busy it has been', run: function () {
+            location.hash = '#/app/bot/' + bot.id + '/stats'; } }];
+          if (manager) {
+            extra.push({ label: 'Delete this chatbot', danger: true, run: function () {
+              if (!confirm('Delete this chatbot and all its conversations? This cannot be undone.')) return;
+              api('DELETE', '/api/bots/' + bot.id).then(function () {
+                toast('Chatbot deleted', true); render();
+              }).catch(function (e) { toast(e.message, false); });
+            } });
+          }
+          actions.appendChild(rowMenu(extra));
+          card.appendChild(actions);
+          grid.appendChild(card);
+          return;
+        }
         var embed = el('button', 'btn btn-ghost btn-sm', 'Embed');
         embed.onclick = function () { showEmbed(bot); };
         actions.appendChild(embed);
@@ -2194,13 +2338,25 @@
     var owner = isOwner(state.user);
     var card = el('div', 'panel-card');
     card.style.marginTop = '20px';
-    card.appendChild(el('h3', null, 'Meta channels (Messenger / Instagram / WhatsApp)'));
-    card.appendChild(el('div', 'muted', 'Route DMs from a Facebook Page, Instagram professional account, or WhatsApp Business number to this bot.'));
+    if (owner) {
+      card.appendChild(el('h3', null, 'Meta channels (Messenger / Instagram / WhatsApp)'));
+      card.appendChild(el('div', 'muted', 'Route DMs from a Facebook Page, Instagram professional account, or WhatsApp Business number to this bot.'));
+    } else {
+      card.appendChild(el('h3', null, 'Instagram, Messenger and WhatsApp'));
+      card.appendChild(el('div', 'muted', 'Your chatbot can also answer the messages ' +
+        'people send you there. An Ascend specialist connects your accounts for you.'));
+      var channelAsk = el('div', 'card-actions mt');
+      channelAsk.appendChild(askAgencyButton('other', 'Ask an Ascend specialist to connect them',
+        'Connect my chatbot to Instagram, Messenger and WhatsApp',
+        'Please connect my chatbot to: '));
+      card.appendChild(channelAsk);
+    }
 
     // Channel credentials are developer setup. Keep them one disclosure away from a
     // client; the operator can have them open while working.
     var advanced = el('details', 'channel-advanced');
-    var summary = el('summary', null, 'Advanced channel setup');
+    var summary = el('summary', null, owner ? 'Advanced channel setup'
+                                            : 'Technical setup (for a specialist)');
     advanced.appendChild(summary);
     if (owner) advanced.open = true;
 
@@ -2300,7 +2456,7 @@
     function renderList(channels) {
       list.innerHTML = '';
       if (!channels.length) {
-        list.appendChild(el('div', 'muted', 'No channels linked yet.'));
+        list.appendChild(el('div', 'muted', owner ? 'No channels linked yet.' : 'None connected yet.'));
         return;
       }
       channels.forEach(function (ch) {
@@ -2366,19 +2522,22 @@
     if (!canAdmin(state.user)) {
       var denied = el('div', 'container');
       var card = el('div', 'panel-card empty-state');
-      card.innerHTML = '<strong>Chatbot settings are managed by an admin.</strong>' +
-        '<p>Ask your workspace admin to make changes.</p>';
+      card.innerHTML = '<strong>Only an admin on your team can change the chatbot.</strong>' +
+        '<p>Ask them to make the change, or to make you an admin.</p>';
       denied.appendChild(card);
       return denied;
     }
     var container = el('div', 'container');
     var head = el('div', 'page-head');
     var hwrap = el('div');
-    hwrap.innerHTML = '<h2>' + (isNew ? (isOwner(state.user) ? 'New Chatbot' : 'New chatbot')
-                                      : (isOwner(state.user) ? 'Edit Chatbot' : 'Your chatbot')) + '</h2>';
+    hwrap.innerHTML = '<h2>' + (isNew ? (isOwner(state.user) ? 'New Chatbot' : 'Set up your chatbot')
+                                      : (isOwner(state.user) ? 'Edit Chatbot' : 'Your chatbot')) + '</h2>' +
+      (isOwner(state.user) ? '' : '<p>It already knows your business details. Choose what ' +
+        'it is called and how it says hello; the picture on the right shows what visitors see.</p>');
     head.appendChild(hwrap);
     var back = el('button', 'btn btn-ghost', '← Back');
-    back.onclick = function () { location.hash = '#/'; };
+    // "#/" dropped a client on Create, not back on the chatbot page they came from.
+    back.onclick = function () { location.hash = '#/app/bots'; };
     head.appendChild(back);
     container.appendChild(head);
 
@@ -2394,8 +2553,9 @@
       return f;
     }
 
-    var name = el('input'); name.placeholder = 'Client / business name';
-    var assistant = el('input'); assistant.placeholder = 'e.g. Cheryl';
+    var name = el('input');
+    name.placeholder = isOwner(state.user) ? 'Client / business name' : 'e.g. Website chatbot';
+    var assistant = el('input'); assistant.placeholder = 'e.g. Sunny';
     var brandRow = el('div', 'color-row');
     // A bot without its own colour inherits the Business details brand colour (the
     // public widget does this). The editor used to put that empty value into a colour
@@ -2424,14 +2584,23 @@
     brandRow.appendChild(color); brandRow.appendChild(colorText);
     var logo = el('input'); logo.type = 'url'; logo.placeholder = 'https://… (optional)';
     var welcome = el('textarea'); welcome.placeholder = 'Hi! How can I help you today?'; welcome.style.minHeight = '64px';
-    var kb = el('textarea'); kb.placeholder = 'Paste the knowledge base here…'; kb.style.minHeight = '200px';
-    var prompt = el('textarea'); prompt.placeholder = 'Optional: custom AI instructions (leave blank for default)'; prompt.style.minHeight = '80px';
+    var kb = el('textarea');
+    kb.placeholder = isOwner(state.user) ? 'Paste the knowledge base here…'
+      : 'e.g. This month\u2019s offer, parking, how to book. Leave empty if your ' +
+        'business details already cover it.';
+    kb.style.minHeight = isOwner(state.user) ? '200px' : '120px';
+    var prompt = el('textarea');
+    prompt.placeholder = isOwner(state.user) ? 'Optional: custom AI instructions (leave blank for default)'
+                                             : 'Leave empty unless you want it to sound a certain way';
+    prompt.style.minHeight = '80px';
     var webhook = el('input'); webhook.type = 'url'; webhook.placeholder = 'https://hooks.zapier.com/… (optional)';
 
     var quickReplies = [];
     var chipList = el('div', 'chip-list');
     var chipInput = el('div', 'chip-input');
-    var chipText = el('input'); chipText.placeholder = 'Add a suggested question and press Enter';
+    var chipText = el('input'); chipText.placeholder = isOwner(state.user)
+      ? 'Add a suggested question and press Enter' : 'e.g. What are your opening hours?';
+    chipText.setAttribute('aria-label', 'Add a question visitors can tap');
     var chipAdd = el('button', 'btn btn-ghost btn-sm', 'Add');
     function renderChips() {
       chipList.innerHTML = '';
@@ -2456,22 +2625,23 @@
     chipInput.appendChild(chipText); chipInput.appendChild(chipAdd);
 
     var plainBot = !isOwner(state.user);
-    form.appendChild(field(plainBot ? 'Name (just for you)' : 'Name', name));
-    form.appendChild(field(plainBot ? 'Name your visitors see' : 'Assistant name', assistant));
+    form.appendChild(field(plainBot ? 'What visitors call it' : 'Assistant name', assistant,
+      plainBot ? 'Shown at the top of the chat. A first name feels friendly.' : ''));
+    form.appendChild(field(plainBot ? 'Your own name for it (visitors never see this)' : 'Name', name));
     form.appendChild(field(plainBot ? 'Colour' : 'Brand color', brandRow));
     if (!plainBot) {
       form.appendChild(field('Logo URL', logo, 'Optional — otherwise initials are shown'));
     }
     form.appendChild(field(plainBot ? 'First message' : 'Welcome message', welcome));
-    form.appendChild(field(plainBot ? 'Questions visitors can tap' : 'Suggested questions', chipList));
+    form.appendChild(field(plainBot ? 'Questions visitors can tap (optional)' : 'Suggested questions', chipList));
     form.appendChild(chipInput);
     if (isOwner(state.user)) {
       form.appendChild(field('Knowledge base', kb, 'The AI answers ONLY from this text.'));
       form.appendChild(field('AI personality (optional)', prompt));
       form.appendChild(field('Webhook URL', webhook, 'Optional — the AI posts its WEBHOOK_PAYLOAD here (instruct it via the knowledge base)'));
     } else {
-      form.appendChild(field('What your chatbot knows', kb,
-        'It answers only from this text, plus your business details.'));
+      form.appendChild(field('Anything extra it should know? (optional)', kb,
+        'It already answers from your business details. Add only what is not in them.'));
       var advancedBot = moreOptions('More options',
         'Picture, personality and connecting to other apps', null);
       advancedBot.body.appendChild(field('Picture (optional)', logo,
@@ -2483,7 +2653,9 @@
       form.appendChild(advancedBot.node);
     }
 
-    var save = el('button', 'btn btn-primary', isNew ? 'Create Chatbot' : 'Save Changes');
+    var save = el('button', 'btn btn-primary', plainBot
+      ? (isNew ? 'Create my chatbot' : 'Save changes')
+      : (isNew ? 'Create Chatbot' : 'Save Changes'));
     save.onclick = saveFn;
     form.appendChild(save);
     layout.appendChild(form);
@@ -2500,7 +2672,10 @@
     } else {
       var channelNote = el('div', 'muted');
       channelNote.style.marginTop = '16px';
-      channelNote.textContent = 'Save this chatbot first, then you can connect Meta channels.';
+      channelNote.textContent = plainBot
+        ? 'After you create it, you can put it on your website and have Instagram, ' +
+          'Messenger and WhatsApp connected.'
+        : 'Save this chatbot first, then you can connect Meta channels.';
       container.appendChild(channelNote);
     }
 
@@ -2532,6 +2707,15 @@
     }
 
     if (isNew) {
+      // A client's first chatbot starts filled in: their business name, a hello that
+      // works. They can press Create straight away or change anything first.
+      if (plainBot) {
+        var business = (state.user.org && state.user.org.name) || '';
+        name.value = business ? business + ' website chatbot' : 'Website chatbot';
+        welcome.value = 'Hi! How can I help you today?';
+        currentBot.name = name.value;
+        currentBot.welcome_message = welcome.value;
+      }
       renderPreview();
     } else {
       api('GET', '/api/bots/' + botId).then(function (d) {
@@ -2546,7 +2730,7 @@
         currentBot = b;
         currentBot.brand_color = colorSet ? b.brand_color : inheritedColor;
         renderPreview();
-      }).catch(function (e) { toast(e.message, false); location.hash = '#/'; });
+      }).catch(function (e) { toast(e.message, false); location.hash = '#/app/bots'; });
     }
 
     [name, assistant, logo, welcome, kb, prompt].forEach(function (i) { i.oninput = syncPreview; });
@@ -2564,12 +2748,14 @@
         system_prompt: prompt.value.trim(),
         webhook_url: webhook.value.trim()
       };
+      if (plainBot && !payload.name) payload.name = payload.assistant_name || 'Website chatbot';
       if (!payload.name) { toast('Name is required', false); return; }
       save.disabled = true;
       var req = isNew ? api('POST', '/api/bots', payload) : api('PUT', '/api/bots/' + botId, payload);
       req.then(function (d) {
-        toast(isNew ? 'Chatbot created' : 'Saved', true);
-        if (isNew) location.hash = '#/bot/' + d.bot.id;
+        toast(isNew ? (plainBot ? 'Your chatbot is ready' : 'Chatbot created') : 'Saved', true);
+        // A client's next step is on the chatbot card: put it on the website.
+        if (isNew) location.hash = plainBot ? '#/app/bots' : '#/bot/' + d.bot.id;
         else render();
       }).catch(function (e) { toast(e.message, false); }).finally(function () { save.disabled = false; });
     }
@@ -2581,9 +2767,13 @@
   function viewStats(botId) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Bot stats</h2></div>';
+    head.innerHTML = isOwner(state.user) ? '<div><h2>Bot stats</h2></div>'
+      : '<div><h2>How busy your chatbot has been</h2><p>How many people it talked to, ' +
+        'and what they ask most.</p></div>';
     var back = el('button', 'btn btn-ghost', '← Back');
-    back.onclick = function () { location.hash = '#/bot/' + botId; };
+    back.onclick = function () {
+      location.hash = isOwner(state.user) ? '#/bot/' + botId : '#/app/bots';
+    };
     head.appendChild(back);
     container.appendChild(head);
 
@@ -3046,17 +3236,18 @@
   function viewConversations(botId) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Conversations</h2><p>What visitors asked your chatbot, ' +
-      'newest first.</p></div>';
+    head.innerHTML = '<div><h2>' + (isOwner(state.user) ? 'Conversations' : 'Chatbot conversations') +
+      '</h2><p>What visitors asked your chatbot, newest first.</p></div>';
     // Back to the list of chatbots - unless there is only one, in which case that list
     // is skipped entirely, so "back" means the chatbot itself.
-    var back = el('button', 'btn btn-ghost', '\u2190 Chatbots');
+    var back = el('button', 'btn btn-ghost', isOwner(state.user) ? '\u2190 Chatbots' : 'Chatbot settings');
     back.onclick = function () { location.hash = '#/app/bots'; };
     head.appendChild(back);
     container.appendChild(head);
 
     var allBtn = el('button', 'btn btn-primary btn-sm', 'All');
-    var leadsBtn = el('button', 'btn btn-ghost btn-sm', 'Leads only');
+    var leadsBtn = el('button', 'btn btn-ghost btn-sm',
+      isOwner(state.user) ? 'Leads only' : 'Left their details');
     var showLeadsOnly = false;
     var filterBar = el('div');
     filterBar.style.cssText = 'display:flex;gap:8px;margin-bottom:16px;';
@@ -3086,7 +3277,10 @@
           '</strong>' +
           '<p>' + (showLeadsOnly
             ? 'When someone shares their details in a chat, they will appear here.'
-            : 'They appear here as soon as someone talks to one of your chatbots.') + '</p>';
+            : (isOwner(state.user)
+              ? 'They appear here as soon as someone talks to one of your chatbots.'
+              : 'Every chat a visitor has with your chatbot is saved here, so you can ' +
+                'see what people ask and who left their details.')) + '</p>';
         listEl.appendChild(empty);
         return;
       }
@@ -4787,6 +4981,13 @@
       var update = el('button', 'btn btn-primary btn-sm', 'Update my website');
       update.onclick = function () { publish(update); };
       actions.appendChild(update);
+      if (live) {
+        var visit = el('a', 'btn btn-ghost btn-sm', 'View my website');
+        visit.href = 'https://' + site.domain;
+        visit.target = '_blank';
+        visit.rel = 'noopener';
+        actions.appendChild(visit);
+      }
     } else {
       var connect = el('button', 'btn btn-primary btn-sm', 'Connect it');
       connect.onclick = function () { location.hash = '#/app/domains/' + site.id; };
@@ -4809,8 +5010,9 @@
       if (!confirm('Remove ' + site.domain + '? Your website stops showing at this ' +
                    'address. Your pages are kept.')) return;
       api('DELETE', '/api/sites/' + site.id).then(function (res) {
+        // "Could not" with a green tick read as done.
         toast(res.dry_run ? 'We could not remove the address right now. Please ask an Ascend specialist.'
-                          : (res.message || 'Removed ' + site.domain), true);
+                          : (res.message || 'Removed ' + site.domain), !res.dry_run);
         refresh();
       }).catch(function (e) { toast(e.message, false); });
     } });
@@ -4858,6 +5060,8 @@
             'Ascend specialist can do it for you.</div><div class="card-actions mt"></div>';
         grid.innerHTML = '';
         var sites = d.sites || [];
+        banner.hidden = false;
+        if (addBtn) addBtn.hidden = false;
         if (!sites.length) {
           if (manager && !owner) {
             (banner.querySelector('.card-actions') || banner).appendChild(
@@ -4879,12 +5083,21 @@
             addFirst.onclick = function () { siteEditor(null, refresh); };
             grid.querySelector('.empty-actions').appendChild(addFirst);
           }
-          // One primary action on the page: with nothing connected it is the button in
-          // the middle of the screen, so the one in the corner steps back.
-          if (addBtn && !owner) addBtn.className = 'btn btn-ghost';
+          // One action on the page: with nothing connected it is the button in the
+          // middle of the screen, so the one in the corner steps aside.
+          if (addBtn && !owner) addBtn.hidden = true;
           return;
         }
-        if (addBtn) addBtn.className = 'btn btn-primary';
+        if (addBtn && owner) addBtn.className = 'btn btn-primary';
+        if (!owner) {
+          // The address card says it all once there is one; the explainer above it and
+          // a second primary button would only compete with "Connect it".
+          banner.hidden = true;
+          if (addBtn) {
+            addBtn.className = 'btn btn-ghost';
+            addBtn.textContent = '+ Add another address';
+          }
+        }
         sites.forEach(function (site) { grid.appendChild(siteCard(site, refresh)); });
       }).catch(function (e) { toast(e.message, false); });
     }
@@ -5044,13 +5257,16 @@
     var isNew = !site.id;
     var mayLinkBot = !isNew && !!site.org_id && (owner || canAdmin(state.user));
     var backdrop = el('div', 'modal-backdrop');
-    var modal = el('div', 'modal modal-wide');
+    var modal = el('div', owner ? 'modal modal-wide' : 'modal');
     modal.innerHTML = owner
       ? '<h3>' + (isNew ? 'New site' : 'Edit ' + esc(site.domain)) + '</h3>' +
         '<p class="muted">The domain must already be pointed here (or be pointed after you save).</p>'
-      : '<h3>Connect a domain</h3>' +
-        '<p class="muted">Enter the domain you own. We will show you the records to add ' +
-        'and set up the secure website.</p>';
+      : '<h3>' + (isNew ? 'Add your web address' : esc(site.domain)) + '</h3>' +
+        (isNew
+          ? '<p class="muted">Type the address you own, like yourbusiness.com. Next we ' +
+            'show you, step by step, how to point it at your new website. Nothing ' +
+            'changes on your current site until you finish those steps.</p>'
+          : '');
 
     function field(label, input) {
       var wrap = el('div', 'field');
@@ -5061,8 +5277,24 @@
 
     var domain = el('input');
     domain.value = site.domain || '';
-    domain.placeholder = 'example.com';
+    domain.placeholder = owner ? 'example.com' : 'yourbusiness.com';
     domain.disabled = !isNew;
+    domain.setAttribute('autocapitalize', 'none');
+    domain.setAttribute('autocorrect', 'off');
+    domain.setAttribute('spellcheck', 'false');
+    domain.inputMode = 'url';
+    // People paste what is in their browser bar: "https://www.mybakery.com/home".
+    // Keep the name, drop the rest, instead of answering with a format error.
+    function cleanDomain(value) {
+      return String(value || '').trim().toLowerCase()
+        .replace(/^[a-z]+:\/\//, '').replace(/[\/?#].*$/, '').replace(/\s+/g, '')
+        .replace(/\.+$/, '')
+        // "www.mybakery.com" is the same website as "mybakery.com", and www is set up
+        // with it. Kept as typed, it was treated as a separate sub-address and the
+        // steps on the next screen pointed the wrong name.
+        .replace(/^www\./, '');
+    }
+    var siteError = el('div', 'form-error');
 
     var target = el('select');
     target.innerHTML = SITE_TARGETS.map(function (t) {
@@ -5109,7 +5341,12 @@
       linkedBot.value = currentBot;
     }).catch(function () { /* leave the current value visible */ });
 
-    modal.appendChild(field('Domain', domain));
+    modal.appendChild(field(owner ? 'Domain' : 'Your web address', domain));
+    if (!owner && isNew) {
+      modal.appendChild(el('p', 'fine-print',
+        'Do not have one yet? Press Cancel, then ask an Ascend specialist to get one for you.'));
+    }
+    modal.appendChild(siteError);
     if (owner) {
       modal.appendChild(field('Target', target));
       modal.appendChild(field('Aliases', aliases));
@@ -5147,13 +5384,26 @@
             docroot: docroot.value,
             content_html: content.value
           }
-        : { domain: domain.value.trim().toLowerCase(), target: 'local' };
+        : { domain: cleanDomain(domain.value), target: 'local' };
       if (mayLinkBot) payload.linked_bot_id = linkedBot.value;
+      siteError.textContent = '';
+      if (!owner && isNew && !payload.domain) {
+        siteError.textContent = 'Type your web address first, like yourbusiness.com.';
+        domain.focus();
+        return;
+      }
+      if (!owner && isNew && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(payload.domain)) {
+        siteError.textContent = 'That does not look like a web address. It should look ' +
+          'like yourbusiness.com, with no spaces.';
+        domain.focus();
+        return;
+      }
+      if (!owner && isNew) domain.value = payload.domain;
       save.disabled = true;
       var request = isNew ? api('POST', '/api/sites', payload) : api('PUT', '/api/sites/' + site.id, payload);
       request
         .then(function (res) {
-          toast('Saved', true);
+          toast(owner || !isNew ? 'Saved' : 'Added. Here is how to connect it.', true);
           backdrop.remove();
           if (onSaved) onSaved();
           // A client who just added a domain needs its records next, not a list.
@@ -5162,9 +5412,16 @@
             location.hash = '#/app/domains/' + created.id;
           }
         })
-        .catch(function (e) { toast(e.message, false); })
+        .catch(function (e) {
+          // Beside the box it is about, where it stays until it is fixed.
+          if (owner) toast(e.message, false);
+          else siteError.textContent = e.message;
+        })
         .finally(function () { save.disabled = false; });
     };
+    domain.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); save.click(); }
+    });
     actions.appendChild(cancel);
     if (!isNew) actions.appendChild(repair);
 
@@ -5173,7 +5430,11 @@
 
     backdrop.appendChild(modal);
     backdrop.onclick = function (e) { if (e.target === backdrop) backdrop.remove(); };
+    backdrop.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') backdrop.remove();
+    });
     document.body.appendChild(backdrop);
+    if (isNew) { try { domain.focus(); } catch (e) { /* not focusable */ } }
   }
 
   // ---------- Servers (SSH targets) ----------
@@ -9495,6 +9756,13 @@
         label || (oauthReady ? 'Connect Google Analytics' : 'Connect analytics'));
       button.onclick = function () {
         if (!oauthReady) {
+          // Without the one-click Google sign-in the form asks for a property ID,
+          // which is a specialist's job. A client hands it over instead.
+          if (!owner) {
+            askAgency('website', 'Ask an Ascend specialist to connect Google Analytics',
+              'Please connect Google Analytics to my workspace.');
+            return;
+          }
           analyticsSourceForm(null, sourceKinds, null, owner, load, ga4Email, oauthReady);
           return;
         }
@@ -10260,14 +10528,26 @@
       var hasTraffic = !!(now.pageviews || now.sessions);
       if (!hasTraffic) {
         var hasSource = sources.length > 0;
-        var action = canManage && !hasSource ? connectButton('Connect analytics') : null;
+        var action = canManage && !hasSource
+          ? connectButton(owner ? 'Connect analytics'
+            : (oauthReady ? 'Connect Google Analytics'
+                          : 'Ask an Ascend specialist to connect Google Analytics'))
+          : null;
+        // Counting starts by itself; connecting Google Analytics is an extra, so for a
+        // client it is a quiet button, not the thing the page shouts.
+        if (action && !owner) action.className = 'btn btn-ghost';
         var empty = emptyPanel(
-          hasSource ? 'No visitors in the last ' + days + ' days.' : 'No traffic recorded yet.',
+          hasSource ? 'No visitors in the last ' + days + ' days.'
+            : (owner ? 'No traffic recorded yet.' : 'No visitors counted yet'),
           hasSource
-            ? 'Your analytics source is connected, but it has no visitors in this window.'
-            : (canManage
+            ? (owner ? 'Your analytics source is connected, but it has no visitors in this window.'
+                     : 'Everything is connected. Nobody has visited in this period yet.')
+            : (owner
                ? 'Connect Google Analytics, or let the automatic website logs do the work once your site is live.'
-               : 'Your workspace admin can connect an analytics source for this workspace.'),
+               : (canManage
+                 ? 'We start counting visitors on our own as soon as your website is live. ' +
+                   'Already use Google Analytics? Connect it and those numbers show here too.'
+                 : 'Visitors are counted as soon as your website is live.')),
           action);
         body.appendChild(empty);
         if (canManage && hasSource && days === 7) {
@@ -10339,10 +10619,11 @@
         body.appendChild(emptyPanel(
           owner ? 'Choose a client to see analytics.' : 'No workspace is attached.',
           owner ? 'Use the workspace switcher under the logo.'
-                : 'Ask an Ascend specialist to attach this login to a workspace.'));
+                : 'Sign out and in again. If this stays, press Ask for help.'));
         return;
       }
-      body.innerHTML = '<div class="muted" style="padding:16px">Loading analytics…</div>';
+      body.innerHTML = '<div class="muted" style="padding:16px">' +
+        (owner ? 'Loading analytics…' : 'Loading your numbers…') + '</div>';
       Promise.all([
         api('GET', '/api/analytics/summary?days=' + days),
         api('GET', '/api/data-sources'),
@@ -10407,7 +10688,8 @@
         });
       }).catch(function (e) {
         body.innerHTML = '';
-        body.appendChild(emptyPanel('Analytics is unavailable.',
+        body.appendChild(emptyPanel(owner ? 'Analytics is unavailable.'
+                                          : 'We could not load your visitor numbers',
           e.message || 'Please try again in a moment.'));
       });
     }
@@ -12425,6 +12707,7 @@
             '<p>When someone fills in one of your forms or chats with your chatbot, ' +
             'they appear here on their own. You can also add someone by hand.</p>' +
             '<div class="empty-actions"></div></div>';
+          if (clientView) add.hidden = true;
           var emptyActions = body.querySelector('.empty-actions');
           var addFirst = el('button', 'btn btn-primary', clientView ? 'Add a person' : 'New contact');
           addFirst.type = 'button';
@@ -12437,6 +12720,7 @@
           }
           return;
         }
+        add.hidden = false;
         var table = el('table', 'table');
         table.innerHTML = '<thead><tr><th>Name</th><th>Email</th><th>' +
           (clientView ? 'Came from' : 'Source') + '</th>' +
@@ -12649,9 +12933,8 @@
       ? '<div><h2>Domains</h2><p class="muted">Point a domain at this server, watch each ' +
         'record go green, then go live. A certificate is only reported once the site ' +
         'actually answers over HTTPS.</p></div>'
-      : '<div><h2>Connect your web address</h2><p class="muted">Copy these settings into ' +
-        'the website where you bought your address (like GoDaddy or Namecheap), then press ' +
-        'Check. Not comfortable doing this? An Ascend specialist can do it for you.</p></div>';
+      : '<div><h2>Connect your web address</h2><p class="muted">Three short steps, done ' +
+        'once. Not comfortable doing this? An Ascend specialist can do it for you.</p></div>';
     // For a client this is one step of Website (the list lives there now), so it leads
     // back rather than standing as a separate section.
     if (!owner) {
@@ -12659,9 +12942,10 @@
       backToSite.onclick = function () { location.hash = '#/app/sites'; };
       head.appendChild(backToSite);
       if (canAdmin(state.user)) {
+        // The steps below are the main thing here; handing it over is the way out.
         head.appendChild(askAgencyButton('domain', 'Ask an Ascend specialist to do this',
-          'Ask an Ascend specialist to connect your domain', 'Please connect my domain for me.',
-          'btn btn-primary'));
+          'Ask an Ascend specialist to connect your web address',
+          'Please connect my web address for me.', 'btn btn-ghost'));
       }
     }
     container.appendChild(head);
@@ -12916,6 +13200,9 @@
         location.hash = isOpen
           ? (owner ? '#/app/domains' : '#/app/sites') : '#/app/domains/' + site.id;
       };
+      // A client already has "Back to My website" at the top; a second way out named
+      // "Done" beside an unfinished address read as "mark this as done".
+      if (!owner && isOpen) open.hidden = true;
       actions.appendChild(open);
 
       if (working) {
@@ -12941,9 +13228,9 @@
               : 'DNS: ' + (verdict.reason || 'not pointed here yet');
           } else {
             message = verdict.ok
-              ? (queued ? 'Your domain is connected. We are preparing your website.'
-                        : 'Your domain is connected.')
-              : 'Your domain is not connected yet. Check the records above and try again.';
+              ? (queued ? 'Your address is connected. We are preparing your website.'
+                        : 'Your address is connected.')
+              : 'Your address is not connected yet. Check the steps and try again.';
           }
           toast(message, !!verdict.ok);
           refresh();
@@ -12999,7 +13286,7 @@
       actions.appendChild(provision);
 
       if (canAdmin(state.user)) {
-        var remove = el('button', 'btn btn-danger btn-sm', 'Remove domain');
+        var remove = el('button', 'btn btn-danger btn-sm', owner ? 'Remove domain' : 'Remove this address');
         remove.onclick = function () {
           if (!confirm('Remove ' + site.domain + '? ' +
                        'The website will stop being served. Your DNS records are ' +
@@ -13008,8 +13295,8 @@
           api('DELETE', '/api/sites/' + site.id).then(function (res) {
             toast(res.dry_run
               ? (owner ? (res.message || 'Dry-run: nothing was removed')
-                       : 'We could not remove the domain right now. Please ask an Ascend specialist.')
-              : (res.message || 'Removed ' + site.domain), true);
+                       : 'We could not remove the address right now. Please ask an Ascend specialist.')
+              : (res.message || 'Removed ' + site.domain), owner || !res.dry_run);
             // Do not leave a Records panel open under an id that no longer exists.
             if (res.removed && String(openId) === String(site.id)) {
               location.hash = '#/app/domains';
@@ -13036,9 +13323,30 @@
         api('GET', '/api/sites/' + site.id + '/dns-report').then(function (d) {
           box.innerHTML = '';
           var report = d.report || {};
-          box.appendChild(el('h3', 'card-title', 'Where ' + site.domain + ' should point'));
-          box.appendChild(el('p', 'fine-print', 'Server address ' + esc(d.server_ip || 'unknown') +
-            (owner ? ' (' + esc(d.server_ip_source || 'not set') + ')' : '')));
+          if (owner) {
+            box.appendChild(el('h3', 'card-title', 'Where ' + site.domain + ' should point'));
+            box.appendChild(el('p', 'fine-print', 'Server address ' + esc(d.server_ip || 'unknown') +
+              ' (' + esc(d.server_ip_source || 'not set') + ')'));
+          } else {
+            box.appendChild(el('h3', 'card-title', 'How to connect ' + site.domain));
+            var how = el('ol', 'connect-steps');
+            [['Sign in where you bought your address',
+              'That is the company you pay for ' + site.domain + ' each year, such as ' +
+              'GoDaddy, Namecheap or Squarespace. Open its \u201cDNS\u201d settings.'],
+             ['Add ' + ((d.records || []).length === 1 ? 'this line' : 'these lines') +
+              ' exactly as shown',
+              'Use Copy so nothing is mistyped. If a line with the same Type and Name is ' +
+              'already there, change it instead of adding a second one.'],
+             ['Come back and press Check my connection',
+              'It usually works within a few minutes, and can take up to an hour.']
+            ].forEach(function (pair) {
+              var item = el('li');
+              item.appendChild(el('strong', null, pair[0]));
+              item.appendChild(el('span', null, pair[1]));
+              how.appendChild(item);
+            });
+            box.appendChild(how);
+          }
 
           var table = el('table', 'table');
           table.innerHTML = '<thead><tr><th>Type</th><th>Name</th><th>Value</th>' +
@@ -13070,12 +13378,15 @@
               return rec.copy || rec.value;
             }).join('\n'), copyAllBtn);
           };
-          box.appendChild(copyAllBtn);
+          // One line needs no "Copy all" beside its own Copy.
+          if (owner || (d.records || []).length > 1) box.appendChild(copyAllBtn);
 
           var actions = el('div', 'row-actions');
-          var check = el('button', 'btn btn-ghost', 'Check again');
+          var check = el('button', owner || report.ok ? 'btn btn-ghost' : 'btn btn-primary',
+            owner ? 'Check again' : 'Check my connection');
           check.onclick = function () {
             check.disabled = true;
+            if (!owner) check.textContent = 'Checking\u2026';
             api('POST', '/api/sites/' + site.id + '/verify').then(function (res) {
               var probe = res.probe || {};
               toast(probe.ok
@@ -13089,7 +13400,7 @@
           };
           actions.appendChild(check);
 
-          var live = el('button', 'btn btn-primary',
+          var live = el('button', owner || report.ok ? 'btn btn-primary' : 'btn btn-ghost',
             owner ? 'Go live' : 'Put my website online');
           live.disabled = !report.ok;
           if (!report.ok) {
@@ -13112,8 +13423,10 @@
           box.appendChild(actions);
 
           if (report.reason) {
-            box.appendChild(el('p', 'form-error',
-              owner ? report.reason : 'Your address is not connected yet.'));
+            // Not connected yet is where everyone starts, not an error.
+            box.appendChild(owner ? el('p', 'form-error', report.reason)
+              : el('p', 'fine-print connect-state', 'Not connected yet. That is normal ' +
+                  'until the steps above are done.'));
           }
           var probe = d.probe || {};
           var cert;
@@ -14197,6 +14510,7 @@
             '<p>A contact form, a booking request, a short survey or a quiz. Build one ' +
             'yourself, or tell your AI team what you want to ask and it writes the ' +
             'questions for you.</p><div class="empty-actions"></div>';
+          if (!isOwner(state.user)) add.hidden = true;
           var formActions = empty.querySelector('.empty-actions');
           var firstForm = el('button', 'btn btn-primary', 'Make a form');
           firstForm.type = 'button';
@@ -14211,6 +14525,7 @@
           body.appendChild(empty);
           return;
         }
+        add.hidden = false;
         rows.forEach(function (item) { body.appendChild(card(item)); });
       }).catch(function (e) { toast(e.message, false); });
     }
@@ -15397,7 +15712,9 @@
     else if (isSoonTab(tab)) view = viewSoon(tab);
     else view = viewDashboard();
 
-    var sectionTabs = area === 'app' ? clientSectionTabs(tab, rest) : null;
+    var botChats = tab === 'bot' && rest[1] === 'conversations';
+    var sectionTabs = area === 'app'
+      ? clientSectionTabs(botChats ? 'conversations' : tab, botChats ? [] : rest) : null;
     if (sectionTabs) content.appendChild(sectionTabs);
     content.appendChild(view);
   }

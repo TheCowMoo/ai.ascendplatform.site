@@ -2629,3 +2629,44 @@ body.simple-ui .stat-card .stat-trend { font-weight: 500; }
 .media-form.is-empty .media-required, .media-form.is-empty > .btn-primary,
 .media-form.is-empty > .fine-print { display: none; }
 .media-toolbar[hidden] { display: none; }
+
+/* Connecting a web address: the three steps a client follows. */
+.connect-steps { list-style: none; counter-reset: step; margin: 4px 0 18px; padding: 0; display: grid; gap: 14px; }
+.connect-steps li { counter-increment: step; position: relative; padding-left: 44px; display: grid; gap: 2px; }
+.connect-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 0; width: 30px; height: 30px;
+  border-radius: 50%; display: grid; place-items: center; background: var(--accent-50);
+  color: var(--accent-700); font-weight: 700; font-size: 14px;
+}
+.connect-steps li strong { color: var(--ink-900); }
+.connect-steps li span { color: var(--ink-500); font-size: var(--fs-sm); line-height: 1.5; }
+.dom-panel .row-actions { margin-top: 14px; flex-wrap: wrap; }
+.connect-state { margin-top: 12px; }
+
+/* "Put your chatbot on your website" dialog. */
+.put-site-list { display: grid; gap: 10px; margin: 10px 0 16px; }
+.put-site-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.put-site-row strong { overflow-wrap: anywhere; color: var(--ink-900); }
+.put-site-row .fine-print { margin: 2px 0 0; }
+.put-site-row .btn { flex: none; }
+.put-site-other { border-top: 1px solid var(--line-soft); padding-top: 12px; }
+.put-site-other summary { cursor: pointer; font-weight: 600; color: var(--ink-700); }
+.put-site-other code { display: block; margin: 8px 0; padding: 10px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere; }
+.put-site-other .fine-print { margin: 8px 0 0; }
+
+.save-bar { width: fit-content; max-width: calc(100% - 72px); flex-wrap: nowrap; padding: 10px 14px 10px 10px; }
+.save-bar .muted { font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) {
+  /* A long label wraps inside the button instead of spilling out of a fixed height. */
+  body.simple-ui .btn { height: auto; min-height: 42px; padding-top: 8px; padding-bottom: 8px; white-space: normal; line-height: 1.25; text-align: center; }
+  body.simple-ui .btn-sm { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+  /* Three tiles sit in one row; two columns left the third on a row of its own. */
+  .kpi-grid:has(> :nth-child(3):last-child), .stats-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .kpi-grid:has(> :nth-child(3):last-child) .kpi { padding: 12px 10px; }
+  .save-bar { margin-right: 0; }
+}
+
+/* Sign-in: the logo is the header of the card, so it is drawn at a size that reads. */
+.auth-logo { height: 46px; margin: 0 auto 22px; }
+.auth-card h1 { text-align: center; font-size: 24px; }
+.auth-card .sub { text-align: center; }
