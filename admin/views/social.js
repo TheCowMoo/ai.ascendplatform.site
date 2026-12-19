@@ -110,14 +110,14 @@
       function renderConnection(d) {
         if (!d.connected) {
           var box = el('div', 'panel-card social-note');
-          box.innerHTML = '<strong>Your social accounts are not connected yet.</strong>' +
+          box.innerHTML = '<strong>Your social accounts are not connected yet</strong>' +
             '<p class="muted">Your AI team can still plan and write posts. Once your ' +
             'accounts are connected, approved posts go out on their own.</p>';
           if (admin) {
             box.appendChild(askAgencyButton('social', 'Ask an Ascend specialist to ' +
               'connect them', 'Connect my social accounts',
               'Please connect my social media accounts so my approved posts can be ' +
-              'scheduled.', 'btn btn-primary'));
+              'scheduled.', 'btn btn-ghost'));
           }
           body.appendChild(box);
           return;
@@ -211,7 +211,7 @@
 
         if (!posts.length) {
           var empty = el('div', 'panel-card empty-state');
-          empty.innerHTML = '<div class="big">✎</div><strong>No posts planned yet' +
+          empty.innerHTML = '<div class="big"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></div><strong>No posts planned yet' +
             '</strong><p>Ask your AI team to plan a few weeks of posts. They show up ' +
             'here for you to check before anything goes out.</p>';
           body.appendChild(empty);

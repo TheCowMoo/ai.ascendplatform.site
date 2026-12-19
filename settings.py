@@ -346,8 +346,8 @@ SPEC = [
         "icon": "trend",
         "scope": CLIENT,
         "blurb": "How much the AI may do on its own to set up and watch your website "
-                 "statistics (Google Analytics). Every change it makes is listed on the "
-                 "Analytics page.",
+                 "statistics (Google Analytics). Every change it makes is listed under "
+                 "Home, on the Website visitors tab.",
         "fields": [
             _f("ANALYTICS_AUTONOMY", "Let the AI set up Google Analytics for me",
                kind="bool", default="0",

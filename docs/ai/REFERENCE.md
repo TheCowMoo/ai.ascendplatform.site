@@ -193,8 +193,9 @@ cannot edit or complete it.
   slow page. They are served by `GET /api/ideas/stats` (`routes/ideas.py`, session
   client only). `ideasPanel` in `admin/admin.js` shows them in Studio's welcome, where a
   click fills the composer, and on Analytics. With nothing collected
-  (`has_data: False`) it shows the labelled `SAMPLE_IDEAS` instead; those live only in
-  the browser. `tests/test_stat_ideas.py` pins this.
+  (`has_data: False`) Analytics and Google search show the labelled `SAMPLE_IDEAS`
+  instead; those live only in the browser. A client's Create page shows real ideas only,
+  so the composer stays above the fold (the operator's Studio still shows the sample). `tests/test_stat_ideas.py` pins this.
 - Versions to choose from (A/B/C): `deliverables.variant_group`/`variant_label`
   (migration 0052). The first draft names the group `d<id>`. `save_deliverable(...,
   variant, variant_of)` adds a version and never writes into another client's draft.

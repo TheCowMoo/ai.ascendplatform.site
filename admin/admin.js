@@ -1055,8 +1055,11 @@
     var tab = parts[1] || '';
     var aside = el('aside', 'sidebar');
     var brand = el('div', 'side-brand');
-    brand.innerHTML = '<img class="logo-img" src="/admin/logo-trim.png" alt="' +
-      esc(BRAND) + '" />';
+    // The wordmark drawn for a dark surface: same mark, light letters. The small dark
+    // logo on a white strip read as a sticker on the rail.
+    brand.innerHTML = '<a class="side-brand-link" href="' +
+      (isOwner(state.user) && area === 'platform' ? AREAS.platform.home : '#/app/dashboard') +
+      '"><img class="logo-img" src="/admin/logo-light.png" alt="' + esc(BRAND) + '" /></a>';
     aside.appendChild(brand);
     aside.appendChild(workspaceSwitcher());
 
@@ -1098,7 +1101,10 @@
       // Five places, no groups to open: everything inside a place is a tab on its page.
       var placeNav = el('nav', 'side-nav side-nav-places');
       placeNav.setAttribute('aria-label', 'Main');
-      var here = clientPlaceFor(tab === 'sites' ? 'sites' : tab);
+      // One chatbot's conversations are reached from My customers, so that place stays
+      // lit (the route itself starts with "bot", which belongs to My website).
+      var here = clientPlaceFor(parts[1] === 'bot' && parts[3] === 'conversations'
+        ? 'conversations' : tab);
       (AREAS.app.clientNav || []).forEach(function (place) {
         var on = here && here.id === place.id;
         var link = el('a', 'side-item side-place' + (on ? ' active' : ''));
@@ -1307,8 +1313,8 @@
     var wrap = el('div', 'auth-wrap');
     var card = el('div', 'auth-card');
     card.innerHTML = '<img class="auth-logo" src="/admin/logo-trim.png" alt="' +
-      esc(BRAND) + '" /><h1>' + esc(BRAND) +
-      '</h1><p class="sub">Sign in to your growth platform</p>';
+      esc(BRAND) + '" /><h1>Welcome back</h1>' +
+      '<p class="sub">Sign in to see what is new for your business.</p>';
     var form = el('form', 'auth-form');
     var err = authError();
     var email = el('input');
@@ -1335,8 +1341,22 @@
       err.textContent = '';
       btn.disabled = true;
       api('POST', '/api/auth/login', { email: email.value, password: password.value })
-        .then(function (d) { state.user = d.user; render(); firstRun(); })
-        .catch(function (e) { err.textContent = e.message; })
+        .then(function (d) {
+          state.user = d.user;
+          // Boot only adds Ask for help for a session that already exists, so a fresh
+          // sign-in had no help button (and the tour's help line had nothing to show)
+          // until the page was reloaded.
+          if (state.user && !document.querySelector('.assist-orb')) assistOrb();
+          render(); firstRun();
+        })
+        .catch(function (e) {
+          // Say what to do next, not only that it failed.
+          err.textContent = /invalid email or password/i.test(e.message || '')
+            ? 'That email or password is not right. Check for typos, or use Forgot password below.'
+            : e.message;
+          password.focus();
+          try { password.select(); } catch (ignore) { /* not selectable */ }
+        })
         .finally(function () { btn.disabled = false; });
     };
     card.appendChild(form);
@@ -1503,13 +1523,135 @@
     document.body.appendChild(backdrop);
   }
 
+  // A client's way to get the chatbot onto a website. Their own Ascend website takes
+  // one press (link the bot, then write the chat button into the page); the code to
+  // paste is only for a website built somewhere else, so it waits folded underneath.
+  function showPutOnWebsite(bot) {
+    var snippet = '<script src="' + location.origin + '/widget.js?v=2" data-bot="' + bot.id + '"><\/script>';
+    var backdrop = el('div', 'modal-backdrop');
+    var modal = el('div', 'modal');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.appendChild(el('h3', null, 'Put your chatbot on your website'));
+    var list = el('div', 'put-site-list');
+    list.appendChild(el('p', 'muted', 'Looking for your website\u2026'));
+    modal.appendChild(list);
+
+    var other = el('details', 'put-site-other');
+    other.appendChild(el('summary', null, 'My website was built somewhere else'));
+    other.appendChild(el('p', 'fine-print', 'Give this line to whoever looks after that ' +
+      'website. It goes just before </body> on every page.'));
+    other.appendChild(el('code', null, snippet));
+    var copy = el('button', 'btn btn-ghost btn-sm', 'Copy the line');
+    copy.type = 'button';
+    copy.onclick = function () {
+      navigator.clipboard.writeText(snippet).then(function () {
+        copy.textContent = 'Copied';
+        setTimeout(function () { copy.textContent = 'Copy the line'; }, 1400);
+      }).catch(function () { toast('Could not copy. Select the line and copy it by hand.', false); });
+    };
+    other.appendChild(copy);
+    modal.appendChild(other);
+
+    var actions = el('div', 'modal-actions');
+    var close = el('button', 'btn btn-ghost', 'Close');
+    close.type = 'button';
+    close.onclick = function () { backdrop.remove(); };
+    actions.appendChild(close);
+    modal.appendChild(actions);
+    backdrop.appendChild(modal);
+    backdrop.onclick = function (e) { if (e.target === backdrop) backdrop.remove(); };
+    backdrop.addEventListener('keydown', function (e) { if (e.key === 'Escape') backdrop.remove(); });
+    document.body.appendChild(backdrop);
+    close.focus();
+
+    function paint(sites) {
+      list.innerHTML = '';
+      if (!sites.length) {
+        list.appendChild(el('p', 'muted', 'Your web address is not connected yet. Once ' +
+          'it is, one press here puts the chatbot on every page.'));
+        var go = el('a', 'btn btn-primary btn-sm', 'Connect my web address');
+        go.href = '#/app/sites';
+        go.onclick = function () { backdrop.remove(); };
+        list.appendChild(go);
+        return;
+      }
+      sites.forEach(function (site) {
+        var row = el('div', 'put-site-row');
+        var on = String(site.linked_bot_id || '') === String(bot.id);
+        var text = el('div');
+        text.appendChild(el('strong', null, site.domain));
+        var note = el('div', 'fine-print', on ? 'Your chatbot is on this website.'
+          : (site.linked_bot_id ? 'Another chatbot is on this website now.'
+                                : 'No chatbot on this website yet.'));
+        text.appendChild(note);
+        row.appendChild(text);
+        var add = el('button', on ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm',
+          on ? 'Refresh it' : 'Add it here');
+        add.type = 'button';
+        add.onclick = function () {
+          add.disabled = true;
+          add.textContent = 'Working\u2026';
+          api('PUT', '/api/sites/' + site.id, { linked_bot_id: bot.id }).then(function () {
+            site.linked_bot_id = bot.id;
+            return api('POST', '/api/sites/' + site.id + '/widget').then(function (d) {
+              note.textContent = d.already ? 'Your chatbot is already on this website.'
+                : (d.dry_run || d.approval_id
+                  ? 'Saved. It shows on your website the next time the website is updated.'
+                  : 'Done. Your chatbot is on this website now.');
+            }, function () {
+              // No page yet, or the website is not online: the link is saved, and the
+              // button is written in when the website goes up.
+              note.textContent = 'Saved. It appears as soon as your website is online.';
+            });
+          }).then(function () {
+            add.className = 'btn btn-ghost btn-sm';
+            add.textContent = 'Refresh it';
+            add.disabled = false;
+          }).catch(function (e) {
+            note.textContent = e.message;
+            note.className = 'form-error';
+            add.textContent = 'Try again';
+            add.disabled = false;
+          });
+        };
+        row.appendChild(add);
+        list.appendChild(row);
+      });
+    }
+    api('GET', '/api/sites?summary=1').then(function (d) { paint(d.sites || []); })
+      .catch(function () { paint([]); });
+  }
+
   // ---------- Dashboard ----------
-  function statCard(value, label, trend) {
-    var card = el('div', 'stat-card');
+  // opts.href makes the whole tile a link to where the number lives; opts.icon gives it
+  // a small mark so four numbers do not read as four identical boxes; opts.hint is the
+  // line under a number that has no week-on-week trend.
+  function statCard(value, label, trend, opts) {
+    opts = opts || {};
+    var card = el(opts.href ? 'a' : 'div', 'stat-card' + (opts.href ? ' stat-link' : ''));
+    if (opts.href) card.href = opts.href;
+    if (opts.icon) {
+      var mark = el('span', 'stat-icon');
+      mark.innerHTML = icon(opts.icon);
+      card.appendChild(mark);
+    }
     card.appendChild(el('div', 'stat-value', String(value)));
     card.appendChild(el('div', 'stat-label', label));
     if (trend) card.appendChild(trendLine(trend.now, trend.prev));
+    else if (opts.hint) card.appendChild(el('div', 'stat-trend', opts.hint));
     return card;
+  }
+
+  // "Good morning, Maria" on Home: the page is theirs, and the first name is the
+  // friendliest thing we know about them.
+  function homeGreeting() {
+    var hour = new Date().getHours();
+    var part = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
+    var first = String((state.user && state.user.name) || '').trim().split(/\s+/)[0] || '';
+    // An email used as a name is not a greeting.
+    if (!first || first.indexOf('@') !== -1 || first.length > 24) return part;
+    return part + ', ' + first;
   }
 
   // "3 more than last week" reads at a glance and to a screen reader; an arrow alone
@@ -1615,19 +1757,22 @@
       // Only when something the AI needs is actually missing. A workspace whose
       // required details are filled is set up as far as the client can tell; showing
       // "Set up your workspace" above "You are set up" contradicted itself.
-      if (!setup.can_edit || setup.completed_at || !missing.length) {
+      // "Your next step" already asks for the business details: a second card asking
+      // for the same thing just reads as more to do.
+      if (!setup.can_edit || setup.completed_at || !missing.length ||
+          host.getAttribute('data-covered') === 'yes') {
         host.hidden = true;
         return;
       }
       host.hidden = false;
       host.innerHTML = '<h3>' + (setup.dismissed_at
-        ? 'Finish setting up your workspace'
-        : 'Set up your workspace') + '</h3>' +
+        ? 'Finish telling us about your business'
+        : 'Tell us about your business') + '</h3>' +
         '<p class="muted">' + (missing.length
-          ? 'Add your business name and description so your team has the right context.'
-          : 'Review your business details and finish whenever you are ready.') +
-        ' The setup takes a few minutes and can be resumed later.</p>';
-      var open = el('a', 'btn btn-primary', 'Finish setup');
+          ? 'Add your business name and what you do, so everything your AI team writes sounds like you.'
+          : 'Check your business details and finish whenever you are ready.') +
+        ' It takes a few minutes and you can stop and come back.</p>';
+      var open = el('a', 'btn btn-primary', setup.dismissed_at ? 'Pick up where I left off' : 'Start');
       open.href = '#/app/setup';
       host.appendChild(open);
     }).catch(function () { host.hidden = true; });
@@ -1650,11 +1795,11 @@
       // Done means visitors can reach it, not that a domain was typed in: a saved but
       // unconnected domain is exactly what the first recommendation asks to finish.
       sites.some(function (site) { return site.status === 'live'; })
-        ? { topic: 'domain', label: 'Connect your domain', done: true, href: '#/app/sites' }
-        : { topic: 'domain', label: sites.length ? 'Finish connecting your domain' : 'Connect your domain',
+        ? { topic: 'domain', label: 'Connect your web address', done: true, href: '#/app/sites' }
+        : { topic: 'domain', label: sites.length ? 'Finish connecting your web address' : 'Connect your web address',
             done: false, href: '#/app/sites' },
       { topic: 'page', label: 'Create your first page', done: content.length > 0, href: '#/app/studio' },
-      { topic: 'bot', label: 'Create a chatbot', done: bots.length > 0, href: '#/app/bots' }
+      { topic: 'bot', label: 'Add a chatbot to answer visitors', done: bots.length > 0, href: '#/app/bots' }
     ];
     var done = steps.filter(function (step) { return step.done; }).length;
     // Once the four core steps are done the card has nothing left to say.
@@ -1674,23 +1819,33 @@
       return;
     }
     card.hidden = false;
+    card.className = 'panel-card mt checklist-card';
+    // All four steps are listed, the finished ones ticked: "0 of 4 steps done" above a
+    // list of two made people look for the other two.
     card.innerHTML = '<h3>Getting started</h3>' +
-      '<p class="muted">' + done + ' of ' + steps.length + ' steps done.' +
-      (left.length ? '' : ' The rest are in your next steps above.') + '</p>';
-    var bar = el('div', 'setup-progress');
+      '<p class="muted">' + (done ? done + ' of ' + steps.length + ' steps done. ' : '') +
+      'Four steps and your business is online and bringing in leads.</p>';
+    var bar = el('div', 'meter-bar');
     bar.setAttribute('role', 'progressbar');
     bar.setAttribute('aria-label', 'Setup progress');
     bar.setAttribute('aria-valuemin', '0');
     bar.setAttribute('aria-valuemax', String(steps.length));
     bar.setAttribute('aria-valuenow', String(done));
     bar.innerHTML = '<span style="width:' + Math.round(100 * done / steps.length) + '%"></span>';
-    card.appendChild(bar);
-    left.forEach(function (step) {
-      var row = el('div', 'top-item');
-      row.innerHTML = '<span><b>\u25CB</b> ' + esc(step.label) + '</span>';
-      var open = el('a', 'btn btn-ghost btn-sm', 'Open');
-      open.href = step.href;
-      row.appendChild(open);
+    if (done) card.appendChild(bar);
+    steps.forEach(function (step, index) {
+      var row = el('div', 'top-item checklist-row' + (step.done ? ' is-done' : ''));
+      row.innerHTML = '<span class="checklist-mark" aria-hidden="true">' +
+        (step.done ? icon('check') : String(index + 1)) + '</span>' +
+        '<span class="checklist-label">' + esc(step.label) +
+        (step.done ? '<span class="sr-only"> (done)</span>' : '') + '</span>';
+      if (!step.done) {
+        // "Your next step" above holds the one primary button on this page.
+        var open = el('a', 'btn btn-sm btn-ghost', 'Open');
+        open.href = step.href;
+        open.setAttribute('aria-label', step.label);
+        row.appendChild(open);
+      }
       card.appendChild(row);
     });
     card.appendChild(el('p', 'fine-print',
@@ -1905,7 +2060,8 @@
     var head = el('div', 'page-head');
     head.innerHTML = owner
       ? '<div><h2>Dashboard</h2><p>Your platform at a glance.</p></div>'
-      : '<div><h2>Home</h2><p>What is new, and what to do next.</p></div>';
+      : '<div><h2>' + esc(homeGreeting()) + '</h2><p>Here is how your week is going, ' +
+        'and what to do next.</p></div>';
     if (!owner && window.AscendWalkthrough) head.appendChild(walkthroughButton());
     container.appendChild(head);
 
@@ -1926,12 +2082,18 @@
         renderChecklist.apply(null, [checklist].concat(checklistArgs, [recKeys]));
       }
     }
+    var setupHost = null;
     loadDashboardRecommendations(recHost, function (rows) {
       recKeys = rows.map(function (row) { return row.key || ''; });
+      if (setupHost && recKeys.some(function (key) {
+        return String(key).indexOf('complete_profile') === 0;
+      })) {
+        setupHost.setAttribute('data-covered', 'yes');
+        setupHost.hidden = true;
+      }
       paintChecklist();
     });
 
-    var setupHost = null;
     if (!owner && canAdmin(state.user)) {
       setupHost = el('div', 'panel-card mt setup-callout');
       setupHost.hidden = true;
@@ -2003,13 +2165,19 @@
           var week = (results[5] || {}).this_week || {};
           var prior = (results[5] || {}).last_week || {};
           var live = content.filter(function (row) { return row.status === 'published'; });
+          // Each tile opens the list behind its number.
           grid.appendChild(statCard(week.leads || 0, 'New leads this week',
-            { now: week.leads, prev: prior.leads }));
+            { now: week.leads, prev: prior.leads },
+            { href: '#/app/contacts', icon: 'user' }));
           grid.appendChild(statCard(week.conversations || 0, 'Chatbot conversations this week',
-            { now: week.conversations, prev: prior.conversations }));
+            { now: week.conversations, prev: prior.conversations },
+            { href: '#/app/conversations', icon: 'chat' }));
           grid.appendChild(statCard(week.answers || 0, 'Form answers this week',
-            { now: week.answers, prev: prior.answers }));
-          grid.appendChild(statCard(live.length, 'Published pages & posts'));
+            { now: week.answers, prev: prior.answers },
+            { href: canAdmin(state.user) ? '#/app/forms' : '#/app/contacts', icon: 'form' }));
+          grid.appendChild(statCard(live.length, 'Published pages & posts', null,
+            { href: '#/app/library', icon: 'globe',
+              hint: live.length ? 'Live for your customers' : 'Nothing is live yet' }));
         }
 
         if (!owner) {
@@ -2042,14 +2210,16 @@
     var manager = canAdmin(state.user);
     var head = el('div', 'page-head');
     var hwrap = el('div');
-    hwrap.innerHTML = '<h2>Chatbots</h2><p>' +
+    hwrap.innerHTML = '<h2>' + (isOwner(state.user) ? 'Chatbots' : 'Your chatbot') + '</h2><p>' +
       (isOwner(state.user)
         ? 'Create and manage chatbots for your clients.'
-        : (manager ? 'Create and manage chatbots for your business.'
-                   : "View your business's chatbots.")) + '</p>';
+        : 'A chatbot answers visitors on your website day and night, in your voice, ' +
+          'and passes you their details.') + '</p>';
     head.appendChild(hwrap);
+    var newBtn = null;
     if (manager) {
-      var newBtn = el('button', 'btn btn-primary', isOwner(state.user) ? '+ New Chatbot' : '+ New chatbot');
+      newBtn = el('button', isOwner(state.user) ? 'btn btn-primary' : 'btn btn-ghost',
+        isOwner(state.user) ? '+ New Chatbot' : '+ Add another chatbot');
       newBtn.onclick = function () { location.hash = '#/bot/new'; };
       head.appendChild(newBtn);
     }
@@ -2061,7 +2231,23 @@
     api('GET', '/api/bots').then(function (d) {
       var bots = d.bots || [];
       if (!bots.length) {
-        grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' + icon('bot') + '</div><strong>No chatbots yet</strong><p>Create one to put an assistant on your site or in your DMs.</p></div>';
+        grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' + icon('bot') + '</div><strong>' +
+          (isOwner(state.user) ? 'No chatbots yet' : 'You do not have a chatbot yet') + '</strong><p>' +
+          (isOwner(state.user)
+            ? 'Create one to put an assistant on your site or in your DMs.'
+            : (manager
+              ? 'Set one up in a couple of minutes. It already knows your business details, ' +
+                'and you can try it before it goes on your website.'
+              : 'Ask an admin on your team to set one up.')) +
+          '</p><div class="empty-actions"></div></div>';
+        if (manager && !isOwner(state.user) && newBtn) newBtn.hidden = true;
+        if (manager) {
+          var firstBot = el('button', 'btn btn-primary',
+            isOwner(state.user) ? 'New chatbot' : 'Set up my chatbot');
+          firstBot.type = 'button';
+          firstBot.onclick = function () { location.hash = '#/bot/new'; };
+          grid.querySelector('.empty-actions').appendChild(firstBot);
+        }
         return;
       }
       bots.forEach(function (bot) {
@@ -2078,11 +2264,42 @@
         var meta = el('div', 'bot-card-meta');
         var count = bot.message_count || 0;
         // The id is what the operator greps for; a client sees the conversation count.
-        meta.innerHTML = '<span>' + count + (count === 1 ? ' message' : ' messages') +
+        meta.innerHTML = '<span>' + (!isOwner(state.user) && !count
+          ? 'No conversations yet'
+          : count + (count === 1 ? ' message' : ' messages')) +
           '</span>' + (isOwner(state.user)
             ? '<span>ID ' + esc(bot.id.slice(0, 10)) + '</span>' : '');
         card.appendChild(meta);
         var actions = el('div', 'card-actions');
+        if (!isOwner(state.user)) {
+          // A client's card: the next thing to do, then the two things they come back
+          // for. Numbers and deleting wait in the menu.
+          if (manager) {
+            var put = el('button', 'btn btn-primary btn-sm', 'Put it on my website');
+            put.onclick = function () { showPutOnWebsite(bot); };
+            actions.appendChild(put);
+            var change = el('button', 'btn btn-ghost btn-sm', 'Change it');
+            change.onclick = function () { location.hash = '#/app/bot/' + bot.id; };
+            actions.appendChild(change);
+          }
+          var chats = el('button', 'btn btn-ghost btn-sm', 'Conversations');
+          chats.onclick = function () { location.hash = '#/app/bot/' + bot.id + '/conversations'; };
+          actions.appendChild(chats);
+          var extra = [{ label: 'How busy it has been', run: function () {
+            location.hash = '#/app/bot/' + bot.id + '/stats'; } }];
+          if (manager) {
+            extra.push({ label: 'Delete this chatbot', danger: true, run: function () {
+              if (!confirm('Delete this chatbot and all its conversations? This cannot be undone.')) return;
+              api('DELETE', '/api/bots/' + bot.id).then(function () {
+                toast('Chatbot deleted', true); render();
+              }).catch(function (e) { toast(e.message, false); });
+            } });
+          }
+          actions.appendChild(rowMenu(extra));
+          card.appendChild(actions);
+          grid.appendChild(card);
+          return;
+        }
         var embed = el('button', 'btn btn-ghost btn-sm', 'Embed');
         embed.onclick = function () { showEmbed(bot); };
         actions.appendChild(embed);
@@ -2121,13 +2338,25 @@
     var owner = isOwner(state.user);
     var card = el('div', 'panel-card');
     card.style.marginTop = '20px';
-    card.appendChild(el('h3', null, 'Meta channels (Messenger / Instagram / WhatsApp)'));
-    card.appendChild(el('div', 'muted', 'Route DMs from a Facebook Page, Instagram professional account, or WhatsApp Business number to this bot.'));
+    if (owner) {
+      card.appendChild(el('h3', null, 'Meta channels (Messenger / Instagram / WhatsApp)'));
+      card.appendChild(el('div', 'muted', 'Route DMs from a Facebook Page, Instagram professional account, or WhatsApp Business number to this bot.'));
+    } else {
+      card.appendChild(el('h3', null, 'Instagram, Messenger and WhatsApp'));
+      card.appendChild(el('div', 'muted', 'Your chatbot can also answer the messages ' +
+        'people send you there. An Ascend specialist connects your accounts for you.'));
+      var channelAsk = el('div', 'card-actions mt');
+      channelAsk.appendChild(askAgencyButton('other', 'Ask an Ascend specialist to connect them',
+        'Connect my chatbot to Instagram, Messenger and WhatsApp',
+        'Please connect my chatbot to: '));
+      card.appendChild(channelAsk);
+    }
 
     // Channel credentials are developer setup. Keep them one disclosure away from a
     // client; the operator can have them open while working.
     var advanced = el('details', 'channel-advanced');
-    var summary = el('summary', null, 'Advanced channel setup');
+    var summary = el('summary', null, owner ? 'Advanced channel setup'
+                                            : 'Technical setup (for a specialist)');
     advanced.appendChild(summary);
     if (owner) advanced.open = true;
 
@@ -2227,7 +2456,7 @@
     function renderList(channels) {
       list.innerHTML = '';
       if (!channels.length) {
-        list.appendChild(el('div', 'muted', 'No channels linked yet.'));
+        list.appendChild(el('div', 'muted', owner ? 'No channels linked yet.' : 'None connected yet.'));
         return;
       }
       channels.forEach(function (ch) {
@@ -2293,19 +2522,22 @@
     if (!canAdmin(state.user)) {
       var denied = el('div', 'container');
       var card = el('div', 'panel-card empty-state');
-      card.innerHTML = '<strong>Chatbot settings are managed by an admin.</strong>' +
-        '<p>Ask your workspace admin to make changes.</p>';
+      card.innerHTML = '<strong>Only an admin on your team can change the chatbot.</strong>' +
+        '<p>Ask them to make the change, or to make you an admin.</p>';
       denied.appendChild(card);
       return denied;
     }
     var container = el('div', 'container');
     var head = el('div', 'page-head');
     var hwrap = el('div');
-    hwrap.innerHTML = '<h2>' + (isNew ? (isOwner(state.user) ? 'New Chatbot' : 'New chatbot')
-                                      : (isOwner(state.user) ? 'Edit Chatbot' : 'Your chatbot')) + '</h2>';
+    hwrap.innerHTML = '<h2>' + (isNew ? (isOwner(state.user) ? 'New Chatbot' : 'Set up your chatbot')
+                                      : (isOwner(state.user) ? 'Edit Chatbot' : 'Your chatbot')) + '</h2>' +
+      (isOwner(state.user) ? '' : '<p>It already knows your business details. Choose what ' +
+        'it is called and how it says hello; the picture on the right shows what visitors see.</p>');
     head.appendChild(hwrap);
     var back = el('button', 'btn btn-ghost', '← Back');
-    back.onclick = function () { location.hash = '#/'; };
+    // "#/" dropped a client on Create, not back on the chatbot page they came from.
+    back.onclick = function () { location.hash = '#/app/bots'; };
     head.appendChild(back);
     container.appendChild(head);
 
@@ -2321,8 +2553,9 @@
       return f;
     }
 
-    var name = el('input'); name.placeholder = 'Client / business name';
-    var assistant = el('input'); assistant.placeholder = 'e.g. Cheryl';
+    var name = el('input');
+    name.placeholder = isOwner(state.user) ? 'Client / business name' : 'e.g. Website chatbot';
+    var assistant = el('input'); assistant.placeholder = 'e.g. Sunny';
     var brandRow = el('div', 'color-row');
     // A bot without its own colour inherits the Business details brand colour (the
     // public widget does this). The editor used to put that empty value into a colour
@@ -2351,14 +2584,23 @@
     brandRow.appendChild(color); brandRow.appendChild(colorText);
     var logo = el('input'); logo.type = 'url'; logo.placeholder = 'https://… (optional)';
     var welcome = el('textarea'); welcome.placeholder = 'Hi! How can I help you today?'; welcome.style.minHeight = '64px';
-    var kb = el('textarea'); kb.placeholder = 'Paste the knowledge base here…'; kb.style.minHeight = '200px';
-    var prompt = el('textarea'); prompt.placeholder = 'Optional: custom AI instructions (leave blank for default)'; prompt.style.minHeight = '80px';
+    var kb = el('textarea');
+    kb.placeholder = isOwner(state.user) ? 'Paste the knowledge base here…'
+      : 'e.g. This month\u2019s offer, parking, how to book. Leave empty if your ' +
+        'business details already cover it.';
+    kb.style.minHeight = isOwner(state.user) ? '200px' : '120px';
+    var prompt = el('textarea');
+    prompt.placeholder = isOwner(state.user) ? 'Optional: custom AI instructions (leave blank for default)'
+                                             : 'Leave empty unless you want it to sound a certain way';
+    prompt.style.minHeight = '80px';
     var webhook = el('input'); webhook.type = 'url'; webhook.placeholder = 'https://hooks.zapier.com/… (optional)';
 
     var quickReplies = [];
     var chipList = el('div', 'chip-list');
     var chipInput = el('div', 'chip-input');
-    var chipText = el('input'); chipText.placeholder = 'Add a suggested question and press Enter';
+    var chipText = el('input'); chipText.placeholder = isOwner(state.user)
+      ? 'Add a suggested question and press Enter' : 'e.g. What are your opening hours?';
+    chipText.setAttribute('aria-label', 'Add a question visitors can tap');
     var chipAdd = el('button', 'btn btn-ghost btn-sm', 'Add');
     function renderChips() {
       chipList.innerHTML = '';
@@ -2383,22 +2625,23 @@
     chipInput.appendChild(chipText); chipInput.appendChild(chipAdd);
 
     var plainBot = !isOwner(state.user);
-    form.appendChild(field(plainBot ? 'Name (just for you)' : 'Name', name));
-    form.appendChild(field(plainBot ? 'Name your visitors see' : 'Assistant name', assistant));
+    form.appendChild(field(plainBot ? 'What visitors call it' : 'Assistant name', assistant,
+      plainBot ? 'Shown at the top of the chat. A first name feels friendly.' : ''));
+    form.appendChild(field(plainBot ? 'Your own name for it (visitors never see this)' : 'Name', name));
     form.appendChild(field(plainBot ? 'Colour' : 'Brand color', brandRow));
     if (!plainBot) {
       form.appendChild(field('Logo URL', logo, 'Optional — otherwise initials are shown'));
     }
     form.appendChild(field(plainBot ? 'First message' : 'Welcome message', welcome));
-    form.appendChild(field(plainBot ? 'Questions visitors can tap' : 'Suggested questions', chipList));
+    form.appendChild(field(plainBot ? 'Questions visitors can tap (optional)' : 'Suggested questions', chipList));
     form.appendChild(chipInput);
     if (isOwner(state.user)) {
       form.appendChild(field('Knowledge base', kb, 'The AI answers ONLY from this text.'));
       form.appendChild(field('AI personality (optional)', prompt));
       form.appendChild(field('Webhook URL', webhook, 'Optional — the AI posts its WEBHOOK_PAYLOAD here (instruct it via the knowledge base)'));
     } else {
-      form.appendChild(field('What your chatbot knows', kb,
-        'It answers only from this text, plus your business details.'));
+      form.appendChild(field('Anything extra it should know? (optional)', kb,
+        'It already answers from your business details. Add only what is not in them.'));
       var advancedBot = moreOptions('More options',
         'Picture, personality and connecting to other apps', null);
       advancedBot.body.appendChild(field('Picture (optional)', logo,
@@ -2410,7 +2653,9 @@
       form.appendChild(advancedBot.node);
     }
 
-    var save = el('button', 'btn btn-primary', isNew ? 'Create Chatbot' : 'Save Changes');
+    var save = el('button', 'btn btn-primary', plainBot
+      ? (isNew ? 'Create my chatbot' : 'Save changes')
+      : (isNew ? 'Create Chatbot' : 'Save Changes'));
     save.onclick = saveFn;
     form.appendChild(save);
     layout.appendChild(form);
@@ -2427,7 +2672,10 @@
     } else {
       var channelNote = el('div', 'muted');
       channelNote.style.marginTop = '16px';
-      channelNote.textContent = 'Save this chatbot first, then you can connect Meta channels.';
+      channelNote.textContent = plainBot
+        ? 'After you create it, you can put it on your website and have Instagram, ' +
+          'Messenger and WhatsApp connected.'
+        : 'Save this chatbot first, then you can connect Meta channels.';
       container.appendChild(channelNote);
     }
 
@@ -2459,6 +2707,15 @@
     }
 
     if (isNew) {
+      // A client's first chatbot starts filled in: their business name, a hello that
+      // works. They can press Create straight away or change anything first.
+      if (plainBot) {
+        var business = (state.user.org && state.user.org.name) || '';
+        name.value = business ? business + ' website chatbot' : 'Website chatbot';
+        welcome.value = 'Hi! How can I help you today?';
+        currentBot.name = name.value;
+        currentBot.welcome_message = welcome.value;
+      }
       renderPreview();
     } else {
       api('GET', '/api/bots/' + botId).then(function (d) {
@@ -2473,7 +2730,7 @@
         currentBot = b;
         currentBot.brand_color = colorSet ? b.brand_color : inheritedColor;
         renderPreview();
-      }).catch(function (e) { toast(e.message, false); location.hash = '#/'; });
+      }).catch(function (e) { toast(e.message, false); location.hash = '#/app/bots'; });
     }
 
     [name, assistant, logo, welcome, kb, prompt].forEach(function (i) { i.oninput = syncPreview; });
@@ -2491,12 +2748,14 @@
         system_prompt: prompt.value.trim(),
         webhook_url: webhook.value.trim()
       };
+      if (plainBot && !payload.name) payload.name = payload.assistant_name || 'Website chatbot';
       if (!payload.name) { toast('Name is required', false); return; }
       save.disabled = true;
       var req = isNew ? api('POST', '/api/bots', payload) : api('PUT', '/api/bots/' + botId, payload);
       req.then(function (d) {
-        toast(isNew ? 'Chatbot created' : 'Saved', true);
-        if (isNew) location.hash = '#/bot/' + d.bot.id;
+        toast(isNew ? (plainBot ? 'Your chatbot is ready' : 'Chatbot created') : 'Saved', true);
+        // A client's next step is on the chatbot card: put it on the website.
+        if (isNew) location.hash = plainBot ? '#/app/bots' : '#/bot/' + d.bot.id;
         else render();
       }).catch(function (e) { toast(e.message, false); }).finally(function () { save.disabled = false; });
     }
@@ -2508,9 +2767,13 @@
   function viewStats(botId) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Bot stats</h2></div>';
+    head.innerHTML = isOwner(state.user) ? '<div><h2>Bot stats</h2></div>'
+      : '<div><h2>How busy your chatbot has been</h2><p>How many people it talked to, ' +
+        'and what they ask most.</p></div>';
     var back = el('button', 'btn btn-ghost', '← Back');
-    back.onclick = function () { location.hash = '#/bot/' + botId; };
+    back.onclick = function () {
+      location.hash = isOwner(state.user) ? '#/bot/' + botId : '#/app/bots';
+    };
     head.appendChild(back);
     container.appendChild(head);
 
@@ -2567,8 +2830,9 @@
   // option. The server enforces the same split; this is not the security boundary.
   function personRoleLabel(role) {
     if (role === 'owner' || role === 'admin') return 'Agency owner';
-    if (role === 'client_admin') return 'Client admin';
-    if (role === 'member' || role === 'client_member') return 'Member';
+    var client = !!state.user && !isOwner(state.user);
+    if (role === 'client_admin') return client ? 'Admin' : 'Client admin';
+    if (role === 'member' || role === 'client_member') return client ? 'Team member' : 'Member';
     return String(role || '').replace(/_/g, ' ');
   }
 
@@ -2613,8 +2877,11 @@
       ? [{ value: 'owner', label: 'Agency owner' },
          { value: 'client_admin', label: 'Client admin' },
          { value: 'member', label: 'Member' }]
-      : [{ value: 'client_admin', label: 'Client admin' },
-         { value: 'member', label: 'Member' }];
+      : (isOwner(state.user)
+        ? [{ value: 'client_admin', label: 'Client admin' },
+           { value: 'member', label: 'Member' }]
+        : [{ value: 'client_admin', label: 'Admin (can change everything)' },
+           { value: 'member', label: 'Team member (can create and view)' }]);
     var fields = [
       { name: 'name', label: 'Name', value: isEdit ? person.name : '' },
       { name: 'email', label: 'Email', type: 'email', value: isEdit ? person.email : '' }
@@ -2710,7 +2977,9 @@
     }
     users.forEach(function (u) {
       var tr = el('tr');
-      tr.innerHTML = '<td><strong>' + esc(u.name) + '</strong></td>' +
+      var isSelf = !!state.user && u.id === state.user.id;
+      tr.innerHTML = '<td><strong>' + esc(u.name) + '</strong>' +
+        (isSelf ? ' <span class="muted">(you)</span>' : '') + '</td>' +
         '<td>' + esc(u.email) + '</td>' +
         '<td>' + personRoleBadge(u.role) + '</td>' +
         (showClient ? '<td class="muted">' + esc(u.org_name || 'Agency') + '</td>' : '') +
@@ -2728,7 +2997,8 @@
       var toggle = el('button', 'btn btn-ghost btn-sm',
         u.status === 'active' ? 'Disable' : 'Enable');
       toggle.onclick = function () { changePersonStatus(u, platformMode, onChanged); };
-      td.appendChild(toggle);
+      // Nobody means to lock themselves out with one click on their own row.
+      if (!isSelf) td.appendChild(toggle);
       if (!state.user || u.id !== state.user.id) {
         var del = el('button', 'btn btn-danger btn-sm', 'Remove');
         del.onclick = function () { removePerson(u, platformMode, onChanged); };
@@ -2805,8 +3075,11 @@
       { name: 'email', label: 'Email address', type: 'email' },
       { name: 'name', label: 'Their name (optional)' },
       { name: 'role', label: 'Role', type: 'select',
-        options: [{ value: 'client_admin', label: 'Client admin' },
-                  { value: 'member', label: 'Member' }] }
+        options: isOwner(state.user)
+          ? [{ value: 'client_admin', label: 'Client admin' },
+             { value: 'member', label: 'Member' }]
+          : [{ value: 'client_admin', label: 'Admin (can change everything)' },
+             { value: 'member', label: 'Team member (can create and view)' }] }
     ];
     if (platformMode) {
       fields.push({
@@ -2845,7 +3118,9 @@
   function viewUsers() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Team</h2><p>People who can sign in to this workspace.</p></div>';
+    head.innerHTML = '<div><h2>Team</h2><p>' + (isOwner(state.user)
+      ? 'People who can sign in to this workspace.'
+      : 'The people who can sign in and work on your account.') + '</p></div>';
     var actions = el('div', 'page-actions');
     // A client invites people: the person picks their own password from the email link.
     // Typing a password for somebody else (and then telling it to them) is the operator's
@@ -2870,12 +3145,15 @@
     search.className = 'search-input';
     var role = el('select');
     role.innerHTML = '<option value="">All roles</option>' +
-      '<option value="client_admin">Client admin</option><option value="member">Member</option>';
+      '<option value="client_admin">Admins</option><option value="member">Team members</option>';
     var status = el('select');
     status.innerHTML = '<option value="">All statuses</option>' +
       '<option value="active">Active</option><option value="suspended">Suspended</option>';
-    var bar = el('div', 'chip-input');
+    var bar = el('div', 'chip-input filter-bar');
     bar.appendChild(search); bar.appendChild(role); bar.appendChild(status);
+    // Search and filters earn their row once the list is long; over two people they
+    // were three empty boxes above one name.
+    bar.hidden = true;
     container.appendChild(bar);
 
     var body = el('div', 'mt');
@@ -2894,9 +3172,20 @@
       body.innerHTML = '';
       body.appendChild(peopleTable(shown, false, [], load));
       inviteBox.innerHTML = '';
+      // A client with nobody invited does not need an empty section about invitations.
+      if (!invites.length && !isOwner(state.user)) {
+        if (people.length < 2) {
+          inviteBox.appendChild(el('p', 'muted', 'Working with someone else? Invite them ' +
+            'and they get their own sign-in. You choose whether they can change ' +
+            'everything or only create and view.'));
+        }
+        return;
+      }
       var heading = el('div', 'page-head');
-      heading.innerHTML = '<div><h3>Pending invitations</h3><p class="muted">' +
-        'Each link works once. Resending retires the previous link.</p></div>';
+      heading.innerHTML = '<div><h3>' + (isOwner(state.user) ? 'Pending invitations'
+        : 'Invitations waiting for an answer') + '</h3><p class="muted">' +
+        (isOwner(state.user) ? 'Each link works once. Resending retires the previous link.'
+          : 'Each invitation link works once. Send it again if it got lost.') + '</p></div>';
       inviteBox.appendChild(heading);
       inviteBox.appendChild(inviteRows(invites, null, load));
     }
@@ -2904,6 +3193,7 @@
     function load() {
       api('GET', '/api/users').then(function (d) {
         people = d.users || [];
+        bar.hidden = people.length < 6;
         draw();
       }).catch(function (e) { toast(e.message, false); });
       api('GET', '/api/invites').then(function (d) {
@@ -2960,17 +3250,18 @@
   function viewConversations(botId) {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Conversations</h2><p>What visitors asked your chatbot, ' +
-      'newest first.</p></div>';
+    head.innerHTML = '<div><h2>' + (isOwner(state.user) ? 'Conversations' : 'Chatbot conversations') +
+      '</h2><p>What visitors asked your chatbot, newest first.</p></div>';
     // Back to the list of chatbots - unless there is only one, in which case that list
     // is skipped entirely, so "back" means the chatbot itself.
-    var back = el('button', 'btn btn-ghost', '\u2190 Chatbots');
+    var back = el('button', 'btn btn-ghost', isOwner(state.user) ? '\u2190 Chatbots' : 'Chatbot settings');
     back.onclick = function () { location.hash = '#/app/bots'; };
     head.appendChild(back);
     container.appendChild(head);
 
     var allBtn = el('button', 'btn btn-primary btn-sm', 'All');
-    var leadsBtn = el('button', 'btn btn-ghost btn-sm', 'Leads only');
+    var leadsBtn = el('button', 'btn btn-ghost btn-sm',
+      isOwner(state.user) ? 'Leads only' : 'Left their details');
     var showLeadsOnly = false;
     var filterBar = el('div');
     filterBar.style.cssText = 'display:flex;gap:8px;margin-bottom:16px;';
@@ -3000,7 +3291,10 @@
           '</strong>' +
           '<p>' + (showLeadsOnly
             ? 'When someone shares their details in a chat, they will appear here.'
-            : 'They appear here as soon as someone talks to one of your chatbots.') + '</p>';
+            : (isOwner(state.user)
+              ? 'They appear here as soon as someone talks to one of your chatbots.'
+              : 'Every chat a visitor has with your chatbot is saved here, so you can ' +
+                'see what people ask and who left their details.')) + '</p>';
         listEl.appendChild(empty);
         return;
       }
@@ -3464,7 +3758,9 @@
   function viewConversationsIndex() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Conversations</h2><p>Pick a chatbot to review its visitor chats and captured leads.</p></div>';
+    head.innerHTML = isOwner(state.user)
+      ? '<div><h2>Conversations</h2><p>Pick a chatbot to review its visitor chats and captured leads.</p></div>'
+      : '<div><h2>Chatbot conversations</h2><p>What visitors asked your chatbot, and the details they left.</p></div>';
     container.appendChild(head);
 
     var grid = el('div', 'grid');
@@ -3473,7 +3769,16 @@
     api('GET', '/api/bots').then(function (d) {
       var bots = d.bots || [];
       if (!bots.length) {
-        grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' + icon('chat') + '</div><strong>No conversations yet</strong><p>They appear here as soon as someone talks to one of your chatbots.</p></div>';
+        grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' + icon('chat') + '</div><strong>No conversations yet</strong><p>' +
+          (isOwner(state.user)
+            ? 'They appear here as soon as someone talks to one of your chatbots.'
+            : 'Once your chatbot is on your website, every chat with a visitor is saved here.') +
+          '</p><div class="empty-actions"></div></div>';
+        if (!isOwner(state.user) && canAdmin(state.user)) {
+          var toBot = el('a', 'btn btn-primary', 'Set up my chatbot');
+          toBot.href = '#/app/bots';
+          grid.querySelector('.empty-actions').appendChild(toBot);
+        }
         return;
       }
       // Most clients have one chatbot; a picker with one choice is just an extra click.
@@ -3588,9 +3893,9 @@
     var container = el('div', 'container');
     var owner = isOwner(state.user);
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Business details</h2><p>What your team knows about ' +
-      'your business, and how it should write for you. It can learn writing rules from ' +
-      'chat or voice; changes to facts wait for your approval.</p></div>';
+    head.innerHTML = '<div><h2>Business details</h2><p>Everything your AI team knows ' +
+      'about your business. The more you fill in, the more what it writes sounds like ' +
+      'you. Only the first section is essential; add the rest when you have time.</p></div>';
     container.appendChild(head);
 
     var pendingCard = el('div', 'panel-card');
@@ -3631,23 +3936,27 @@
     var identity = section('Your business',
       'The basics your team should never get wrong.');
     identity.appendChild(row(
-      field('Business name', 'name', { placeholder: 'Acme Ltd' }),
-      field('Industry', 'industry', { placeholder: 'Retail, SaaS, agency...' })
+      field('Business name', 'name', { placeholder: 'e.g. Rivera Plumbing' }),
+      field('What kind of business is it?', 'industry', { placeholder: 'e.g. Bakery, plumber, dental practice' })
     ));
-    identity.appendChild(field('Tagline', 'tagline', { placeholder: 'One line that sums you up' }));
-    identity.appendChild(field('Website', 'website', { placeholder: 'https://example.com' }));
-    identity.appendChild(field('About / description', 'description', {
+    identity.appendChild(field('Tagline (optional)', 'tagline', { placeholder: 'One line that sums you up' }));
+    identity.appendChild(field('Website (if you already have one)', 'website', { placeholder: 'https://yourbusiness.com' }));
+    identity.appendChild(field('About your business', 'description', {
       multiline: true, placeholder: 'What you do, who you help, and why you are different.'
     }));
     container.appendChild(identity);
 
-    var branding = section('Brand appearance (optional)',
-      'Used on your chatbot and any pages we generate.');
+    var branding = section('Your logo and colours (optional)',
+      'Used on your chatbot and the pages your team makes.');
     branding.appendChild(row(
       field('Brand colour', 'brand_color', { type: 'color' }),
-      field('Font family', 'brand_font', { placeholder: 'Inter, Poppins...' })
+      field(owner ? 'Font family' : 'Font (leave empty if unsure)', 'brand_font',
+        { placeholder: 'e.g. Inter, Poppins' })
     ));
-    branding.appendChild(field('Logo URL', 'logo_url', { placeholder: 'https://example.com/logo.png' }));
+    var logoUrlField = field('Logo URL', 'logo_url', { placeholder: 'https://example.com/logo.png' });
+    // A client uploads a logo below; the web address of the file is ours to keep.
+    if (!owner) logoUrlField.hidden = true;
+    branding.appendChild(logoUrlField);
     var profileLogoPicker = businessLogoPicker('', function (url) {
       inputs['logo_url'].value = url;
     }, 'Business');
@@ -3656,14 +3965,14 @@
 
     var voice = section('How your team should write',
       'Who you help, and the voice you want people to hear.');
-    voice.appendChild(field('Target audience', 'target_audience', {
-      multiline: true, placeholder: 'Small business owners in the UK who want more leads.'
+    voice.appendChild(field('Who are your customers?', 'target_audience', {
+      multiline: true, placeholder: 'e.g. Families and offices nearby who want fresh bread without the trip.'
     }));
-    voice.appendChild(field('Tone of voice', 'tone_of_voice', {
-      multiline: true, placeholder: 'Friendly, concise, never pushy.'
+    voice.appendChild(field('How should it sound?', 'tone_of_voice', {
+      multiline: true, placeholder: 'e.g. Friendly, short sentences, never pushy.'
     }));
-    voice.appendChild(field('Signature', 'signature', {
-      multiline: true, placeholder: 'Nathanael\nFounder, Acme Ltd\nacme.com'
+    voice.appendChild(field('How you sign off emails (optional)', 'signature', {
+      multiline: true, placeholder: 'Your name\nOwner, Your Business\nyourbusiness.com'
     }));
     container.appendChild(voice);
 
@@ -3710,9 +4019,12 @@
       servicesWrap.innerHTML = '';
       services.forEach(function (item, index) {
         var r = el('div', 'repeat-row');
-        var sName = el('input'); sName.placeholder = 'Service'; sName.value = item.name || '';
+        var sName = el('input'); sName.placeholder = 'Service or product'; sName.value = item.name || '';
         var sPrice = el('input'); sPrice.placeholder = 'Price'; sPrice.value = item.price || '';
         var sDesc = el('input'); sDesc.placeholder = 'Short description'; sDesc.value = item.description || '';
+        sName.setAttribute('aria-label', 'Service or product');
+        sPrice.setAttribute('aria-label', 'Price');
+        sDesc.setAttribute('aria-label', 'Short description');
         sName.oninput = function () { item.name = sName.value; };
         sPrice.oninput = function () { item.price = sPrice.value; };
         sDesc.oninput = function () { item.description = sDesc.value; };
@@ -3721,35 +4033,38 @@
         r.appendChild(sName); r.appendChild(sPrice); r.appendChild(sDesc); r.appendChild(del);
         servicesWrap.appendChild(r);
       });
-      var add = el('button', 'btn btn-ghost btn-sm', '+ Add service');
+      var add = el('button', 'btn btn-ghost btn-sm', '+ Add a service or product');
       add.onclick = function () { services.push({ name: '', price: '', description: '' }); renderServices(); };
       servicesWrap.appendChild(add);
     }
     offerings.appendChild(servicesWrap);
-    offerings.appendChild(field('Pricing notes', 'pricing_notes', {
-      multiline: true, placeholder: 'Deposits, custom quotes, VAT...'
+    offerings.appendChild(field('Anything to know about your prices? (optional)', 'pricing_notes', {
+      multiline: true, placeholder: 'e.g. Free quotes, a deposit to book, prices include tax.'
     }));
     container.appendChild(offerings);
 
     var contact = section('How customers reach you');
     contact.appendChild(row(
-      field('Support email', 'support_email', { placeholder: 'hello@example.com' }),
-      field('Support phone', 'support_phone', { placeholder: '+44 ...' })
+      field('Email for customers', 'support_email', { placeholder: 'hello@yourbusiness.com', type: 'email' }),
+      field('Phone for customers', 'support_phone', { placeholder: 'e.g. 555 010 0199', type: 'tel' })
     ));
-    contact.appendChild(field('Address', 'address', { placeholder: '123 High Street, London' }));
-    contact.appendChild(field('Business hours', 'business_hours', { placeholder: 'Mon-Fri 9:00-17:00' }));
+    contact.appendChild(field('Address', 'address', { placeholder: 'e.g. 123 High Street, Springfield' }));
+    contact.appendChild(field('Opening hours', 'business_hours', { placeholder: 'e.g. Mon to Fri 9 to 5, Sat 9 to 1' }));
     container.appendChild(contact);
 
-    var socialCard = section('Social links (optional)');
+    var socialCard = section('Your social media pages (optional)');
     var socialRow = el('div', 'form-row');
     SOCIAL_KEYS.forEach(function (key) {
-      socialRow.appendChild(field(key.charAt(0).toUpperCase() + key.slice(1), 'soc_' + key, { placeholder: 'https://' }));
+      var socialName = { linkedin: 'LinkedIn', tiktok: 'TikTok', x: 'X (Twitter)' }[key] ||
+        (key.charAt(0).toUpperCase() + key.slice(1));
+      socialRow.appendChild(field(socialName, 'soc_' + key, { placeholder: 'https://' }));
     });
     socialCard.appendChild(socialRow);
     container.appendChild(socialCard);
 
-    var policiesCard = section('Policies (optional)');
-    policiesCard.appendChild(field('Refunds, shipping, guarantees', 'policies', { multiline: true }));
+    var policiesCard = section('Your policies (optional)');
+    policiesCard.appendChild(field('Refunds, delivery, guarantees', 'policies', {
+      multiline: true, placeholder: 'e.g. Full refund within 14 days. Free delivery over $30.' }));
     container.appendChild(policiesCard);
 
     var faqCard = section('Common questions',
@@ -3775,14 +4090,18 @@
     faqCard.appendChild(faqWrap);
     container.appendChild(faqCard);
 
-    var notesCard = section('Anything else your team should know');
-    notesCard.appendChild(field('Anything else your team should know', 'extra_notes',
-      { multiline: true }));
+    var notesCard = section('Anything else your team should know (optional)');
+    var notesField = field('Anything else your team should know', 'extra_notes',
+      { multiline: true, placeholder: 'e.g. We close for two weeks in August. Never mention competitors by name.' });
+    // The card title already asks the question; the label stays for screen readers.
+    notesField.querySelector('label').className = 'sr-only';
+    notesCard.appendChild(notesField);
     container.appendChild(notesCard);
 
     var previewCard = section('What your team will read',
-      'This is the information we combine for your team. You normally only edit the ' +
-      'sections above.');
+      'Everything above, put together the way your AI team reads it. There is nothing ' +
+      'to fill in here.');
+    previewCard.classList.add('profile-preview');
     var previewBody = el('pre', 'kb-preview');
     previewBody.style.display = 'none';
     var previewSummary = el('div', 'muted');
@@ -3804,8 +4123,8 @@
     previewCard.appendChild(previewBody);
     container.appendChild(previewCard);
 
-    var actions = el('div');
-    actions.style.cssText = 'display:flex;gap:8px;margin-bottom:24px;';
+    // The page is long: Save follows you down it instead of waiting at the very end.
+    var actions = el('div', 'save-bar');
     var saveBtn = el('button', 'btn btn-primary', 'Save changes');
     var sampleBtn = el('button', 'btn btn-ghost', 'Load example content');
     var savedMeta = el('span', 'muted');
@@ -3817,7 +4136,7 @@
     function refreshPreview() {
       api('GET', '/api/profile/knowledge').then(function (d) {
         previewBody.textContent = d.knowledge || '(empty - fill in some sections above)';
-        previewMeta.textContent = d.chars + ' characters used';
+        previewMeta.textContent = owner ? d.chars + ' characters used' : '';
       }).catch(function (e) { previewMeta.textContent = e.message; });
     }
 
@@ -3852,7 +4171,9 @@
       }
       rules = String(prof.preferences || '').split('\n')
         .map(function (line) { return line.trim(); }).filter(Boolean);
-      savedMeta.textContent = prof.updated_at ? 'Last saved ' + prof.updated_at : '';
+      savedMeta.textContent = prof.updated_at
+        ? 'Last saved ' + (shortTime(prof.updated_at) || '').replace(/^Yesterday$/, 'yesterday')
+        : '';
       var known = [];
       if (prof.name) known.push('your business name');
       if (prof.description) known.push('what you do');
@@ -3941,6 +4262,18 @@
       .catch(function (e) { toast(e.message, false); });
     refreshPending();
 
+    // A team member can read the details but the server only lets an admin change
+    // them: show that, instead of a Save button that answers with an error.
+    if (!canAdmin(state.user)) {
+      var readOnly = el('fieldset', 'plain-fieldset');
+      readOnly.disabled = true;
+      while (container.children.length > 1) readOnly.appendChild(container.children[1]);
+      container.appendChild(el('p', 'panel-card muted',
+        'You can read these details. Only an admin on your team can change them.'));
+      container.appendChild(readOnly);
+      actions.hidden = true;
+    }
+
 
 
     return container;
@@ -3955,25 +4288,25 @@
   function viewSetup() {
     var container = el('div', 'container setup-page');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Set up your workspace</h2><p>Tell your team about ' +
-      'your business, add a logo and shape the knowledge it uses. You can skip and ' +
-      'come back whenever you like.</p></div>';
+    head.innerHTML = '<div><h2>Tell us about your business</h2><p>A few minutes now ' +
+      'means everything your AI team writes sounds like you. Only two answers are ' +
+      'needed to start; you can skip the rest and come back whenever you like.</p></div>';
     container.appendChild(head);
 
     if (!canAdmin(state.user)) {
       var denied = el('div', 'panel-card empty-state');
       denied.innerHTML = '<div class="big">' + icon('alert') + '</div>' +
-        '<strong>Only a workspace admin can complete setup.</strong>' +
-        '<p>Ask your workspace admin to fill in the business details.</p>';
+        '<strong>Only an admin on your team can do this.</strong>' +
+        '<p>Ask them to fill in the business details.</p>';
       container.appendChild(denied);
       return container;
     }
 
     var steps = [
-      { label: 'Business', title: 'Your business' },
-      { label: 'Brand', title: 'Logo and brand' },
-      { label: 'Knowledge', title: 'What your team knows' },
-      { label: 'Review', title: 'Review and finish' }
+      { label: 'Your business', title: 'Your business' },
+      { label: 'Logo and colours', title: 'Logo and brand' },
+      { label: 'The details', title: 'What your team knows' },
+      { label: 'Check and finish', title: 'Review and finish' }
     ];
     var profile = {};
     var services = [];
@@ -4052,25 +4385,30 @@
     }
 
     function basicsStep() {
-      var box = card('Your business', 'The basics your team should never get wrong.');
-      box.appendChild(field('Business name *', 'name', { placeholder: 'Acme Ltd' }));
-      box.appendChild(row(
-        field('Industry', 'industry', { placeholder: 'Retail, SaaS, agency…' }),
-        field('Website', 'website', { placeholder: 'https://example.com' })
-      ));
-      box.appendChild(field('Tagline', 'tagline', { placeholder: 'One line that sums you up' }));
-      box.appendChild(field('About / description *', 'description', {
+      var box = card('Your business', 'The basics your team should never get wrong. ' +
+        'The two marked * are all you need to start.');
+      box.appendChild(field('Business name *', 'name', { placeholder: 'e.g. Rivera Plumbing' }));
+      box.appendChild(field('About your business *', 'description', {
         multiline: true, rows: 5,
-        placeholder: 'What you do, who you help and why you are different.'
+        placeholder: 'What you do, who you help and why you are different. Two or three ' +
+          'sentences is plenty.'
       }));
+      box.appendChild(row(
+        field('What kind of business is it?', 'industry', { placeholder: 'e.g. Bakery, plumber, dental practice' }),
+        field('Website (if you already have one)', 'website', { placeholder: 'https://yourbusiness.com' })
+      ));
+      box.appendChild(field('Tagline (optional)', 'tagline', { placeholder: 'One line that sums you up' }));
       return box;
     }
 
     function brandStep() {
-      var box = card('Logo and brand', 'Used in your workspace, on your pages and in your chatbot.');
+      var box = card('Logo and colours', 'Used on your pages and in your chatbot. ' +
+        'No logo to hand? Skip this step and add it later.');
       var logoField = field('Logo URL', 'logo_url', {
         placeholder: 'https://example.com/logo.png or upload below'
       });
+      // A client uploads the file; the address it is stored at is not theirs to type.
+      if (!isOwner(state.user)) logoField.hidden = true;
       var picker = businessLogoPicker(p('logo_url'), function (url) {
         profile.logo_url = url;
         var input = logoField.querySelector('input');
@@ -4080,23 +4418,23 @@
       box.appendChild(logoField);
       box.appendChild(row(
         field('Brand colour', 'brand_color', { type: 'color' }),
-        field('Font family', 'brand_font', { placeholder: 'Inter, Poppins…' })
+        field('Font (leave empty if unsure)', 'brand_font', { placeholder: 'e.g. Inter, Poppins' })
       ));
       box.appendChild(el('p', 'fine-print',
-        'The logo is stored in your Media library. Removing it here does not delete ' +
-        'the file from Media.'));
+        'Your logo is also kept with your images, under Create.'));
       return box;
     }
 
     function knowledgeStep() {
-      var box = card('What your team knows',
-        'Facts, offers and answers your team can use. Empty sections are fine.');
+      var box = card('The details',
+        'What you sell, who you sell to and how to reach you. Fill in what you can; ' +
+        'empty boxes are fine.');
       var servicesWrap = el('div');
       function renderServices() {
         servicesWrap.innerHTML = '';
         services.forEach(function (item, index) {
           var line = el('div', 'repeat-row setup-repeat-row');
-          var name = el('input'); name.placeholder = 'Service'; name.value = item.name || '';
+          var name = el('input'); name.placeholder = 'Service or product'; name.value = item.name || '';
           var price = el('input'); price.placeholder = 'Price'; price.value = item.price || '';
           var desc = el('input'); desc.placeholder = 'Short description'; desc.value = item.description || '';
           name.oninput = function () { item.name = name.value; };
@@ -4108,7 +4446,7 @@
           line.appendChild(remove);
           servicesWrap.appendChild(line);
         });
-        var add = el('button', 'btn btn-ghost btn-sm', '+ Add service');
+        var add = el('button', 'btn btn-ghost btn-sm', '+ Add a service or product');
         add.onclick = function () {
           services.push({ name: '', price: '', description: '' });
           renderServices();
@@ -4116,18 +4454,18 @@
         servicesWrap.appendChild(add);
       }
       renderServices();
-      box.appendChild(el('div', 'setup-section-label', 'Services and offers'));
+      box.appendChild(el('div', 'setup-section-label', 'What you sell'));
       box.appendChild(servicesWrap);
       box.appendChild(row(
-        field('Pricing notes', 'pricing_notes', {
-          multiline: true, rows: 3, placeholder: 'Deposits, custom quotes, VAT…'
+        field('Anything to know about your prices?', 'pricing_notes', {
+          multiline: true, rows: 3, placeholder: 'e.g. Free quotes, a deposit to book.'
         }),
-        field('Target audience', 'target_audience', {
-          multiline: true, rows: 3, placeholder: 'Small business owners in the UK…'
+        field('Who are your customers?', 'target_audience', {
+          multiline: true, rows: 3, placeholder: 'e.g. Families and offices nearby.'
         })
       ));
-      box.appendChild(field('Tone of voice', 'tone_of_voice', {
-        multiline: true, rows: 3, placeholder: 'Friendly, concise, never pushy.'
+      box.appendChild(field('How should it sound?', 'tone_of_voice', {
+        multiline: true, rows: 3, placeholder: 'e.g. Friendly, short sentences, never pushy.'
       }));
 
       var faqWrap = el('div');
@@ -4153,13 +4491,13 @@
       box.appendChild(faqWrap);
 
       box.appendChild(row(
-        field('Support email', 'support_email', { placeholder: 'hello@example.com' }),
-        field('Support phone', 'support_phone', { placeholder: '+44 …' })
+        field('Email for customers', 'support_email', { placeholder: 'hello@yourbusiness.com', type: 'email' }),
+        field('Phone for customers', 'support_phone', { placeholder: 'e.g. 555 010 0199', type: 'tel' })
       ));
-      box.appendChild(field('Address', 'address', { placeholder: '123 High Street, London' }));
-      box.appendChild(field('Business hours', 'business_hours', { placeholder: 'Mon–Fri 9:00–17:00' }));
-      box.appendChild(field('Policies', 'policies', {
-        multiline: true, rows: 3, placeholder: 'Refunds, shipping, guarantees…'
+      box.appendChild(field('Address', 'address', { placeholder: 'e.g. 123 High Street, Springfield' }));
+      box.appendChild(field('Opening hours', 'business_hours', { placeholder: 'e.g. Mon to Fri 9 to 5, Sat 9 to 1' }));
+      box.appendChild(field('Your policies', 'policies', {
+        multiline: true, rows: 3, placeholder: 'Refunds, delivery, guarantees…'
       }));
       box.appendChild(field('Anything else your team should know', 'extra_notes', {
         multiline: true, rows: 4,
@@ -4169,9 +4507,9 @@
     }
 
     var REVIEW_LABELS = {
-      industry: 'Industry', website: 'Website', logo_url: 'Logo',
-      target_audience: 'Target audience', tone_of_voice: 'Tone of voice',
-      services: 'Services or offers', faq: 'Common questions', support_email: 'Support email'
+      industry: 'the kind of business', website: 'your website', logo_url: 'a logo',
+      target_audience: 'who your customers are', tone_of_voice: 'how it should sound',
+      services: 'what you sell', faq: 'common questions', support_email: 'an email for customers'
     };
 
     function recommendedMissing() {
@@ -4192,7 +4530,7 @@
       var missing = recommendedMissing();
       if (missing.length) {
         box.appendChild(el('p', 'fine-print',
-          'Optional details you may want to add later: ' + missing.join(', ') + '.'));
+          'Worth adding when you have a moment: ' + missing.join(', ') + '.'));
       } else {
         box.appendChild(el('p', 'fine-print',
           'Your recommended details are filled in. You can still change them later.'));
@@ -4200,10 +4538,10 @@
       // A readable summary first. The raw text the model reads is still one click away
       // for anyone who wants to see exactly what it is told.
       var summary = el('dl', 'setup-summary');
-      [['name', 'Business name'], ['tagline', 'Tagline'], ['industry', 'Industry'],
-       ['website', 'Website'], ['description', 'About'], ['target_audience', 'Who you serve'],
-       ['tone_of_voice', 'Tone of voice'], ['pricing_notes', 'Pricing'],
-       ['support_email', 'Support email'], ['support_phone', 'Support phone'],
+      [['name', 'Business name'], ['tagline', 'Tagline'], ['industry', 'Kind of business'],
+       ['website', 'Website'], ['description', 'About'], ['target_audience', 'Your customers'],
+       ['tone_of_voice', 'How it should sound'], ['pricing_notes', 'Pricing'],
+       ['support_email', 'Email for customers'], ['support_phone', 'Phone for customers'],
        ['address', 'Address'], ['business_hours', 'Opening hours'], ['policies', 'Policies'],
        ['extra_notes', 'Anything else']].forEach(function (pair) {
         var value = String(p(pair[0]) || '').trim();
@@ -4273,7 +4611,7 @@
     function nextStep() {
       error.hidden = true;
       if (step === 0 && (!p('name').trim() || !p('description').trim())) {
-        showError('Add your business name and description before continuing.');
+        showError('Add your business name and a sentence or two about your business to continue.');
         return;
       }
       next.disabled = true;
@@ -4291,7 +4629,7 @@
         return api('POST', '/api/onboarding/complete', {});
       }).then(function (d) {
         setup = d.setup || setup;
-        toast('Workspace setup complete', true);
+        toast('All set. Your AI team knows your business now.', true);
         leaveSetup();
       }).catch(function (e) { showError(e.message); })
         .finally(function () { next.disabled = false; });
@@ -4300,7 +4638,7 @@
     function skipSetup() {
       skip.disabled = true;
       api('POST', '/api/onboarding/dismiss', {}).then(function () {
-        toast('You can finish setup from your dashboard', true);
+        toast('No problem. You can finish this any time from Home.', true);
         leaveSetup();
       }).catch(function (e) {
         skip.disabled = false;
@@ -4343,8 +4681,8 @@
       if (!setup.can_edit) {
         var denied = el('div', 'panel-card empty-state');
         denied.innerHTML = '<div class="big">' + icon('alert') + '</div>' +
-          '<strong>Only a workspace admin can change setup.</strong>' +
-          '<p>You can review the business details, but changes need an admin.</p>';
+          '<strong>Only an admin on your team can change this.</strong>' +
+          '<p>You can read the business details under Settings.</p>';
         container.appendChild(denied);
         return;
       }
@@ -4657,6 +4995,13 @@
       var update = el('button', 'btn btn-primary btn-sm', 'Update my website');
       update.onclick = function () { publish(update); };
       actions.appendChild(update);
+      if (live) {
+        var visit = el('a', 'btn btn-ghost btn-sm', 'View my website');
+        visit.href = 'https://' + site.domain;
+        visit.target = '_blank';
+        visit.rel = 'noopener';
+        actions.appendChild(visit);
+      }
     } else {
       var connect = el('button', 'btn btn-primary btn-sm', 'Connect it');
       connect.onclick = function () { location.hash = '#/app/domains/' + site.id; };
@@ -4679,8 +5024,9 @@
       if (!confirm('Remove ' + site.domain + '? Your website stops showing at this ' +
                    'address. Your pages are kept.')) return;
       api('DELETE', '/api/sites/' + site.id).then(function (res) {
+        // "Could not" with a green tick read as done.
         toast(res.dry_run ? 'We could not remove the address right now. Please ask an Ascend specialist.'
-                          : (res.message || 'Removed ' + site.domain), true);
+                          : (res.message || 'Removed ' + site.domain), !res.dry_run);
         refresh();
       }).catch(function (e) { toast(e.message, false); });
     } });
@@ -4697,8 +5043,9 @@
       ? '<div><h2>Sites</h2><p>Point a domain at this server and the platform serves it over HTTPS.</p></div>'
       : '<div><h2>My website</h2><p>Your web address and the pages on your website.</p></div>';
     var manager = canAdmin(state.user);
+    var addBtn = null;
     if (manager) {
-      var addBtn = el('button', 'btn btn-primary',
+      addBtn = el('button', 'btn btn-primary',
         owner ? '+ New site' : '+ Add my web address');
       addBtn.onclick = function () { siteEditor(null, refresh); };
       head.appendChild(addBtn);
@@ -4724,22 +5071,46 @@
             '</div>'
           : '<h3>Your web address</h3><div class="muted">This is where people find your ' +
             'website, like yourbusiness.com. We guide you through connecting it, or an ' +
-            'Ascend specialist can do it for you.</div>';
+            'Ascend specialist can do it for you.</div><div class="card-actions mt"></div>';
         grid.innerHTML = '';
         var sites = d.sites || [];
+        banner.hidden = false;
+        if (addBtn) addBtn.hidden = false;
         if (!sites.length) {
           if (manager && !owner) {
-            banner.appendChild(askAgencyButton('domain', null, 'Ask an Ascend specialist to connect your domain',
-              'My web address is: '));
+            (banner.querySelector('.card-actions') || banner).appendChild(
+              askAgencyButton('domain', null, 'Ask an Ascend specialist to connect your web address',
+                'My web address is: '));
           }
           grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="big">' +
-            icon('globe') + '</div><strong>No websites yet</strong><p>' +
+            icon('globe') + '</div><strong>' +
+            (owner ? 'No websites yet' : 'Your website is not online yet') + '</strong><p>' +
             (owner
               ? 'Add a domain and point its DNS at this server to go live.'
-              : (manager ? 'Add your web address to put your website online.'
-                         : 'Ask a workspace admin to connect your website.')) +
-            '</p></div>';
+              : (manager ? 'Add the web address you own, like yourbusiness.com, and we ' +
+                           'walk you through putting your website on it.'
+                         : 'Ask an admin on your team to connect your website.')) +
+            '</p><div class="empty-actions"></div></div>';
+          if (manager && !owner) {
+            var addFirst = el('button', 'btn btn-primary', 'Add my web address');
+            addFirst.type = 'button';
+            addFirst.onclick = function () { siteEditor(null, refresh); };
+            grid.querySelector('.empty-actions').appendChild(addFirst);
+          }
+          // One action on the page: with nothing connected it is the button in the
+          // middle of the screen, so the one in the corner steps aside.
+          if (addBtn && !owner) addBtn.hidden = true;
           return;
+        }
+        if (addBtn && owner) addBtn.className = 'btn btn-primary';
+        if (!owner) {
+          // The address card says it all once there is one; the explainer above it and
+          // a second primary button would only compete with "Connect it".
+          banner.hidden = true;
+          if (addBtn) {
+            addBtn.className = 'btn btn-ghost';
+            addBtn.textContent = '+ Add another address';
+          }
         }
         sites.forEach(function (site) { grid.appendChild(siteCard(site, refresh)); });
       }).catch(function (e) { toast(e.message, false); });
@@ -4900,13 +5271,16 @@
     var isNew = !site.id;
     var mayLinkBot = !isNew && !!site.org_id && (owner || canAdmin(state.user));
     var backdrop = el('div', 'modal-backdrop');
-    var modal = el('div', 'modal modal-wide');
+    var modal = el('div', owner ? 'modal modal-wide' : 'modal');
     modal.innerHTML = owner
       ? '<h3>' + (isNew ? 'New site' : 'Edit ' + esc(site.domain)) + '</h3>' +
         '<p class="muted">The domain must already be pointed here (or be pointed after you save).</p>'
-      : '<h3>Connect a domain</h3>' +
-        '<p class="muted">Enter the domain you own. We will show you the records to add ' +
-        'and set up the secure website.</p>';
+      : '<h3>' + (isNew ? 'Add your web address' : esc(site.domain)) + '</h3>' +
+        (isNew
+          ? '<p class="muted">Type the address you own, like yourbusiness.com. Next we ' +
+            'show you, step by step, how to point it at your new website. Nothing ' +
+            'changes on your current site until you finish those steps.</p>'
+          : '');
 
     function field(label, input) {
       var wrap = el('div', 'field');
@@ -4917,8 +5291,24 @@
 
     var domain = el('input');
     domain.value = site.domain || '';
-    domain.placeholder = 'example.com';
+    domain.placeholder = owner ? 'example.com' : 'yourbusiness.com';
     domain.disabled = !isNew;
+    domain.setAttribute('autocapitalize', 'none');
+    domain.setAttribute('autocorrect', 'off');
+    domain.setAttribute('spellcheck', 'false');
+    domain.inputMode = 'url';
+    // People paste what is in their browser bar: "https://www.mybakery.com/home".
+    // Keep the name, drop the rest, instead of answering with a format error.
+    function cleanDomain(value) {
+      return String(value || '').trim().toLowerCase()
+        .replace(/^[a-z]+:\/\//, '').replace(/[\/?#].*$/, '').replace(/\s+/g, '')
+        .replace(/\.+$/, '')
+        // "www.mybakery.com" is the same website as "mybakery.com", and www is set up
+        // with it. Kept as typed, it was treated as a separate sub-address and the
+        // steps on the next screen pointed the wrong name.
+        .replace(/^www\./, '');
+    }
+    var siteError = el('div', 'form-error');
 
     var target = el('select');
     target.innerHTML = SITE_TARGETS.map(function (t) {
@@ -4965,7 +5355,12 @@
       linkedBot.value = currentBot;
     }).catch(function () { /* leave the current value visible */ });
 
-    modal.appendChild(field('Domain', domain));
+    modal.appendChild(field(owner ? 'Domain' : 'Your web address', domain));
+    if (!owner && isNew) {
+      modal.appendChild(el('p', 'fine-print',
+        'Do not have one yet? Press Cancel, then ask an Ascend specialist to get one for you.'));
+    }
+    modal.appendChild(siteError);
     if (owner) {
       modal.appendChild(field('Target', target));
       modal.appendChild(field('Aliases', aliases));
@@ -5003,13 +5398,26 @@
             docroot: docroot.value,
             content_html: content.value
           }
-        : { domain: domain.value.trim().toLowerCase(), target: 'local' };
+        : { domain: cleanDomain(domain.value), target: 'local' };
       if (mayLinkBot) payload.linked_bot_id = linkedBot.value;
+      siteError.textContent = '';
+      if (!owner && isNew && !payload.domain) {
+        siteError.textContent = 'Type your web address first, like yourbusiness.com.';
+        domain.focus();
+        return;
+      }
+      if (!owner && isNew && !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(payload.domain)) {
+        siteError.textContent = 'That does not look like a web address. It should look ' +
+          'like yourbusiness.com, with no spaces.';
+        domain.focus();
+        return;
+      }
+      if (!owner && isNew) domain.value = payload.domain;
       save.disabled = true;
       var request = isNew ? api('POST', '/api/sites', payload) : api('PUT', '/api/sites/' + site.id, payload);
       request
         .then(function (res) {
-          toast('Saved', true);
+          toast(owner || !isNew ? 'Saved' : 'Added. Here is how to connect it.', true);
           backdrop.remove();
           if (onSaved) onSaved();
           // A client who just added a domain needs its records next, not a list.
@@ -5018,9 +5426,16 @@
             location.hash = '#/app/domains/' + created.id;
           }
         })
-        .catch(function (e) { toast(e.message, false); })
+        .catch(function (e) {
+          // Beside the box it is about, where it stays until it is fixed.
+          if (owner) toast(e.message, false);
+          else siteError.textContent = e.message;
+        })
         .finally(function () { save.disabled = false; });
     };
+    domain.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); save.click(); }
+    });
     actions.appendChild(cancel);
     if (!isNew) actions.appendChild(repair);
 
@@ -5029,7 +5444,11 @@
 
     backdrop.appendChild(modal);
     backdrop.onclick = function (e) { if (e.target === backdrop) backdrop.remove(); };
+    backdrop.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') backdrop.remove();
+    });
     document.body.appendChild(backdrop);
+    if (isNew) { try { domain.focus(); } catch (e) { /* not focusable */ } }
   }
 
   // ---------- Servers (SSH targets) ----------
@@ -5479,7 +5898,11 @@
           option.value = isObj ? opt.value : opt;
           input.appendChild(option);
         });
-        input.value = f.value || '';
+        // Setting a value no option has leaves the box blank and submits an empty
+        // answer (the invite dialog's Role did exactly that). Only a given value is
+        // applied; otherwise the first choice stays selected.
+        if (f.value != null && f.value !== '') input.value = f.value;
+        if (input.selectedIndex < 0 && input.options.length) input.selectedIndex = 0;
       } else if (f.type === 'textarea') {
         input = el('textarea');
         input.value = f.value || '';
@@ -5521,6 +5944,17 @@
     modal.appendChild(form);
     backdrop.appendChild(modal);
     document.body.appendChild(backdrop);
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', title);
+    // Escape closes it, and the first box is ready to type in.
+    backdrop.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.stopPropagation(); backdrop.remove(); }
+    });
+    var firstKey = Object.keys(inputs)[0];
+    if (firstKey && inputs[firstKey].type !== 'color') {
+      try { inputs[firstKey].focus(); } catch (e) { /* not focusable */ }
+    }
     return backdrop;
   }
 
@@ -5664,15 +6098,42 @@
     container.appendChild(el('p', 'muted',
       'Each client gets their own workspace: their sites, content, chatbots and team. ' +
       'Creating one also creates the first admin login, so a client is never left unable to sign in.'));
+    // Finding one client in a long list: type part of the name. Shown once the list is
+    // long enough to need it.
+    var search = el('input', 'search-input');
+    search.type = 'search';
+    search.placeholder = 'Search clients by name';
+    search.setAttribute('aria-label', 'Search clients');
+    var searchBar = el('div', 'chip-input');
+    searchBar.style.marginTop = '12px';
+    searchBar.hidden = true;
+    searchBar.appendChild(search);
+    container.appendChild(searchBar);
     var body = el('div');
     container.appendChild(body);
+    var allOrgs = [];
+    search.oninput = function () { draw(); };
 
     function refresh() {
       api('GET', '/api/orgs').then(function (d) {
+        allOrgs = d.orgs || [];
+        searchBar.hidden = allOrgs.length < 9;
+        draw();
+      }).catch(function (e) { toast(e.message, false); });
+    }
+
+    function draw() {
         body.innerHTML = '';
-        var orgs = d.orgs || [];
-        if (!orgs.length) {
+        var needle = (search.value || '').trim().toLowerCase();
+        var orgs = allOrgs.filter(function (org) {
+          return !needle || (String(org.name) + ' ' + String(org.slug)).toLowerCase().indexOf(needle) !== -1;
+        });
+        if (!allOrgs.length) {
           body.appendChild(el('p', 'muted', 'No clients yet. Create the first one.'));
+          return;
+        }
+        if (!orgs.length) {
+          body.appendChild(el('p', 'muted', 'No client matches \u201c' + search.value.trim() + '\u201d.'));
           return;
         }
         var table = el('table', 'table');
@@ -5688,6 +6149,10 @@
             esc(org.status) + '</span></td>' +
             '<td class="muted">' + esc((org.created_at || '').slice(0, 10)) + '</td>';
           var td = el('td', 'row-actions');
+          // The thing an operator does most: step into the client's workspace.
+          var openWs = el('button', 'btn btn-ghost btn-sm', 'Open workspace');
+          openWs.onclick = function () { openClientWorkspace(org); };
+          td.appendChild(openWs);
           var edit = el('button', 'btn btn-ghost btn-sm', 'Edit');
           edit.onclick = function () { showClientForm(org, refresh); };
           td.appendChild(edit);
@@ -5699,7 +6164,6 @@
         });
         table.appendChild(tbody);
         body.appendChild(table);
-      }).catch(function (e) { toast(e.message, false); });
     }
     refresh();
     return container;
@@ -6711,9 +7175,21 @@
         }
         body.innerHTML = '';
         if (!items.length) {
-          body.appendChild(el('p', 'muted', simple
-            ? 'No pages yet. Press Add a page and describe the page you want.'
-            : 'No pages yet. Ask the team above.'));
+          if (!simple) {
+            body.appendChild(el('p', 'muted', 'No pages yet. Ask the team above.'));
+            return;
+          }
+          var none = el('div', 'empty-state');
+          none.innerHTML = '<div class="big">' + icon('pen') + '</div>' +
+            '<strong>No pages yet</strong>' +
+            '<p>Describe the page you want, like \u201ca home page that says what we do ' +
+            'and how to book\u201d, and your AI team writes it. You see it before ' +
+            'anything goes live.</p><div class="empty-actions"></div>';
+          var firstPage = el('button', 'btn btn-ghost', 'Make my first page');
+          firstPage.type = 'button';
+          firstPage.onclick = function () { newBtn.click(); };
+          none.querySelector('.empty-actions').appendChild(firstPage);
+          body.appendChild(none);
           return;
         }
         var table = el('table', 'table');
@@ -7033,11 +7509,18 @@
         if (!items.length) {
           var empty = el('div', 'empty-state');
           empty.innerHTML = '<div class="big">' + icon('library') + '</div>' +
-            '<strong>Nothing here yet.</strong>' +
-            (simple ? '<p>Press Create new and describe what you want. It appears here ' +
-                      'when it is ready.</p>'
+            '<strong>' + (simple ? 'Nothing made yet' : 'Nothing here yet.') + '</strong>' +
+            (simple ? '<p>Blog posts, offer pages and emails your AI team writes are kept ' +
+                      'here, ready to check, change or put live.</p>'
                     : '<p>Describe what you want above and it appears here as a draft, or ' +
                       'start a blank one.</p>');
+          if (simple) {
+            var emptyRow = el('div', 'empty-actions');
+            var firstThing = el('a', 'btn btn-primary', 'Make something');
+            firstThing.href = '#/app/studio';
+            emptyRow.appendChild(firstThing);
+            empty.appendChild(emptyRow);
+          }
           body.appendChild(empty);
           return;
         }
@@ -7423,11 +7906,10 @@
 
   function mediaUploadCard(getLimit, onUploaded) {
     var card = el('div', 'panel-card media-form');
-    card.appendChild(el('h3', 'card-title', 'Upload media'));
+    card.appendChild(el('h3', 'card-title', 'Add a photo or file'));
     card.appendChild(el('p', 'muted',
-      'Images, video or PDFs for emails, sites and posts. Each file needs a short label ' +
-      'and a description; we fill them in from the file name, and for images AI can ' +
-      'suggest better ones.'));
+      'Photos, videos or PDFs for your pages, emails and posts. Tell us in a few words ' +
+      'what each one shows, so your AI team picks the right one.'));
     var file = null;
     var objectUrl = '';
     var previewImg = null;
@@ -7440,7 +7922,7 @@
     var drop = el('label', 'media-drop');
     drop.setAttribute('for', 'media-file');
     drop.appendChild(el('strong', null, 'Choose a file'));
-    drop.appendChild(el('span', 'muted', 'PNG, JPEG, WebP, GIF, MP4, WebM or PDF'));
+    drop.appendChild(el('span', 'muted', 'A photo, a video or a PDF'));
     drop.appendChild(pick);
     card.appendChild(drop);
 
@@ -7450,13 +7932,13 @@
 
     var alt = el('input');
     alt.type = 'text';
-    alt.placeholder = 'Describe what is visible';
+    alt.placeholder = 'e.g. Our team outside the shop';
     alt.maxLength = 300;
     var altField = el('label', 'field media-required');
-    altField.appendChild(el('span', null, 'Alt text / accessible label'));
+    altField.appendChild(el('span', null, 'What does it show?'));
     altField.appendChild(alt);
     altField.appendChild(el('small', 'muted',
-      'Required. Read aloud by screen readers, and shown if the image cannot load.'));
+      'A few words. Also read aloud to visitors who cannot see the picture.'));
     card.appendChild(altField);
     // Optional, on request only: a vision model reads a small copy of the image.
     var suggest = el('button', 'btn btn-ghost btn-sm', '✨ Suggest with AI');
@@ -7465,13 +7947,14 @@
     card.appendChild(suggest);
 
     var desc = el('textarea');
-    desc.placeholder = 'What it shows and where it can be used';
+    desc.placeholder = 'e.g. Use on the About page and in the spring newsletter';
     desc.maxLength = 2000;
     var descField = el('label', 'field media-required');
-    descField.appendChild(el('span', null, 'Description'));
+    descField.appendChild(el('span', null, 'Anything else your team should know?'));
     descField.appendChild(desc);
     descField.appendChild(el('small', 'muted',
-      'Required. The team and the AI use this to choose the right file.'));
+      'Where to use it, who is in it, when it was taken. Filled in for you if you ' +
+      'leave it.'));
     card.appendChild(descField);
     // The description copies the label until the person writes their own, so one
     // field is enough for a quick upload.
@@ -7523,11 +8006,14 @@
     bar.value = 0;
     bar.hidden = true;
     card.appendChild(bar);
-    var go = el('button', 'btn btn-primary', 'Upload media');
+    var go = el('button', 'btn btn-primary', 'Add to my images');
     go.disabled = true;
     card.appendChild(go);
 
     function sync() {
+      // The questions and the button appear once a file is chosen: before that the
+      // card is one obvious thing to press.
+      card.classList.toggle('is-empty', !file);
       go.disabled = !(file && alt.value.trim() && desc.value.trim());
       if (previewImg) previewImg.alt = alt.value.trim();
       if (previewVideo) previewVideo.setAttribute('aria-label', alt.value.trim());
@@ -7602,6 +8088,7 @@
     };
     alt.addEventListener('input', sync);
     desc.addEventListener('input', sync);
+    sync();
 
     go.onclick = function () {
       if (!file) return;
@@ -7625,7 +8112,8 @@
         var data = {};
         try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { data = {}; }
         if (xhr.status >= 200 && xhr.status < 300) {
-          toast('Uploaded - it is in the Media library', true);
+          toast(isOwner(state.user) ? 'Uploaded - it is in the Media library'
+                                      : 'Added to your images', true);
           pick.value = '';
           file = null;
           alt.value = '';
@@ -7719,7 +8207,9 @@
   function viewMedia() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Media</h2><p class="muted">Your images, videos and PDFs, ' +
+    // A client's tab is called Images; the page under it carries the same name.
+    head.innerHTML = '<div><h2>' + (isOwner(state.user) ? 'Media' : 'Images') +
+      '</h2><p class="muted">Your photos, videos and PDFs, ' +
       'ready to use in emails, pages and posts.</p></div>';
     container.appendChild(head);
 
@@ -7731,9 +8221,11 @@
     var toolbar = el('div', 'media-toolbar');
     var search = el('input', 'media-search');
     search.type = 'search';
-    search.placeholder = 'Search media…';
+    search.placeholder = 'Search your files…';
+    search.setAttribute('aria-label', 'Search your files');
     var filter = el('select', 'media-filter');
-    [['', 'All media'], ['image', 'Images'], ['video', 'Video'], ['document', 'PDFs']]
+    filter.setAttribute('aria-label', 'Show');
+    [['', 'Everything'], ['image', 'Images'], ['video', 'Videos'], ['document', 'PDFs']]
       .forEach(function (pair) {
         var opt = el('option', null, pair[1]);
         opt.value = pair[0];
@@ -7763,12 +8255,21 @@
         if (uploadHint) uploadHint.textContent = 'Up to ' + formatBytes(maxBytes) + '.';
         grid.innerHTML = '';
         var rows = d.media || [];
-        count.textContent = rows.length + ' item(s)';
+        count.textContent = rows.length === 1 ? '1 file' : rows.length + ' files';
+        var searching = !!(search.value.trim() || filter.value);
+        // Nothing to search through yet: the search row is just two empty boxes.
+        toolbar.hidden = !rows.length && !searching;
         if (!rows.length) {
           var empty = el('div', 'panel-card empty-state');
           empty.innerHTML = '<div class="big">' + icon('image') + '</div>' +
-            '<strong>No media yet.</strong>' +
-            '<p>Upload an image, video or PDF to use it in an email or page.</p>';
+            (searching
+              ? '<strong>Nothing matches that search.</strong>' +
+                '<p>Try another word, or show everything.</p>'
+              : '<strong>No photos or files yet</strong>' +
+                '<p>' + (canAdmin(state.user)
+                  ? 'Add your logo, photos of your work or a PDF menu above. Your AI ' +
+                    'team uses them in your pages, emails and posts.'
+                  : 'Photos and files added by your admin appear here.') + '</p>');
           grid.appendChild(empty);
           return;
         }
@@ -7798,7 +8299,8 @@
       });
     } else {
       uploadHost.appendChild(el('p', 'muted',
-        'You can preview and copy media. Only a client admin can upload, edit or delete.'));
+        'You can look at and copy these files. Only an admin on your team can add, ' +
+        'change or delete them.'));
     }
 
     refresh();
@@ -8107,7 +8609,9 @@
   function sampleBlock(what) {
     var box = el('div', 'sample-block');
     var note = el('div', 'sample-note');
-    note.innerHTML = '<span class="sample-tag">Sample</span><span>' + esc(what) + '</span>';
+    // Say it first and in bold: someone skimming must not take these for their own.
+    note.innerHTML = '<span class="sample-tag">Sample</span><span><strong>Example numbers, ' +
+      'not yours.</strong> ' + esc(what) + '</span>';
     box.appendChild(note);
     return box;
   }
@@ -9242,7 +9746,8 @@
       startGoogleSetup(scope, load);
     }
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Analytics</h2><p class="muted">' +
+    head.innerHTML = '<div><h2>' + (owner ? 'Analytics' : 'Website visitors') +
+      '</h2><p class="muted">' +
       (owner ? 'Traffic for this client, compared with the previous 7 days.'
              : 'How your website is doing, compared with the previous 7 days.') +
       '</p></div>';
@@ -9297,6 +9802,13 @@
         label || (oauthReady ? 'Connect Google Analytics' : 'Connect analytics'));
       button.onclick = function () {
         if (!oauthReady) {
+          // Without the one-click Google sign-in the form asks for a property ID,
+          // which is a specialist's job. A client hands it over instead.
+          if (!owner) {
+            askAgency('website', 'Ask an Ascend specialist to connect Google Analytics',
+              'Please connect Google Analytics to my workspace.');
+            return;
+          }
           analyticsSourceForm(null, sourceKinds, null, owner, load, ga4Email, oauthReady);
           return;
         }
@@ -10036,7 +10548,7 @@
 
     // What this page looks like with a normal week of visitors (sample, labelled).
     function sampleAnalytics() {
-      var box = sampleBlock('This is how Analytics looks once visitors arrive. Your real ' +
+      var box = sampleBlock('This is how this page looks once visitors arrive. Your real ' +
         'numbers replace it on their own.');
       var grid = el('div', 'kpi-grid');
       grid.appendChild(card('Page views', 3960, 8));
@@ -10062,14 +10574,26 @@
       var hasTraffic = !!(now.pageviews || now.sessions);
       if (!hasTraffic) {
         var hasSource = sources.length > 0;
-        var action = canManage && !hasSource ? connectButton('Connect analytics') : null;
+        var action = canManage && !hasSource
+          ? connectButton(owner ? 'Connect analytics'
+            : (oauthReady ? 'Connect Google Analytics'
+                          : 'Ask an Ascend specialist to connect Google Analytics'))
+          : null;
+        // Counting starts by itself; connecting Google Analytics is an extra, so for a
+        // client it is a quiet button, not the thing the page shouts.
+        if (action && !owner) action.className = 'btn btn-ghost';
         var empty = emptyPanel(
-          hasSource ? 'No visitors in the last ' + days + ' days.' : 'No traffic recorded yet.',
+          hasSource ? 'No visitors in the last ' + days + ' days.'
+            : (owner ? 'No traffic recorded yet.' : 'No visitors counted yet'),
           hasSource
-            ? 'Your analytics source is connected, but it has no visitors in this window.'
-            : (canManage
+            ? (owner ? 'Your analytics source is connected, but it has no visitors in this window.'
+                     : 'Everything is connected. Nobody has visited in this period yet.')
+            : (owner
                ? 'Connect Google Analytics, or let the automatic website logs do the work once your site is live.'
-               : 'Your workspace admin can connect an analytics source for this workspace.'),
+               : (canManage
+                 ? 'We start counting visitors on our own as soon as your website is live. ' +
+                   'Already use Google Analytics? Connect it and those numbers show here too.'
+                 : 'Visitors are counted as soon as your website is live.')),
           action);
         body.appendChild(empty);
         if (canManage && hasSource && days === 7) {
@@ -10141,10 +10665,11 @@
         body.appendChild(emptyPanel(
           owner ? 'Choose a client to see analytics.' : 'No workspace is attached.',
           owner ? 'Use the workspace switcher under the logo.'
-                : 'Ask an Ascend specialist to attach this login to a workspace.'));
+                : 'Sign out and in again. If this stays, press Ask for help.'));
         return;
       }
-      body.innerHTML = '<div class="muted" style="padding:16px">Loading analytics…</div>';
+      body.innerHTML = '<div class="muted" style="padding:16px">' +
+        (owner ? 'Loading analytics…' : 'Loading your numbers…') + '</div>';
       Promise.all([
         api('GET', '/api/analytics/summary?days=' + days),
         api('GET', '/api/data-sources'),
@@ -10209,7 +10734,8 @@
         });
       }).catch(function (e) {
         body.innerHTML = '';
-        body.appendChild(emptyPanel('Analytics is unavailable.',
+        body.appendChild(emptyPanel(owner ? 'Analytics is unavailable.'
+                                          : 'We could not load your visitor numbers',
           e.message || 'Please try again in a moment.'));
       });
     }
@@ -10397,7 +10923,8 @@
     };
     // In simple mode the chat list (and its own new-chat button) is folded behind
     // History, so the way to start over has to sit in the header where it is seen.
-    var headNewChat = el('button', 'btn btn-primary', 'New chat');
+    // Send is the main button on this page; starting over is a side door.
+    var headNewChat = el('button', simple ? 'btn btn-ghost' : 'btn btn-primary', 'New chat');
     headNewChat.type = 'button';
     headNewChat.setAttribute('data-tour', 'studio-new-chat');
     headNewChat.title = 'Start a new conversation, with a blank canvas';
@@ -10641,14 +11168,17 @@
     // The welcome/tour voice can create the first session after this view mounted.
     // Adopt it and render its thread; our own saveSessionId calls arrive here too and
     // fall out on the equality check.
-    window.addEventListener('ascend:chat-session', function (event) {
+    function adoptSession(event) {
       var next = parseInt(event && event.detail, 10) || null;
       if (next === sessionId) return;
       if (!next) { saveSessionId(null); return; }
       saveSessionId(next);
       openSession(next, { quiet: true, keepCanvas: true, keepPane: true,
                           keepCanvasIfEmpty: true });
-    });
+    }
+    window.addEventListener('ascend:chat-session', adoptSession);
+    // Every visit to Create used to leave another listener behind.
+    onCleanup(function () { window.removeEventListener('ascend:chat-session', adoptSession); });
 
     function setTab(name) {
       livePane.hidden = name !== 'live';
@@ -10821,6 +11351,10 @@
       card.appendChild(slot);
       loadStatIdeas().then(function (data) {
         if (!slot.isConnected || activeArtifact) return;
+        // A client's Create page shows only ideas from their own numbers. The labelled
+        // samples stay on Website visitors and Google search, where they explain an
+        // empty page; here they pushed the box you type in below the fold.
+        if (simple && !((data && data.ideas) || []).length) { slot.remove(); return; }
         slot.appendChild(ideasPanel(data, function (prompt) {
           box.value = prompt;
           box.focus();
@@ -10868,7 +11402,12 @@
 
     // ----- the thread's server session -----
     function saveSessionId(value) {
-      sessionId = writeStudioSession(value);
+      // Remember it before writing: the write announces the change straight away, and
+      // the listener above compares against sessionId. Assigning afterwards made that
+      // check fail and the two functions call each other until the stack ran out
+      // (seen when Ask for help started a chat while Create was open in the background).
+      sessionId = parseInt(value, 10) || null;
+      writeStudioSession(sessionId);
     }
 
     function renderSessions() {
@@ -11848,7 +12387,7 @@
       ? 'Your monthly credits top up at the start of each month.'
       : 'An Ascend specialist adds credits to your account.')));
     if (tank > 0) {
-      var bar = el('div', 'setup-progress');
+      var bar = el('div', 'meter-bar');
       bar.setAttribute('role', 'progressbar');
       bar.setAttribute('aria-label', 'Credits used this month');
       bar.setAttribute('aria-valuemin', '0');
@@ -12124,9 +12663,22 @@
   function viewContacts() {
     var container = el('div', 'container');
     var head = el('div', 'page-head');
-    head.innerHTML = '<div><h2>Contacts</h2><p class="muted">People who reached out ' +
-      'through your forms, your chatbot, or that you added yourself.</p></div>';
-    var add = el('button', 'btn btn-primary', '+ New contact');
+    var clientView = !isOwner(state.user);
+    head.innerHTML = '<div><h2>' + (clientView ? 'People' : 'Contacts') +
+      '</h2><p class="muted">Everyone who reached out ' +
+      'through your forms or your chatbot, plus anyone you added yourself.</p></div>';
+    var add = el('button', 'btn btn-primary', clientView ? '+ Add a person' : '+ New contact');
+    // How a person got here and where they stand, in words rather than stored codes.
+    var SOURCE_WORDS = { form: 'Form', chat: 'Chatbot', chatbot: 'Chatbot', widget: 'Chatbot',
+      manual: 'Added by hand', ghl: 'Synced', import: 'Imported', api: 'Website form' };
+    var STATUS_WORDS = { 'new': 'New', contacted: 'Contacted', qualified: 'Interested',
+      customer: 'Customer', archived: 'Archived' };
+    function wordFor(map, value) {
+      var key = String(value || '').toLowerCase();
+      if (map[key]) return map[key];
+      var text = key.replace(/_/g, ' ');
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : '\u2014';
+    }
     var canSync = canAdmin(state.user);
     var sync = null;
     if (canSync) {
@@ -12198,35 +12750,50 @@
         if (!rows.length) {
           body.innerHTML = '<div class="empty-state">' +
             '<div class="big">' + icon('user') + '</div>' +
-            '<strong>No contacts yet</strong>' +
-            '<p>When someone fills in one of your forms or chats with your assistant, ' +
-            'they appear here. You can also add someone by hand.</p></div>';
+            '<strong>No one here yet</strong>' +
+            '<p>When someone fills in one of your forms or chats with your chatbot, ' +
+            'they appear here on their own. You can also add someone by hand.</p>' +
+            '<div class="empty-actions"></div></div>';
+          if (clientView) add.hidden = true;
+          var emptyActions = body.querySelector('.empty-actions');
+          var addFirst = el('button', 'btn btn-primary', clientView ? 'Add a person' : 'New contact');
+          addFirst.type = 'button';
+          addFirst.onclick = function () { add.click(); };
+          emptyActions.appendChild(addFirst);
+          if (clientView && canAdmin(state.user)) {
+            var toForms = el('a', 'btn btn-ghost', 'Make a form');
+            toForms.href = '#/app/forms';
+            emptyActions.appendChild(toForms);
+          }
           return;
         }
+        add.hidden = false;
         var table = el('table', 'table');
-        table.innerHTML = '<thead><tr><th>Name</th><th>Email</th><th>Source</th>' +
+        table.innerHTML = '<thead><tr><th>Name</th><th>Email</th><th>' +
+          (clientView ? 'Came from' : 'Source') + '</th>' +
           '<th>Status</th><th>Added</th></tr></thead>';
         var tbody = el('tbody');
         rows.forEach(function (row) {
           var tr = el('tr');
           tr.innerHTML = '<td>' + esc(row.name || '—') + '</td>' +
             '<td class="muted">' + esc(row.email || '—') + '</td>' +
-            '<td><span class="badge">' + esc(row.source) + '</span></td>' +
-            '<td><span class="badge">' + esc(row.status) + '</span></td>' +
+            '<td><span class="badge">' + esc(wordFor(SOURCE_WORDS, row.source)) + '</span></td>' +
+            '<td><span class="badge">' + esc(wordFor(STATUS_WORDS, row.status)) + '</span></td>' +
             '<td class="muted">' + esc(shortTime(row.created_at)) + '</td>';
           tr.style.cursor = 'pointer';
           tr.title = 'Edit status, tags and notes';
           tr.onclick = function () {
             formModal('Edit ' + (row.name || row.email || 'contact'), [
-              { name: 'status', label: 'Status', type: 'select',
-                options: ['new', 'contacted', 'qualified', 'customer', 'archived'] },
+              { name: 'status', label: 'Status', type: 'select', value: row.status,
+                options: ['new', 'contacted', 'qualified', 'customer', 'archived']
+                  .map(function (key) { return { value: key, label: STATUS_WORDS[key] }; }) },
               { name: 'tags', label: 'Tags (comma separated)',
                 value: (row.tags || []).join(', ') },
               { name: 'notes', label: 'Notes', value: row.notes || '' }
             ], function (data, fail, ok) {
               api('PUT', '/api/contacts/' + row.id, data).then(function () {
                 ok();
-                toast('Contact updated', true);
+                toast('Saved', true);
                 refresh();
               }).catch(function (e) { fail(e.message); });
             });
@@ -12370,14 +12937,14 @@
     }
 
     add.onclick = function () {
-      formModal('New contact', [
+      formModal(clientView ? 'Add a person' : 'New contact', [
         { name: 'name', label: 'Name' },
         { name: 'email', label: 'Email' },
         { name: 'phone', label: 'Phone (optional)' }
       ], function (data, fail, ok) {
         api('POST', '/api/contacts', data).then(function () {
           ok();
-          toast('Contact added', true);
+          toast(clientView ? 'Added to your list' : 'Contact added', true);
           refresh();
         }).catch(function (e) { fail(e.message); });
       });
@@ -12413,9 +12980,8 @@
       ? '<div><h2>Domains</h2><p class="muted">Point a domain at this server, watch each ' +
         'record go green, then go live. A certificate is only reported once the site ' +
         'actually answers over HTTPS.</p></div>'
-      : '<div><h2>Connect your web address</h2><p class="muted">Copy these settings into ' +
-        'the website where you bought your address (like GoDaddy or Namecheap), then press ' +
-        'Check. Not comfortable doing this? An Ascend specialist can do it for you.</p></div>';
+      : '<div><h2>Connect your web address</h2><p class="muted">Three short steps, done ' +
+        'once. Not comfortable doing this? An Ascend specialist can do it for you.</p></div>';
     // For a client this is one step of Website (the list lives there now), so it leads
     // back rather than standing as a separate section.
     if (!owner) {
@@ -12423,9 +12989,10 @@
       backToSite.onclick = function () { location.hash = '#/app/sites'; };
       head.appendChild(backToSite);
       if (canAdmin(state.user)) {
+        // The steps below are the main thing here; handing it over is the way out.
         head.appendChild(askAgencyButton('domain', 'Ask an Ascend specialist to do this',
-          'Ask an Ascend specialist to connect your domain', 'Please connect my domain for me.',
-          'btn btn-primary'));
+          'Ask an Ascend specialist to connect your web address',
+          'Please connect my web address for me.', 'btn btn-ghost'));
       }
     }
     container.appendChild(head);
@@ -12680,6 +13247,9 @@
         location.hash = isOpen
           ? (owner ? '#/app/domains' : '#/app/sites') : '#/app/domains/' + site.id;
       };
+      // A client already has "Back to My website" at the top; a second way out named
+      // "Done" beside an unfinished address read as "mark this as done".
+      if (!owner && isOpen) open.hidden = true;
       actions.appendChild(open);
 
       if (working) {
@@ -12705,9 +13275,9 @@
               : 'DNS: ' + (verdict.reason || 'not pointed here yet');
           } else {
             message = verdict.ok
-              ? (queued ? 'Your domain is connected. We are preparing your website.'
-                        : 'Your domain is connected.')
-              : 'Your domain is not connected yet. Check the records above and try again.';
+              ? (queued ? 'Your address is connected. We are preparing your website.'
+                        : 'Your address is connected.')
+              : 'Your address is not connected yet. Check the steps and try again.';
           }
           toast(message, !!verdict.ok);
           refresh();
@@ -12763,7 +13333,7 @@
       actions.appendChild(provision);
 
       if (canAdmin(state.user)) {
-        var remove = el('button', 'btn btn-danger btn-sm', 'Remove domain');
+        var remove = el('button', 'btn btn-danger btn-sm', owner ? 'Remove domain' : 'Remove this address');
         remove.onclick = function () {
           if (!confirm('Remove ' + site.domain + '? ' +
                        'The website will stop being served. Your DNS records are ' +
@@ -12772,8 +13342,8 @@
           api('DELETE', '/api/sites/' + site.id).then(function (res) {
             toast(res.dry_run
               ? (owner ? (res.message || 'Dry-run: nothing was removed')
-                       : 'We could not remove the domain right now. Please ask an Ascend specialist.')
-              : (res.message || 'Removed ' + site.domain), true);
+                       : 'We could not remove the address right now. Please ask an Ascend specialist.')
+              : (res.message || 'Removed ' + site.domain), owner || !res.dry_run);
             // Do not leave a Records panel open under an id that no longer exists.
             if (res.removed && String(openId) === String(site.id)) {
               location.hash = '#/app/domains';
@@ -12800,9 +13370,30 @@
         api('GET', '/api/sites/' + site.id + '/dns-report').then(function (d) {
           box.innerHTML = '';
           var report = d.report || {};
-          box.appendChild(el('h3', 'card-title', 'Where ' + site.domain + ' should point'));
-          box.appendChild(el('p', 'fine-print', 'Server address ' + esc(d.server_ip || 'unknown') +
-            (owner ? ' (' + esc(d.server_ip_source || 'not set') + ')' : '')));
+          if (owner) {
+            box.appendChild(el('h3', 'card-title', 'Where ' + site.domain + ' should point'));
+            box.appendChild(el('p', 'fine-print', 'Server address ' + esc(d.server_ip || 'unknown') +
+              ' (' + esc(d.server_ip_source || 'not set') + ')'));
+          } else {
+            box.appendChild(el('h3', 'card-title', 'How to connect ' + site.domain));
+            var how = el('ol', 'connect-steps');
+            [['Sign in where you bought your address',
+              'That is the company you pay for ' + site.domain + ' each year, such as ' +
+              'GoDaddy, Namecheap or Squarespace. Open its \u201cDNS\u201d settings.'],
+             ['Add ' + ((d.records || []).length === 1 ? 'this line' : 'these lines') +
+              ' exactly as shown',
+              'Use Copy so nothing is mistyped. If a line with the same Type and Name is ' +
+              'already there, change it instead of adding a second one.'],
+             ['Come back and press Check my connection',
+              'It usually works within a few minutes, and can take up to an hour.']
+            ].forEach(function (pair) {
+              var item = el('li');
+              item.appendChild(el('strong', null, pair[0]));
+              item.appendChild(el('span', null, pair[1]));
+              how.appendChild(item);
+            });
+            box.appendChild(how);
+          }
 
           var table = el('table', 'table');
           table.innerHTML = '<thead><tr><th>Type</th><th>Name</th><th>Value</th>' +
@@ -12834,12 +13425,15 @@
               return rec.copy || rec.value;
             }).join('\n'), copyAllBtn);
           };
-          box.appendChild(copyAllBtn);
+          // One line needs no "Copy all" beside its own Copy.
+          if (owner || (d.records || []).length > 1) box.appendChild(copyAllBtn);
 
           var actions = el('div', 'row-actions');
-          var check = el('button', 'btn btn-ghost', 'Check again');
+          var check = el('button', owner || report.ok ? 'btn btn-ghost' : 'btn btn-primary',
+            owner ? 'Check again' : 'Check my connection');
           check.onclick = function () {
             check.disabled = true;
+            if (!owner) check.textContent = 'Checking\u2026';
             api('POST', '/api/sites/' + site.id + '/verify').then(function (res) {
               var probe = res.probe || {};
               toast(probe.ok
@@ -12853,7 +13447,7 @@
           };
           actions.appendChild(check);
 
-          var live = el('button', 'btn btn-primary',
+          var live = el('button', owner || report.ok ? 'btn btn-primary' : 'btn btn-ghost',
             owner ? 'Go live' : 'Put my website online');
           live.disabled = !report.ok;
           if (!report.ok) {
@@ -12876,8 +13470,10 @@
           box.appendChild(actions);
 
           if (report.reason) {
-            box.appendChild(el('p', 'form-error',
-              owner ? report.reason : 'Your address is not connected yet.'));
+            // Not connected yet is where everyone starts, not an error.
+            box.appendChild(owner ? el('p', 'form-error', report.reason)
+              : el('p', 'fine-print connect-state', 'Not connected yet. That is normal ' +
+                  'until the steps above are done.'));
           }
           var probe = d.probe || {};
           var cert;
@@ -13941,7 +14537,8 @@
     var container = el('div', 'container');
     var head = el('div', 'page-head');
     head.innerHTML = '<div><h2>Forms</h2><p class="muted">Forms, surveys and quizzes. ' +
-      'Each one has its own link to share, and new answers also appear in Contacts.</p></div>';
+      'Each one has its own link to share, and everyone who answers is added to ' +
+      (isOwner(state.user) ? 'Contacts' : 'People') + '.</p></div>';
     var add = el('button', 'btn btn-primary', '+ New form');
     head.appendChild(add);
     container.appendChild(head);
@@ -13956,11 +14553,26 @@
         if (!rows.length) {
           var empty = el('div', 'panel-card empty-state');
           empty.innerHTML = '<div class="big">' + icon('form') + '</div>' +
-            '<strong>No forms yet.</strong>' +
-            '<p>Create one, or ask the assistant for a quiz and it will draft it.</p>';
+            '<strong>No forms yet</strong>' +
+            '<p>A contact form, a booking request, a short survey or a quiz. Build one ' +
+            'yourself, or tell your AI team what you want to ask and it writes the ' +
+            'questions for you.</p><div class="empty-actions"></div>';
+          if (!isOwner(state.user)) add.hidden = true;
+          var formActions = empty.querySelector('.empty-actions');
+          var firstForm = el('button', 'btn btn-primary', 'Make a form');
+          firstForm.type = 'button';
+          firstForm.onclick = function () { add.click(); };
+          formActions.appendChild(firstForm);
+          var askForm = el('button', 'btn btn-ghost', 'Have AI write one');
+          askForm.type = 'button';
+          askForm.onclick = function () {
+            openStudioWithPrompt('Make a contact form for my website that asks for ', false);
+          };
+          formActions.appendChild(askForm);
           body.appendChild(empty);
           return;
         }
+        add.hidden = false;
         rows.forEach(function (item) { body.appendChild(card(item)); });
       }).catch(function (e) { toast(e.message, false); });
     }
@@ -14924,7 +15536,8 @@
     var state = el('span', 'studio-strip-state', studioStripWord());
     var last = el('span', 'studio-strip-last');
     var talk = el('button', 'btn btn-ghost btn-sm', 'Talk');
-    var open = el('button', 'btn btn-ghost btn-sm', 'Open');
+    // "Open" on its own did not say open what.
+    var open = el('button', 'btn btn-primary btn-sm', 'Back to chat');
     talk.type = 'button';
     open.type = 'button';
     talk.onclick = function () {
@@ -14951,7 +15564,15 @@
 
   function refreshStudioStrip() {
     var strip = studioStripEl;
-    if (!strip || strip.hidden) return;
+    if (!strip) return;
+    // A kept chat can start talking after the page was left (a voice call connecting).
+    if (strip.hidden) {
+      var onApp = (location.hash || '').indexOf('#/app/') === 0 &&
+        (location.hash || '').indexOf('#/app/studio') !== 0;
+      if (!(onApp && studioHasConversation())) return;
+      strip.hidden = false;
+      if (syncOrbAfterRender) syncOrbAfterRender();
+    }
     var phase = (window.AscendVoice && window.AscendVoice.phase)
       ? window.AscendVoice.phase() : 'idle';
     var states = { connecting: 'Connecting', listening: 'Listening',
@@ -14967,12 +15588,24 @@
 
   // A client knows the page as Create; the operator still calls it the Studio.
   function studioStripWord() {
-    return state.user && !isOwner(state.user) ? 'Create' : 'Studio';
+    return state.user && !isOwner(state.user) ? 'Your Create chat' : 'Studio';
+  }
+
+  // Is there anything to come back to? An untouched Create page (no message sent, no
+  // call running) is not a chat: a strip saying "Your Create chat" over every other
+  // page was noise, and on a phone it covered a third of the screen.
+  function studioHasConversation() {
+    if (!studioKept.node) return false;
+    var running = window.AscendVoice && window.AscendVoice.running &&
+      window.AscendVoice.running();
+    if (running) return true;
+    var thread = studioKept.node.querySelector('.studio-thread');
+    return !!(thread && thread.querySelector('.asst-body'));
   }
 
   function showStudioStrip() {
     var strip = ensureStudioStrip();
-    strip.hidden = false;
+    strip.hidden = !studioHasConversation();
     refreshStudioStrip();
     if (syncOrbAfterRender) syncOrbAfterRender();
   }
@@ -15126,7 +15759,9 @@
     else if (isSoonTab(tab)) view = viewSoon(tab);
     else view = viewDashboard();
 
-    var sectionTabs = area === 'app' ? clientSectionTabs(tab, rest) : null;
+    var botChats = tab === 'bot' && rest[1] === 'conversations';
+    var sectionTabs = area === 'app'
+      ? clientSectionTabs(botChats ? 'conversations' : tab, botChats ? [] : rest) : null;
     if (sectionTabs) content.appendChild(sectionTabs);
     content.appendChild(view);
   }
@@ -15158,7 +15793,8 @@
       sheet = el('div', 'assist-sheet');
       var head = el('div', 'assist-head');
       head.appendChild(el('strong', null, labelled ? 'Ask for help' : 'Ask the AI'));
-      var fresh = el('button', 'btn btn-ghost btn-sm', 'New');
+      var fresh = el('button', 'btn btn-ghost btn-sm', labelled ? 'Start over' : 'New');
+      fresh.title = 'Start a new chat';
       fresh.onclick = function () {
         // The only way to start a new thread. Typing, talking and the Studio all share
         // the same active session until this clears it.
@@ -15170,6 +15806,7 @@
       var toPage = el('button', 'btn btn-ghost btn-sm', 'Full screen');
       toPage.onclick = function () { closeAll(); location.hash = '#/app/studio'; };
       var close = el('button', 'btn btn-ghost btn-sm', '×');
+      close.setAttribute('aria-label', 'Close');
       close.onclick = closeAll;
       head.appendChild(fresh);
       head.appendChild(toPage);
@@ -15180,8 +15817,8 @@
       sheet.appendChild(log);
       var row = el('div', 'chip-input');
       var input = el('input');
-      input.placeholder = 'What do you want done?';
-      input.setAttribute('aria-label', 'Ask the AI');
+      input.placeholder = labelled ? 'What do you need help with?' : 'What do you want done?';
+      input.setAttribute('aria-label', labelled ? 'Ask for help' : 'Ask the AI');
       var go = el('button', 'btn btn-primary btn-sm', 'Send');
       var mic = el('button', 'btn btn-ghost btn-sm', 'Talk');
       mic.style.display = 'none';
@@ -15351,11 +15988,13 @@
     function syncOrbVisibility() {
       var hash = location.hash || '';
       var onStudio = hash.indexOf('#/app/studio') === 0;
-      // A kept Studio already has a door (the strip), so a second floating one would
-      // only cover the page it is meant to sit beside.
-      var kept = !!studioKept.node && hash.indexOf('#/app/') === 0;
-      orb.style.display = (onStudio || kept) ? 'none' : '';
-      if (onStudio || kept) closeAll();
+      // A kept Studio shows its strip in the same corner. Help stays reachable: the
+      // button moves up above the strip instead of disappearing on every page.
+      var kept = !!studioKept.node && hash.indexOf('#/app/') === 0 &&
+        !!studioStripEl && !studioStripEl.hidden;
+      document.body.classList.toggle('studio-strip-on', kept);
+      orb.style.display = onStudio ? 'none' : '';
+      if (onStudio) closeAll();
     }
     syncOrbAfterRender = syncOrbVisibility;
     window.addEventListener('hashchange', syncOrbVisibility);
@@ -15899,7 +16538,7 @@
     tourCardBody(card, {
       label: 'Welcome',
       title: 'Welcome to ' + BRAND,
-      text: 'Take a short guided tour with sound. In about two minutes it shows you ' +
+      text: 'Take a short guided tour with sound. In about three minutes it shows you ' +
             'everything your workspace can do. You don\u2019t need to click anything.',
       secondary: [tourButton('btn-link tour-skip', 'Not now', function () {
         done();

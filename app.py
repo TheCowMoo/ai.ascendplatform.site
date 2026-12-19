@@ -657,6 +657,9 @@ def login():
         "last_login_at": row.get("last_login_at"),
         # Sent with the login too, so the nav is correct without a reload.
         "is_owner": user_service.is_owner_role(row["role"]),
+        # The same workspace /api/auth/me returns. Without it a client who has just
+        # signed in was told "No workspace is attached" on Website visitors until a reload.
+        "org": orgs_service.get_org(row["org_id"]) if row["org_id"] else None,
     }})
 
 
@@ -5209,8 +5212,9 @@ def manager_chat():
             return jsonify({"error": "The assistant is not configured. Add an AI provider "
                                      "key in Settings -> AI providers; DeepSeek is the "
                                      "default, and Gemini or Claude also work."}), 503
-        return jsonify({"error": "The AI assistant is not set up for this workspace yet. "
-                                 "Ascend configures the model keys."}), 503
+        return jsonify({"error": "Your AI team is not switched on for your account yet. "
+                                 "This is on our side, not something you did. Please let "
+                                 "your Ascend specialist know and they will turn it on."}), 503
     # Every chat door names its session now. The `history` fallback remains for the old
     # Manager panel and older clients, but the Studio and the Ask sheet use the server
     # transcript, so "continue" means the same thing after a reload or another device.

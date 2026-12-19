@@ -98,9 +98,17 @@ REVIEWS = {"averageRating": 4.5, "totalReviewCount": 2, "reviews": [
 
 
 def _series(metric, value):
+    # Relative to today: the sync compares the last 28 days with the 28 before. Fixed
+    # calendar dates fell out of that window as time passed and the suite began to fail.
+    import datetime as _dt
+    today = _dt.date.today()
+    recent = today - _dt.timedelta(days=10)
+    earlier = today - _dt.timedelta(days=40)
     return {"dailyMetric": metric, "timeSeries": {"datedValues": [
-        {"date": {"year": 2026, "month": 11, "day": 20}, "value": str(value)},
-        {"date": {"year": 2026, "month": 10, "day": 20}, "value": str(value // 2)}]}}
+        {"date": {"year": recent.year, "month": recent.month, "day": recent.day},
+         "value": str(value)},
+        {"date": {"year": earlier.year, "month": earlier.month, "day": earlier.day},
+         "value": str(value // 2)}]}}
 
 
 def fake_google(url, headers=None, method="GET", payload=None, timeout=20):
