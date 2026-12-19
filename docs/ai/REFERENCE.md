@@ -186,7 +186,8 @@ cannot edit or complete it.
   draw a preview only while nothing is collected. It always sits inside the labelled
   `sampleBlock` and lives only in the browser, so the AI never reads it. Real data
   replaces it (a real speed check removes it at once). `tests/test_sample_data.py` pins
-  this.
+  this. When website logs have real visits but no Google Analytics report exists,
+  `sampleReports` previews only the Google Analytics parts below the real numbers.
 - Ideas from the numbers: `recommendations.stat_ideas` turns a client's own statistics
   into content ideas that each name their number. The sources are Search Console
   opportunities and slipping searches, the most visited page, a drop in visits and a

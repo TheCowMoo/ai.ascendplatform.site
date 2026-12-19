@@ -53,7 +53,7 @@ def main():
     check("the sample styles exist",
           all(name in css for name in (".sample-block", ".sample-tag", ".sample-note")), True)
 
-    for source, names in ((console, ("sampleAnalytics",)),
+    for source, names in ((console, ("sampleAnalytics", "sampleReports")),
                           (seo, ("sampleSearch", "sampleIndex", "sampleSpeed"))):
         for name in names:
             body = function_body(source, name)
@@ -64,6 +64,14 @@ def main():
     empty_branch = render[render.index("if (!hasTraffic)"):render.index("} else {")]
     check("analytics shows the sample only when there is no traffic",
           ("sampleAnalytics()" in empty_branch, render.count("sampleAnalytics()")), (True, 1))
+
+    check("real visits without Google reports still show what Google Analytics adds",
+          ("if (!hasReports()) body.appendChild(sampleReports());" in render,
+           "sampleReports()" in empty_branch), (True, False))
+    load = function_body(function_body(console, "viewAnalytics"), "load")
+    check("analytics shows the sample when no client is chosen",
+          "sampleAnalytics()" in load[load.index("if (!workspace)"):load.index("Promise.all")],
+          True)
 
     search = function_body(seo, "renderSearch")
     check("the search sample is drawn when Search Console is not linked",

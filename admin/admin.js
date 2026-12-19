@@ -10546,6 +10546,35 @@
       return box;
     }
 
+    // The parts only Google Analytics can fill: website logs count visits, not who came.
+    function sampleVisitorCards() {
+      var split = el('div', 'sample-split');
+      split.appendChild(rankCard('Where visitors come from', [['Google search', 46],
+        ['Typed your address', 24], ['Facebook', 14], ['Instagram', 9], ['Other', 7]], '%'));
+      split.appendChild(rankCard('Devices', [['Phone', 63], ['Computer', 32],
+        ['Tablet', 5]], '%'));
+      split.appendChild(rankCard('What visitors do', [['Sent a form', 38],
+        ['Tapped the phone number', 27], ['Started a chat', 19]]));
+      return split;
+    }
+
+    // Real visits are counted but no Google Analytics report has arrived yet.
+    function sampleReports() {
+      var linked = sources.some(function (source) { return source.kind === 'ga4'; });
+      var box = sampleBlock(linked
+        ? 'Google Analytics is connected. This is how its reports look once the first ' +
+          'numbers arrive.'
+        : 'The numbers above are real. This is what Google Analytics adds once it is ' +
+          'connected.');
+      box.appendChild(sampleVisitorCards());
+      return box;
+    }
+
+    function hasReports() {
+      var reports = (reportData && reportData.reports) || {};
+      return Object.keys(reports).some(function (key) { return (reports[key] || []).length; });
+    }
+
     // What this page looks like with a normal week of visitors (sample, labelled).
     function sampleAnalytics() {
       var box = sampleBlock('This is how this page looks once visitors arrive. Your real ' +
@@ -10555,11 +10584,9 @@
       grid.appendChild(card('Visits', 1284, 12));
       grid.appendChild(card('Website errors', 2, -50));
       box.appendChild(grid);
-      var split = el('div', 'sample-split');
-      split.appendChild(rankCard('Top pages', [['/', 1420], ['/services', 860],
-        ['/about', 512], ['/contact', 388], ['/blog/how-to-choose', 274]]));
-      split.appendChild(rankCard('Where visitors come from', [['Google search', 46],
-        ['Typed your address', 24], ['Facebook', 14], ['Instagram', 9], ['Other', 7]], '%'));
+      var split = sampleVisitorCards();
+      split.insertBefore(rankCard('Top pages', [['/', 1420], ['/services', 860],
+        ['/about', 512], ['/contact', 388], ['/blog/how-to-choose', 274]]), split.firstChild);
       box.appendChild(split);
       box.appendChild(ideasPanel(null, function (prompt) {
         openStudioWithPrompt(prompt, false);
@@ -10644,6 +10671,7 @@
           cardBox.appendChild(list);
           body.appendChild(cardBox);
         }
+        if (!hasReports()) body.appendChild(sampleReports());
       }
       var panel = sourceCard(hasTraffic);
       if (panel) body.appendChild(panel);
@@ -10666,6 +10694,7 @@
           owner ? 'Choose a client to see analytics.' : 'No workspace is attached.',
           owner ? 'Use the workspace switcher under the logo.'
                 : 'Sign out and in again. If this stays, press Ask for help.'));
+        body.appendChild(sampleAnalytics());
         return;
       }
       body.innerHTML = '<div class="muted" style="padding:16px">' +
