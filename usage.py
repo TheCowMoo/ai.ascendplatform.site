@@ -121,6 +121,12 @@ def normalise_openai(usage, model=""):
 
     out_details = _get(usage, "completion_tokens_details", None)
     reasoning = _int(_get(out_details, "reasoning_tokens", 0)) if out_details else 0
+    # Gemini's OpenAI endpoint leaves thinking out of completion_tokens but bills it as
+    # output; it is only visible as the gap in total_tokens.
+    hidden = _int(_get(usage, "total_tokens", 0)) - prompt - completion
+    if hidden > 0:
+        completion += hidden
+        reasoning = max(reasoning, hidden)
 
     return {
         "model": str(model or ""),
@@ -163,9 +169,13 @@ def normalise_autogen(usage, model=""):
     }
 
 
-def _insert_event(kind, provider, model_configured, model_returned, label, split,
-                  quantity, unit, usage_source, credits_milli, rate, org_id, user_id,
-                  job_id, meta=None):
+def _record(kind, provider, model_configured, model_returned, label, split, quantity,
+            unit, usage_source, credits_milli, rate, where, meta=None):
+    """Write the event and charge it in one transaction, linked by ``usage_id``.
+
+    They were two writes, so a crash between them left a call that was logged and never
+    charged. Returns the event id, or None when nothing could be written.
+    """
     try:
         with get_connection() as conn:
             cur = conn.execute(
@@ -174,8 +184,8 @@ def _insert_event(kind, provider, model_configured, model_returned, label, split
                 "cache_write, output_tokens, reasoning_tokens, quantity, unit, "
                 "usage_source, credits_milli, rate_json, meta_json) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (org_id, user_id, job_id, kind, provider, model_configured or "",
-                 model_returned or "", label or "",
+                (where["org_id"], where["user_id"], where["job_id"], kind, provider,
+                 model_configured or "", model_returned or "", label or "",
                  _int(split.get("input_uncached")), _int(split.get("input_cached")),
                  _int(split.get("cache_write")), _int(split.get("output")),
                  _int(split.get("reasoning")), _int(quantity), unit,
@@ -183,7 +193,11 @@ def _insert_event(kind, provider, model_configured, model_returned, label, split
                  json.dumps(rate, sort_keys=True) if rate else "",
                  json.dumps(meta, sort_keys=True) if meta else ""),
             )
-            return cur.lastrowid
+            event_id = cur.lastrowid
+            if where["org_id"] is not None and credits_milli:
+                _apply_delta_in(conn, where["org_id"], -int(credits_milli), "usage",
+                                usage_id=event_id, note=label)
+            return event_id
     except Exception as exc:
         print("[usage] could not record a %s event (%s: %s)"
               % (kind, type(exc).__name__, exc))
@@ -202,12 +216,8 @@ def record_model(provider, model_configured="", model_returned="", label="",
     where = _context(org_id, user_id, job_id)
     credits_milli, rate = rates.price_model(provider, model_returned or model_configured,
                                             split)
-    event_id = _insert_event(
-        "model", provider, model_configured, model_returned, label, split,
-        0, "tokens", usage_source, credits_milli, rate,
-        where["org_id"], where["user_id"], where["job_id"], meta)
-    _charge(where["org_id"], credits_milli, label)
-    return event_id
+    return _record("model", provider, model_configured, model_returned, label, split,
+                   0, "tokens", usage_source, credits_milli, rate, where, meta)
 
 
 def record_voice(org_id=None, user_id=None, seconds=0, provider="gemini",
@@ -215,22 +225,16 @@ def record_voice(org_id=None, user_id=None, seconds=0, provider="gemini",
     """Record spoken seconds. The price is per minute; the caller counts seconds."""
     where = _context(org_id, user_id, None)
     credits_milli, rate = rates.price_unit(provider, model, "voice", seconds)
-    event_id = _insert_event(
-        "voice", provider, model, "", label, {}, seconds, "seconds", "raw",
-        credits_milli, rate, where["org_id"], where["user_id"], where["job_id"])
-    _charge(where["org_id"], credits_milli, label)
-    return event_id
+    return _record("voice", provider, model, "", label, {}, seconds, "seconds", "raw",
+                   credits_milli, rate, where)
 
 
 def record_image(org_id=None, user_id=None, count=1, provider="gemini",
                  model="", label="image"):
     where = _context(org_id, user_id, None)
     credits_milli, rate = rates.price_unit(provider, model, "image", count)
-    event_id = _insert_event(
-        "image", provider, model, "", label, {}, count, "image", "raw",
-        credits_milli, rate, where["org_id"], where["user_id"], where["job_id"])
-    _charge(where["org_id"], credits_milli, label)
-    return event_id
+    return _record("image", provider, model, "", label, {}, count, "image", "raw",
+                   credits_milli, rate, where)
 
 
 def record_video(org_id=None, user_id=None, seconds=0, provider="gemini",
@@ -238,11 +242,8 @@ def record_video(org_id=None, user_id=None, seconds=0, provider="gemini",
     """Record generated video seconds. The rate card prices video per second."""
     where = _context(org_id, user_id, None)
     credits_milli, rate = rates.price_unit(provider, model, "video", seconds)
-    event_id = _insert_event(
-        "video", provider, model, "", label, {}, seconds, "seconds", "raw",
-        credits_milli, rate, where["org_id"], where["user_id"], where["job_id"])
-    _charge(where["org_id"], credits_milli, label)
-    return event_id
+    return _record("video", provider, model, "", label, {}, seconds, "seconds", "raw",
+                   credits_milli, rate, where)
 
 
 # ---------------------------------------------------------------------------
@@ -279,16 +280,6 @@ def _apply_delta(org_id, delta_milli, reason, usage_id=None, actor_id=None,
         _apply_delta_in(conn, org_id, delta_milli, reason, usage_id, actor_id,
                         note, period)
     return int(delta_milli or 0)
-
-
-def _charge(org_id, credits_milli, label=""):
-    if org_id is None or not credits_milli:
-        return
-    try:
-        _apply_delta(org_id, -int(credits_milli), "usage", note=label)
-    except Exception as exc:
-        print("[usage] could not charge org %s (%s: %s)"
-              % (org_id, type(exc).__name__, exc))
 
 
 def grant(org_id, credits_amount, reason="grant", actor_id=None, note="", period=""):
@@ -451,11 +442,22 @@ def plan_allowance(plan):
         return 0.0
 
 
-def low_water():
+LOW_WATER_SHARE = 0.2
+
+
+def low_water(allowance=0):
+    """Credits left at which a client is running low.
+
+    A fifth of the plan unless Settings names a number. The old fixed 1,000 meant a plan
+    smaller than that was "low" from its first day.
+    """
+    raw = str(_setting("USAGE_LOW_WATER", "") or "").strip()
     try:
-        return float(_setting("USAGE_LOW_WATER", 1000) or 0)
+        if raw:
+            return max(0.0, float(raw))
     except (TypeError, ValueError):
-        return 1000.0
+        pass
+    return round(float(allowance or 0) * LOW_WATER_SHARE, 3)
 
 
 def grant_monthly(period=None):

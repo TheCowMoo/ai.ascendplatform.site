@@ -37,6 +37,7 @@ connection and the session signing, so they belong to `.env`/compose.
 """
 
 import os
+import re
 import threading
 import time
 
@@ -410,7 +411,8 @@ SPEC = [
             _f("USAGE_PLAN_PRO", "Pro: credits per month", kind="int", default="0"),
             _f("USAGE_PLAN_ENTERPRISE", "Enterprise: credits per month", kind="int",
                default="0", help="0 means no automatic grant; add credits by hand."),
-            _f("USAGE_LOW_WATER", "Warn below (credits)", kind="int", default="1000"),
+            _f("USAGE_LOW_WATER", "Warn below (credits)", kind="int", default="",
+               help="Blank warns at a fifth of the client's plan."),
             _f("CREDIT_PRICE_USD", "Credit sale price (USD)", kind="text", default="0.05",
                help="What one credit sells for. A credit costs $0.001 at the rate card, "
                     "so 0.05 is a 4,900% markup (98% margin). Clients only ever see "
@@ -626,6 +628,11 @@ def _validate(field, value):
                 % (field["label"], ", ".join(field["choices"]))
             )
         return value
+    if value and field["key"].endswith("FROM_EMAIL") and not re.fullmatch(
+            r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", value):
+        # A bare domain was once saved here, and every email from that client failed.
+        raise SettingsError(
+            "%s must be a full email address, like hello@yourbusiness.com" % field["label"])
     return value
 
 

@@ -1937,19 +1937,21 @@ def _org_usage(org, days=30, pricing=False):
     data = usage_service.summary(org_id, days=days)
     plan = (org or {}).get("plan") or "standard"
     balance = usage_service.balance_credits(org_id)
+    allowance = usage_service.plan_allowance(plan)
+    low_water = usage_service.low_water(allowance)
     data.update({
         "org_id": org_id,
         "org_name": (org or {}).get("name") or "",
         "plan": plan,
-        "allowance": usage_service.plan_allowance(plan),
-        "low_water": usage_service.low_water(),
+        "allowance": allowance,
+        "low_water": low_water,
         "enforce": usage_service.enforcement_mode(),
         "balance": balance,
         # The sidebar gauge: credits used this month against the plan's credits (or what
         # was added when there is no plan).
         "spent": usage_service.spent_this_month(org_id),
         "added": usage_service.added_this_month(org_id),
-        "low": balance is not None and balance <= usage_service.low_water(),
+        "low": balance is not None and balance <= low_water,
         "ledger": usage_service.ledger(org_id, limit=25) if org_id else [],
         "reconcile": usage_service.reconcile(org_id) if org_id else None,
     })
@@ -2048,6 +2050,7 @@ def usage_grant_monthly():
 @owner_required
 def list_usage_rates():
     return jsonify({"rates": rates_service.list_rates(),
+                    "built_in": rates_service.built_in_rates(),
                     "missing": rates_service.missing_rates()})
 
 
@@ -2063,6 +2066,8 @@ def save_usage_rate():
         }
     except (TypeError, ValueError):
         return jsonify({"error": "rates must be numbers, in dollars"}), 400
+    if min(numbers.values()) < 0:
+        return jsonify({"error": "rates cannot be negative"}), 400
     numbers["note"] = str(data.get("note") or "")[:200]
     try:
         row = rates_service.set_rate(data.get("provider"), data.get("model"),

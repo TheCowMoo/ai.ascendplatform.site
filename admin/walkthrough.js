@@ -536,8 +536,20 @@
       if (!paused) play(index);
     }
 
+    // Leaving by the browser's Back button or a typed address ends the tour; the card
+    // used to stay on top of whatever page came next. The tour's own moves are expected.
+    function onHash() {
+      var expected = '';
+      for (var i = 0; i <= index && i < lines.length; i += 1) {
+        if (lines[i].hash) expected = lines[i].hash;
+      }
+      if (expected && location.hash.indexOf(expected) !== 0) stop();
+    }
+    window.addEventListener('hashchange', onHash);
+
     function stop(completed) {
       if (finished) return;
+      window.removeEventListener('hashchange', onHash);
       finished = true;
       token += 1;
       silence();

@@ -259,9 +259,24 @@ def test_video():
     check("in the requested shape", sent["response_format"]["aspect_ratio"], "9:16")
 
 
+def test_from_address():
+    import settings
+
+    field = settings.FIELDS["GHL_CLIENT_FROM_EMAIL"]
+    check("a full address is kept", settings._validate(field, "hello@example.com"),
+          "hello@example.com")
+    check("blank is allowed", settings._validate(field, ""), "")
+    try:
+        settings._validate(field, "example.com")
+        check("a bare domain is refused", False, True)
+    except settings.SettingsError as exc:
+        check("a bare domain is refused", "full email address" in str(exc), True)
+
+
 if __name__ == "__main__":
     for test in (test_names, test_prepare, test_agents_run, test_unknown_signature,
-                 test_image_client_stays_open, test_settings_test_button, test_video):
+                 test_image_client_stays_open, test_settings_test_button, test_video,
+                 test_from_address):
         test()
     if FAILED:
         print("\nFAILED: %d" % len(FAILED))

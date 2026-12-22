@@ -912,7 +912,10 @@
       // The month budget: the plan credits, or what was actually put in this month.
       var tank = allowance > 0 ? allowance : added;
       var over = tank > 0 && spent >= tank;
-      var low = !!d.low || over || Number(balance) < 0;
+      // With no plan and nothing added there is no limit to run out of, so nothing is
+      // wrong - unless enforcement really does refuse work at zero.
+      var limited = tank > 0 || d.enforce === 'hard';
+      var low = limited && (!!d.low || over || Number(balance) < 0);
 
       node.hidden = false;
       node.classList.toggle('low', low);
@@ -12248,7 +12251,7 @@
   // The client's own meter. The operator's cross-client screen is separate, because it
   // owns the rate card and the credits themselves.
   function usageKind(kind) {
-    var labels = { model: 'Assistant', voice: 'Voice', image: 'Image' };
+    var labels = { model: 'Assistant', voice: 'Voice', image: 'Image', video: 'Video' };
     return labels[kind] || kind || 'Activity';
   }
 
@@ -12561,7 +12564,8 @@
               '<td>' + (org.allowance ? esc(fmtCredits(org.allowance)) : '-') + '</td>' +
               '<td>' + esc(balance) + '</td>' +
               '<td>' + (org.balance === null || org.balance === undefined ? '-' :
-                '$' + (Number(org.balance) * price).toFixed(2)) + '</td>';
+                (Number(org.balance) < 0 ? '-$' : '$') +
+                Math.abs(Number(org.balance) * price).toFixed(2)) + '</td>';
             var td = el('td', 'row-actions');
             var add = el('button', 'btn btn-ghost btn-sm', 'Credits');
             add.onclick = function () { grantCreditsModal(org, load); };
@@ -12630,15 +12634,20 @@
         bar.appendChild(addRate);
         ratesCard.appendChild(bar);
         ratesCard.appendChild(el('p', 'fine-print',
-          'Copy the numbers from the provider dashboard. Input, cached input, cache ' +
-          'write and output are per million tokens; the unit is per minute or per image.'));
+          'Published prices are built in and change on the day the provider changes them. ' +
+          'Add a rate only for another model, or when your own price is different. Input, ' +
+          'cached input, cache write and output are dollars per million tokens; the unit ' +
+          'is per voice minute, image or video second.'));
         body.appendChild(ratesCard);
         api('GET', '/api/usage/rates').then(function (r) {
-          var rows = r.rates || [];
-          if (!rows.length) {
-            ratesCard.appendChild(el('p', 'muted',
-              'No rates yet. Add one for every model in use, or its calls stay unpriced.'));
-          } else {
+          var own = r.rates || [];
+          var taken = {};
+          function key(row) { return [row.provider, row.model, row.kind].join('|'); }
+          own.forEach(function (row) { taken[key(row)] = true; });
+          var rows = own.concat((r.built_in || []).filter(function (row) {
+            return !taken[key(row)];
+          }));
+          if (rows.length) {
             var rt = el('table', 'table');
             rt.innerHTML = '<thead><tr><th>Provider</th><th>Model</th><th>Kind</th>' +
               '<th>In / cached / write / out ($ per 1M)</th><th>Unit ($)</th><th></th></tr></thead>';
@@ -12646,15 +12655,23 @@
             rows.forEach(function (row) {
               var tr = el('tr');
               tr.innerHTML = '<td>' + esc(row.provider) + '</td>' +
-                '<td>' + esc(row.model) + '</td>' +
+                '<td>' + esc(row.model) + (row.warning
+                  ? '<div class="form-error">' + esc(row.warning) + '</div>' : '') + '</td>' +
                 '<td><span class="badge">' + esc(row.kind) + '</span></td>' +
                 '<td class="muted">' + esc(row.input_per_1m) + ' / ' +
                 esc(row.cached_input_per_1m) + ' / ' + esc(row.cache_write_per_1m) +
                 ' / ' + esc(row.output_per_1m) + '</td>' +
                 '<td>' + esc(row.per_unit) + '</td>';
               var td = el('td', 'row-actions');
-              var edit = el('button', 'btn btn-ghost btn-sm', 'Edit');
+              var edit = el('button', 'btn btn-ghost btn-sm', row.built_in ? 'Override' : 'Edit');
               edit.onclick = function () { rateForm(row); };
+              td.appendChild(edit);
+              if (row.built_in) {
+                td.insertBefore(el('span', 'muted', row.note), edit);
+                tr.appendChild(td);
+                rtb.appendChild(tr);
+                return;
+              }
               var del = el('button', 'btn btn-danger btn-sm', 'Delete');
               del.onclick = function () {
                 if (!confirm('Delete this rate?')) return;
@@ -12662,7 +12679,6 @@
                   toast('Deleted', true); load();
                 }).catch(function (e) { toast(e.message, false); });
               };
-              td.appendChild(edit);
               td.appendChild(del);
               tr.appendChild(td);
               rtb.appendChild(tr);

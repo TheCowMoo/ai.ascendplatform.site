@@ -348,6 +348,56 @@ def test_account_ticket_payload_and_callback():
     print("Google account creation uses a ticket and returns through the callback")
 
 
+def test_disconnect_ends_access_at_google():
+    org = STATE["org"]["id"]
+    sent = []
+    original = analytics_oauth._transport
+    analytics_oauth._transport = lambda url, payload=None, **kw: (
+        sent.append((url, payload)), (200, "{}"))[1]
+
+    def connect(email):
+        analytics_oauth.save_connection(
+            org, {"access_token": "a", "refresh_token": "consent-refresh",
+                  "expires_in": 3600, "scope": "x"}, account_email=email)
+
+    with db.get_connection() as conn:
+        blank = conn.execute("SELECT COUNT(*) FROM oauth_connections WHERE org_id <> ? "
+                             "AND account_email = ''", (org,)).fetchone()[0]
+        blank += conn.execute("SELECT COUNT(*) FROM google_connections "
+                              "WHERE account_email = ''").fetchone()[0]
+    try:
+        connect("consent@example.test")
+        analytics_oauth.disconnect(org)
+        if not blank:               # a developer database may hold unknown accounts
+            check("Google is told to end the grant", sent,
+                  [(analytics_oauth.REVOKE_URL, {"token": "consent-refresh"})])
+        check("the connection is gone", analytics_oauth.get_connection(org), None)
+
+        del sent[:]
+        connect("consent@example.test")
+        with db.get_connection() as conn:
+            conn.execute("INSERT INTO google_connections (org_id, user_id, service, "
+                         "account_email) VALUES (?, 1, 'drive', 'Consent@example.test')",
+                         (org,))
+        analytics_oauth.disconnect(org)
+        check("a shared Google account keeps its other access", sent, [])
+
+        def down(*args, **kwargs):
+            raise OSError("offline")
+        with db.get_connection() as conn:
+            conn.execute("DELETE FROM google_connections WHERE org_id = ?", (org,))
+        analytics_oauth._transport = down
+        connect("consent@example.test")
+        analytics_oauth.disconnect(org)
+        check("disconnect works with Google unreachable",
+              analytics_oauth.get_connection(org), None)
+    finally:
+        analytics_oauth._transport = original
+        with db.get_connection() as conn:
+            conn.execute("DELETE FROM google_connections WHERE org_id = ?", (org,))
+    print("disconnecting Analytics also ends the access at Google")
+
+
 def main():
     setup()
     test_consent_permissions_and_versioning()
@@ -356,6 +406,7 @@ def main():
     test_no_account_returns_needs_instead_of_dead_end()
     test_account_ticket_payload_and_callback()
     test_member_cannot_read_setup_status()
+    test_disconnect_ends_access_at_google()
     settings.clear_value("ALLOW_LIVE_ACTIONS", actor="test")
     settings.clear_value("ANALYTICS_AUTONOMY", actor="test",
                          org_id=STATE["org"]["id"])

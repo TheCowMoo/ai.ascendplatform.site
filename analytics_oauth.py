@@ -103,6 +103,9 @@ class OAuthError(Exception):
     """A problem the user or operator can fix."""
 
 
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+
+
 def _transport(url, payload=None, headers=None, timeout=20, form=False):
     """POST/GET returning ``(status, body_text)``. Tests replace this."""
     data = None
@@ -491,9 +494,42 @@ def write_token_for_org(org_id, scope="client", need_gtm=False):
     return access_token_for_connection(connection), connection
 
 
+def _revoke(connection):
+    """End the grant at Google too, unless something else here still uses it.
+
+    Google revokes everything one account gave this app, not one permission, so any
+    other connection by the same account (or by an unknown one) keeps the grant alive.
+    Never raises: a disconnect here must work when Google cannot be reached.
+    """
+    email = (connection.get("account_email") or "").strip().lower()
+    token = connection.get("refresh_token") or connection.get("access_token")
+    if not email or not token:
+        return False
+    with db.get_connection() as conn:
+        for table, skip in (("oauth_connections", connection["id"]),
+                            ("google_connections", 0)):
+            if conn.execute(
+                    "SELECT id FROM %s WHERE id <> ? AND "
+                    "(LOWER(account_email) = ? OR account_email = '')" % table,
+                    (skip, email)).fetchone():
+                return False
+    try:
+        status, body = _transport(REVOKE_URL, {"token": token}, form=True, timeout=10)
+    except Exception:
+        return False
+    # invalid_token: the person already removed the app at Google.
+    return status < 400 or "invalid_token" in str(body)
+
+
 def disconnect(org_id, scope="client"):
     if scope == "agency":
         org_id = db.PLATFORM_ORG
+    try:
+        connection = get_connection(org_id, scope=scope)
+    except OAuthError:
+        connection = None           # an unreadable token must not block disconnecting
+    if connection:
+        _revoke(connection)
     with db.get_connection() as conn:
         conn.execute(
             "DELETE FROM oauth_connections WHERE org_id = ? AND provider IN (?, ?)",

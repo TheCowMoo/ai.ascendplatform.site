@@ -219,6 +219,112 @@ def test_guard_never_blocks_a_client_off_the_system():
     print("enforcement is opt-in, and a client with no ledger is untouched")
 
 
+def test_built_in_prices():
+    import datetime
+    utc = datetime.timezone.utc
+    quiet = datetime.datetime(2026, 12, 22, 12, tzinfo=utc)      # a Tuesday
+    peak = datetime.datetime(2026, 12, 22, 2, tzinfo=utc)
+    weekend = datetime.datetime(2026, 12, 26, 2, tzinfo=utc)
+    new_year = datetime.datetime(2027, 1, 1, tzinfo=utc)
+
+    def price(provider, model, field="input_per_1m", **kw):
+        return (rates.built_in_rate(provider, model, **kw) or {}).get(field)
+
+    check("deepseek off-peak", price("deepseek", "deepseek-flash", when=quiet), 0.15)
+    check("deepseek peak is double", price("deepseek", "deepseek-flash", when=peak), 0.30)
+    check("a weekend is off-peak", price("deepseek", "deepseek-flash", when=weekend), 0.15)
+    check("gemini this year", price("gemini", "gemini-3.8-flash", when=quiet), 0.75)
+    check("gemini from January", price("gemini", "gemini-3.8-flash", when=new_year), 1.50)
+    check("a long prompt costs more", price("anthropic", "claude-haiku-5-5", when=quiet,
+                                            prompt_tokens=100001), 0.50)
+    check("at the limit it does not", price("anthropic", "claude-haiku-5-5", when=quiet,
+                                            prompt_tokens=100000), 0.10)
+    check("an unknown model is not guessed", price("gemini", "gemini-unknown"), None)
+    print("published prices follow the hour, the date and the prompt length")
+
+
+def test_every_shipped_model_has_a_price():
+    import model_compat as mc
+    import voice
+
+    for provider, kind, model in (
+            ("deepseek", "model", mc.DEEPSEEK_MODEL), ("anthropic", "model", mc.CLAUDE_MODEL),
+            ("gemini", "model", mc.GEMINI_MODEL), ("gemini", "image", mc.GEMINI_IMAGE_MODEL),
+            ("gemini", "video", mc.GEMINI_VIDEO_MODEL), ("gemini", "voice", voice.DEFAULT_MODEL)):
+        check("%s %s is priced" % (kind, model),
+              bool(rates.built_in_rate(provider, model, kind)), True)
+    print("nothing the app ships with is free by accident")
+
+
+def test_a_saved_price_wins_and_a_silly_one_is_flagged():
+    before = rates.rate_for("anthropic", "claude-opus-5-6")
+    if not before.get("built_in"):
+        return                      # a developer saved their own price; leave it alone
+    rates.set_rate("anthropic", "claude-opus-5-6", input_per_1m=0.001, output_per_1m=0.001)
+    try:
+        check("the saved row wins",
+              rates.rate_for("anthropic", "claude-opus-5-6")["input_per_1m"], 0.001)
+        row = [r for r in rates.list_rates() if r["model"] == "claude-opus-5-6"][0]
+        check("and the page says it is too low", "Too low" in row["warning"], True)
+        check("a fair price is not flagged", rates.warning(
+            {"provider": "anthropic", "model": "claude-opus-5-6", "kind": "model",
+             "input_per_1m": 3.5, "output_per_1m": 18}), "")
+    finally:
+        with db.get_connection() as conn:
+            conn.execute("DELETE FROM rate_card WHERE model = 'claude-opus-5-6' "
+                         "AND input_per_1m = 0.001")
+    print("the operator's price wins, with a warning when it is far off")
+
+
+def test_thinking_is_billed():
+    seen = usage.normalise_openai({"prompt_tokens": 100, "completion_tokens": 20,
+                                   "total_tokens": 420})
+    check("hidden thinking counts as output", query(seen), (100, 0, 0, 320))
+    print("thinking tokens are charged")
+
+
+def test_the_charge_is_tied_to_its_call():
+    _rates()
+    org = _org()
+    event = usage.record_image(org_id=org["id"], provider=PROVIDER,
+                               model="image-%s" % TOKEN, count=1)
+    with db.get_connection() as conn:
+        row = conn.execute("SELECT usage_id, delta_milli FROM credit_ledger "
+                           "WHERE org_id = ?", (org["id"],)).fetchone()
+    check("the ledger names the call", (row["usage_id"], row["delta_milli"]),
+          (event, -40000))
+
+    real = usage._apply_delta_in
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("disk full")
+    usage._apply_delta_in = broken
+    try:
+        lost = usage.record_image(org_id=org["id"], provider=PROVIDER,
+                                  model="image-%s" % TOKEN, count=1)
+    finally:
+        usage._apply_delta_in = real
+    with db.get_connection() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM usage_events WHERE org_id = ?",
+                             (org["id"],)).fetchone()[0]
+    check("a failed charge leaves no half-written call", (lost, count), (None, 1))
+    print("a call and its charge are saved together or not at all")
+
+
+def test_low_water_follows_the_plan():
+    original = usage._setting
+    try:
+        usage._setting = lambda key, default=None: "" if key == "USAGE_LOW_WATER" else (
+            original(key, default))
+        check("a fifth of the plan", usage.low_water(10000), 2000)
+        check("no plan, no line", usage.low_water(0), 0)
+        usage._setting = lambda key, default=None: "50"
+        check("a saved number wins", usage.low_water(10000), 50)
+    finally:
+        usage._setting = original
+    print("running low is measured against the plan")
+
+
 def test_voice_and_image_units():
     _rates()
     org = _org()
@@ -540,6 +646,12 @@ def main():
         test_record_and_charge()
         test_bind_attributes_to_the_job()
         test_guard_never_blocks_a_client_off_the_system()
+        test_built_in_prices()
+        test_every_shipped_model_has_a_price()
+        test_a_saved_price_wins_and_a_silly_one_is_flagged()
+        test_thinking_is_billed()
+        test_the_charge_is_tied_to_its_call()
+        test_low_water_follows_the_plan()
         test_voice_and_image_units()
         test_raw_capture_reads_a_completion()
         test_raw_capture_reads_a_stream()

@@ -394,8 +394,8 @@ fast their pages are.
   posts (`media_ids`), pages and emails. Both need `GEMINI_API_KEY` and live actions;
   in dry-run nothing is generated (it costs money).
 - A clip takes one to five minutes; `VIDEO_TIMEOUT_SECONDS` (default 420) caps the
-  wait. Usage is metered per image (`image` rate) and per second of video (add a `video`
-  row to the rate card, dollars per second; the real length of each clip is counted).
+  wait. Usage is metered per image (`image` rate) and per second of video (the
+  price of the default models is built in; the real length of each clip is counted).
 - Media links in posts and emails need `PLATFORM_URL` to be a public https address.
 
 ### AI model names
@@ -407,8 +407,9 @@ name saved in Settings, `.env` or on an agent (`deepseek-chat`, `claude-sonnet-4
 2.5 names are left alone because Google still serves accounts that used them before; with
 a newer Google account, change them in Settings -> AI providers.
 
-After a model change, open **Usage -> rate card** and add a price row for each new name.
-Until then its calls are recorded as unpriced and clients are not charged for them.
+After a model change, open **Usage -> rate card**. The models the app ships with have
+their published price built in; any other name needs a row, and until it has one its calls
+are recorded as unpriced and clients are not charged for them.
 
 ### One-click Google setup
 

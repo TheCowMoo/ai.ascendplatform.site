@@ -2,8 +2,9 @@
 
 There are two numbers, and they never mix:
 
-* **Cost** - what the provider charges us. The rate card holds it, and every usage event
-  is recorded in credits at that cost.
+* **Cost** - what the provider charges us. Published prices are built in
+  (`rates.BUILT_IN`), a saved rate card row replaces one, and every usage event is
+  recorded in credits at that cost.
 * **Sale price** - what a credit sells for. One setting, `CREDIT_PRICE_USD` in
   Settings -> Usage & credits, currently **$0.05**.
 
@@ -65,6 +66,22 @@ image:  milli = round( images        x per_unit($ per image)  x 1,000,000 )
 A `per_unit` of 0 or missing means **unpriced**, not free. Voice is billed when the
 session ends, at `min(reservation, server_elapsed_seconds + 2)`; a browser that never
 reports back is settled by the scheduler at its full reservation.
+
+## Where a price comes from
+
+1. A row saved on Platform -> Usage -> Rate card, if there is one.
+2. Otherwise the provider's published price in `rates.BUILT_IN` (checked 2026-12-22). It
+   follows DeepSeek's peak hours, Claude Haiku 5.5's long-prompt price, and the Gemini
+   3.8 Flash increase on 2027-01-01.
+3. Otherwise the call is unpriced and the page lists the model.
+
+A saved row is one flat price: it does not follow hours, dates or prompt length. The page
+warns when one is under a quarter of the published price. Migration 0054 removed rows
+saved at $0.001 per million tokens or less, which had clients charged about a thousandth
+of cost. **Events recorded before that keep their old credits**, so a reconciliation of
+December 2026 or earlier reads far below the invoice.
+
+When a provider changes a price, add an entry to `BUILT_IN` with a `from` date.
 
 ## What the ledger records
 
@@ -147,8 +164,8 @@ Allowances are in credits, so a plan is priced as `allowance x $0.05`:
 | 2,000 | $100 | $2.00 |
 | 10,000 | $500 | $10.00 |
 
-`USAGE_LOW_WATER` is in credits too: at $0.05, the default 1,000 credits is $50 of
-balance. Set it as a share of the smallest plan (20 credits for the 200-credit plan).
+A client is "running low" at a fifth of their plan. `USAGE_LOW_WATER` replaces that with
+one number of credits for every client; leave it blank unless you need that.
 
 ### What the client sees
 
@@ -176,18 +193,15 @@ price) and the rate card in provider cost.
    price is the one setting above. A marked-up rate card makes every reconciliation
    variance equal to the markup.
 2. **Close the leaks before launch.** *Unpriced models* must be empty, and voice needs a
-   `per_unit` row keyed to `voice.model()` with `kind=voice`. Until then those calls are
-   free, at any price.
+   price for `voice.model()` with `kind=voice` (built in for the default model). An
+   unpriced call is free to the client, at any sale price.
 
 ## Before you publish prices
 
-- [ ] Fill the rate card from the dashboard (`python -m rates import rates.json`, or
-      Platform -> Usage -> Rate card).
+- [ ] Read the built-in prices on Platform -> Usage -> Rate card against the provider
+      dashboards; add a row only where yours differ.
 - [ ] Confirm no *Unpriced models* remain after a day of real work.
-- [ ] Add the voice row: `provider=gemini`,
-      `model=$(python -c "import voice; print(voice.model())")`, `kind=voice`, `per_unit`.
 - [ ] Set `CREDIT_PRICE_USD` and the plan allowances in Settings -> Usage & credits.
-- [ ] Set `USAGE_LOW_WATER` in credits, on the new scale.
 - [ ] Grant a test client credits and check the sidebar bar, Workspace -> Usage and the
       operator's Value column.
 - [ ] Run one real month, then `python -m usage reconcile <provider> YYYY-MM <billed>`.
