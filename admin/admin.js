@@ -16363,12 +16363,22 @@
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('hashchange', onLeave);
       if (window.AscendVoice && window.AscendVoice.running()) window.AscendVoice.stop();
       if (veil.parentNode) veil.parentNode.removeChild(veil);
       var callback = skipped ? options.onSkip : options.onFinish;
       if (callback) callback();
       else if (options.onDone) options.onDone();
     }
+
+    // Back or a typed address leaves the page a stop is about, so the tour ends instead of
+    // covering the next page. Moves the tour makes itself land on `tourPage`.
+    var tourPage = options.page || '';
+    function pageOf(hash) { return String(hash || '').split('/').slice(0, 3).join('/'); }
+    function onLeave() {
+      if (tourPage && pageOf(location.hash) !== tourPage) { markSeen(); close(true); }
+    }
+    window.addEventListener('hashchange', onLeave);
 
     function markSeen() {
       if (!options.storeKey) return;
@@ -16458,6 +16468,8 @@
       var step = tour[index];
       var token = ++stepToken;
       stepShownAt = Date.now();
+      if (step.hash) tourPage = pageOf(step.hash);
+      else if (!tourPage) tourPage = pageOf(location.hash);
       if (step.hash && location.hash !== step.hash) location.hash = step.hash;
       activeTarget = null;
       var secondary = [tourButton('btn-link tour-skip', 'Skip tour', function () {
@@ -16658,6 +16670,7 @@
   function runStudioTour(voice, onDone, showComplete) {
     runTour(studioTourSteps(voice), {
       label: isOwner(state.user) ? 'Studio walkthrough' : 'Quick tour',
+      page: '#/app/studio',
       voice: true,
       finishLabel: showComplete ? 'Done' : 'Finish',
       onFinish: function () {
