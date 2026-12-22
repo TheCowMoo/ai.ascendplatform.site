@@ -538,8 +538,10 @@
 
     // Leaving by the browser's Back button or a typed address ends the tour; the card
     // used to stay on top of whatever page came next. The tour's own moves are expected.
+    // A tour of one page names no address, so it belongs to the page it was opened on.
+    var startedOn = location.hash.split('/').slice(0, 3).join('/');
     function onHash() {
-      var expected = '';
+      var expected = startedOn;
       for (var i = 0; i <= index && i < lines.length; i += 1) {
         if (lines[i].hash) expected = lines[i].hash;
       }
