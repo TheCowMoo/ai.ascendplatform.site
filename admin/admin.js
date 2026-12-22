@@ -3423,7 +3423,10 @@
     } else if (field.kind === 'bool') {
       input = el('input');
       input.type = 'checkbox';
-      input.checked = boolFrom(field.value);
+      // A switch nobody has touched shows what is really in effect. Showing it as off meant
+      // that saving anything else in the group silently turned it off.
+      input.checked = boolFrom(field.source === 'unset' ? field.default : field.value);
+      input.setAttribute('data-initial', input.checked ? '1' : '0');
     } else {
       input = el('input');
       if (field.kind === 'int') { input.type = 'number'; input.min = '0'; }
@@ -3681,6 +3684,7 @@
       var value = field.kind === 'bool' ? (input.checked ? '1' : '0') : input.value;
       // A blank secret means "keep what is stored" - the form never holds it.
       if (field.secret && !value) return;
+      if (field.kind === 'bool' && value === input.getAttribute('data-initial')) return;
       if (!field.secret && String(value) === String(field.value == null ? '' : field.value)) return;
       if (field.risky) risky = field;
       values[field.key] = value;

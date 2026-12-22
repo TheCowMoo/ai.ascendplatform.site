@@ -165,12 +165,16 @@ def _generate_image_bytes(prompt, aspect):
     config = types.GenerateContentConfig(
         response_modalities=["IMAGE"],
         image_config=types.ImageConfig(aspect_ratio=aspect))
+    # Keep the client in a variable: the SDK closes its connection as soon as the client
+    # is garbage collected, so ``_client().models...`` failed every request with "Cannot
+    # send a request, as the client has been closed".
+    client = _client()
     try:
-        response = _client().models.generate_content(model=model(), contents=[prompt],
-                                                     config=config)
+        response = client.models.generate_content(model=model(), contents=[prompt],
+                                                  config=config)
     except Exception:
         # Older image models refuse image_config; the picture matters more than the shape.
-        response = _client().models.generate_content(model=model(), contents=[prompt])
+        response = client.models.generate_content(model=model(), contents=[prompt])
     return inline_image_bytes(response)
 
 

@@ -187,6 +187,50 @@ def test_unknown_signature():
           ["extra_content" in call for call in calls], [True, False])
 
 
+def test_image_client_stays_open():
+    """The real SDK client, so its close-on-garbage-collection behaviour is in play."""
+    from google import genai
+
+    sent = []
+
+    class Gemini(Provider):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            sent.append(self.path)
+            self.reply(200, {"candidates": [{"content": {"parts": [
+                {"inlineData": {"mimeType": "image/png", "data": "UE5H"}}]}}]})
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Gemini)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    saved = (media._client, media.model)
+    media._client = lambda: genai.Client(api_key="k", http_options={
+        "base_url": "http://127.0.0.1:%d" % server.server_port})
+    media.model = lambda: mc.GEMINI_IMAGE_MODEL
+    try:
+        try:
+            data = media._generate_image_bytes("A house", "1:1")
+        except Exception as exc:
+            data = "%s: %s" % (type(exc).__name__, exc)
+    finally:
+        media._client, media.model = saved
+        server.shutdown()
+    check("an image comes back from the SDK", data, b"PNG")
+    check("Imagen is replaced", mc.current("imagen-3.0-generate-002"), mc.GEMINI_IMAGE_MODEL)
+
+
+def test_settings_test_button():
+    """The page sends the group id, which is not always the name of its test."""
+    import settings
+
+    saved = settings._test_ghl
+    settings._test_ghl = lambda org_id=None: {"ok": True, "output": "reached"}
+    try:
+        check("the platform email Test button runs its test",
+              settings.test("platform_email")["output"], "reached")
+    finally:
+        settings._test_ghl = saved
+
+
 def test_video():
     header = b"\0\0\0\x6cmvhd" + struct.pack(">IIIII", 0, 0, 0, 1000, 9600)
     check("the clip length is read from the file", media.video_seconds(header), 10)
@@ -216,7 +260,8 @@ def test_video():
 
 
 if __name__ == "__main__":
-    for test in (test_names, test_prepare, test_agents_run, test_unknown_signature, test_video):
+    for test in (test_names, test_prepare, test_agents_run, test_unknown_signature,
+                 test_image_client_stays_open, test_settings_test_button, test_video):
         test()
     if FAILED:
         print("\nFAILED: %d" % len(FAILED))

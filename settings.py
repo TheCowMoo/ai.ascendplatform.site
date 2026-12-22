@@ -874,7 +874,7 @@ def test(group_id, org_id=None):
         "ghl": _test_ghl,
         "client_email_ghl": _test_client_ghl,
         "voice": _test_voice,
-    }.get(group_id)
+    }.get(group.get("test"))
     if runner is None:
         return {"ok": False, "output": "No test available for %r." % group_id}
     try:

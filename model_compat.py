@@ -31,6 +31,8 @@ RETIRED = (
     (r"claude-sonnet-4(-0|-\d{8})?", CLAUDE_MODEL),
     (r"claude-3-[57]-sonnet-.+", CLAUDE_MODEL),
     (r"veo-[\d.]+-.+", GEMINI_VIDEO_MODEL),
+    # Imagen never answered generate_content, the call generate_image makes.
+    (r"imagen-.+", GEMINI_IMAGE_MODEL),
 )
 
 # Room for thinking, on top of (or instead of) what the caller asked for. 20,000 stays
