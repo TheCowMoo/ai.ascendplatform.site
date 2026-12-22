@@ -12,6 +12,36 @@ Credits are cost units. A call that costs $0.001 uses one credit; selling that c
 $0.05 does not change the meter, the ledger or the reconciliation - it only changes what
 the operator reads. Clients never see a dollar figure at all.
 
+## What is set today
+
+Decided by Nathan on 2026-12-22 and saved in Platform settings -> Usage & credits.
+
+| Setting | Value | Why |
+|---|---|---|
+| Standard: credits per month | **10,000** | The $500/month plan: 10,000 x $0.05 |
+| Enterprise: credits per month | **10,000** | Same plan for now |
+| Trial, Pro | not set | No client uses them; no credits are added |
+| Credit sale price | $0.05 (default) | |
+| Enforcement | `shadow` | Records use and never stops a client |
+| Warn below | blank | Warns at a fifth of the plan: 2,000 credits |
+
+10,000 credits cost us at most $10 of provider spend. To change an amount, edit it on that
+page and press Save; it applies from the next monthly grant.
+
+**What happens each month.** Within an hour of the month starting (UTC), every active
+client gets their plan's credits once. Unused credits stay and add up. *Grant monthly now*
+on Platform -> Usage does the same thing immediately and never grants a month twice. To
+give one client more, press *Credits* beside their name.
+
+**Before turning blocking on.** `hard` refuses new work at zero, so first:
+
+1. Deploy the real prices (migration 0054). Use recorded before that is priced far too low.
+2. Let one full calendar month run on them. January 2027 is the first possible one.
+3. On Platform -> Usage, press *Check a month* and enter each provider's bill for it.
+4. If our numbers are close to the bills, and 10,000 credits covered a normal client's
+   month, set Enforcement to `hard`. If not, correct the price or the allowance and check
+   another month.
+
 ## Units
 
 | Unit | Value | Where |
