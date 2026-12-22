@@ -43,6 +43,7 @@ observability.init("app")
 from db import (get_connection, init_db, new_bot_id, IntegrityError, now_str,
                 days_ago, seed_lock, PLATFORM_ORG)
 import meta as meta_api
+import model_compat
 import llm
 import jobs
 import profile as profile_mod
@@ -97,7 +98,7 @@ def deepseek_config():
     return (
         settings.get("DEEPSEEK_API_KEY"),
         settings.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com",
-        settings.get("MODEL") or "deepseek-chat",
+        model_compat.current(settings.get("MODEL") or model_compat.DEEPSEEK_MODEL),
     )
 
 
@@ -271,8 +272,9 @@ def widget_completion(messages, label="widget"):
     last_error = None
     for provider, client, model in chain:
         try:
-            resp = client.chat.completions.create(
-                model=model, messages=messages, temperature=0.2, max_tokens=800)
+            resp = client.chat.completions.create(**model_compat.prepare({
+                "model": model, "messages": messages, "temperature": 0.2,
+                "max_tokens": 800}))
             if last_error is not None:
                 app.logger.warning("%s answered after a fallback: %s", label, last_error)
             return resp, provider, model

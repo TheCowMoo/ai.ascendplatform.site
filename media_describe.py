@@ -19,6 +19,8 @@ import json
 import os
 import re
 
+import model_compat
+
 MAX_INPUT_BYTES = 15 * 1024 * 1024
 MAX_SIDE = 1024
 ALT_LIMIT = 300
@@ -130,12 +132,12 @@ def suggest(data, mime, filename, org_id=None, clients=None):
     url = "data:image/jpeg;base64," + base64.b64encode(preview).decode("ascii")
     for provider, client, model in chain:
         try:
-            resp = client.chat.completions.create(
-                model=model, max_tokens=300, temperature=0.2,
-                messages=[{"role": "user", "content": [
+            resp = client.chat.completions.create(**model_compat.prepare({
+                "model": model, "max_tokens": 300, "temperature": 0.2,
+                "messages": [{"role": "user", "content": [
                     {"type": "text", "text": PROMPT},
                     {"type": "image_url", "image_url": {"url": url}},
-                ]}])
+                ]}]}))
         except Exception:
             continue
         try:

@@ -12500,7 +12500,7 @@
         { name: 'provider', label: 'Provider', value: rate.provider || '',
           placeholder: 'deepseek' },
         { name: 'model', label: 'Model', value: rate.model || '',
-          placeholder: 'deepseek-chat' },
+          placeholder: 'deepseek-flash' },
         { name: 'kind', label: 'Kind', type: 'select',
           options: ['model', 'voice', 'image', 'video'], value: rate.kind || 'model' },
         { name: 'input_per_1m', label: 'Input ($ / 1M tokens)',

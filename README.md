@@ -19,7 +19,7 @@ Each chatbot has its own:
 - **AI personality** — custom system prompt
 - **Analytics** — message counts + most-asked questions
 
-Powered by the **DeepSeek** model (`deepseek-chat`) via its OpenAI-compatible API.
+Powered by the **DeepSeek** model (`deepseek-flash`) via its OpenAI-compatible API.
 
 ---
 

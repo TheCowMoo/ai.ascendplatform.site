@@ -40,6 +40,7 @@ import os
 import threading
 import time
 
+import model_compat
 from db import get_connection, now_str
 
 # A panel write in one process has to become visible to the others (web + worker),
@@ -93,18 +94,18 @@ SPEC = [
                help="The default provider for every agent."),
             _f("DEEPSEEK_BASE_URL", "DeepSeek base URL",
                default="https://api.deepseek.com"),
-            _f("MODEL", "DeepSeek model", default="deepseek-chat"),
+            _f("MODEL", "DeepSeek model", default=model_compat.DEEPSEEK_MODEL),
             _f("ANTHROPIC_API_KEY", "Anthropic API key", secret=True),
-            _f("ANTHROPIC_MODEL", "Claude model", default="claude-sonnet-4-5"),
+            _f("ANTHROPIC_MODEL", "Claude model", default=model_compat.CLAUDE_MODEL),
             _f("GEMINI_API_KEY", "Google Gemini API key", secret=True,
                help="Also used by the Image Artist for generate_image."),
-            _f("GEMINI_MODEL", "Gemini model", default="gemini-2.5-flash",
+            _f("GEMINI_MODEL", "Gemini model", default=model_compat.GEMINI_MODEL,
                help="Text model only; voice uses the Live model in the Voice group."),
             _f("GEMINI_IMAGE_MODEL", "Gemini image model",
-               default="gemini-2.5-flash-image",
+               default=model_compat.GEMINI_IMAGE_MODEL,
                help="Used by generate_image; pictures are saved in the client's Images."),
-            _f("GEMINI_VIDEO_MODEL", "Video model (Veo)",
-               default="veo-3.0-fast-generate-001",
+            _f("GEMINI_VIDEO_MODEL", "Gemini video model",
+               default=model_compat.GEMINI_VIDEO_MODEL,
                help="Used by generate_video for short clips (Reels, TikTok, Shorts). "
                     "Billed per second; add a 'video' row to the rate card."),
             _f("VIDEO_TIMEOUT_SECONDS", "Video generation timeout (seconds)", kind="int",

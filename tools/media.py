@@ -2,7 +2,7 @@
 AI image and video generation.
 
 Backed by Google's models through the ``google-genai`` SDK: the native image model for
-pictures and Veo for short clips. The model ids are configuration, not code, because
+pictures and Gemini Omni for short clips. The model ids are configuration, not code, because
 Google keeps renaming them. In dry-run nothing is generated (it costs money): the
 intended model, prompt and destination are returned instead.
 
@@ -13,12 +13,17 @@ per-job artifacts folder.
 """
 
 import asyncio
+import base64
 import json
+import math
 import os
+import re
 import secrets
+import struct
 import time
 
 import actions
+import model_compat
 import settings
 from db import get_connection
 from tools import policy
@@ -29,7 +34,8 @@ ARTIFACTS_DIR = (os.environ.get("ARTIFACTS_DIR") or "artifacts").rstrip("/\\")
 
 IMAGE_ASPECTS = ("1:1", "4:5", "3:4", "2:3", "9:16", "16:9", "3:2", "4:3", "5:4", "21:9")
 VIDEO_ASPECTS = ("16:9", "9:16")
-# Veo clips are eight seconds unless the model says otherwise; usage is metered on it.
+# The length asked for. Usage is metered on the real length, read from the file, and on
+# this only when the file does not say.
 VIDEO_SECONDS = 8
 
 NOT_SET_UP = ("AI %s generation is not set up yet. Say an Ascend specialist is turning it "
@@ -38,11 +44,13 @@ NOT_SET_UP = ("AI %s generation is not set up yet. Say an Ascend specialist is t
 
 # Read per call, so the Settings tab applies without a restart.
 def model():
-    return settings.get("GEMINI_IMAGE_MODEL") or "gemini-2.5-flash-image"
+    return model_compat.current(
+        settings.get("GEMINI_IMAGE_MODEL") or model_compat.GEMINI_IMAGE_MODEL)
 
 
 def video_model():
-    return settings.get("GEMINI_VIDEO_MODEL") or "veo-3.0-fast-generate-001"
+    return model_compat.current(
+        settings.get("GEMINI_VIDEO_MODEL") or model_compat.GEMINI_VIDEO_MODEL)
 
 
 def video_timeout():
@@ -80,6 +88,8 @@ def inline_image_bytes(response):
     for candidate in getattr(response, "candidates", None) or []:
         content = getattr(candidate, "content", None)
         for part in getattr(content, "parts", None) or []:
+            if getattr(part, "thought", None):
+                continue          # a draft the model drew while thinking
             inline = getattr(part, "inline_data", None)
             data = getattr(inline, "data", None) if inline else None
             if data:
@@ -164,29 +174,57 @@ def _generate_image_bytes(prompt, aspect):
     return inline_image_bytes(response)
 
 
-def _generate_video_bytes(prompt, aspect):
-    from google.genai import types
+def video_seconds(data):
+    """The length of an MP4 in whole seconds, from its movie header, or VIDEO_SECONDS."""
+    at = data.find(b"mvhd")
+    try:
+        if at >= 0:
+            if data[at + 4] == 1:          # 64-bit dates
+                scale, length = struct.unpack(">IQ", data[at + 24:at + 36])
+            else:
+                scale, length = struct.unpack(">II", data[at + 16:at + 24])
+            seconds = math.ceil(length / scale)
+            if 0 < seconds <= 600:
+                return seconds
+    except (IndexError, struct.error, ZeroDivisionError):
+        pass
+    return VIDEO_SECONDS
 
+
+def _generate_video_bytes(prompt, aspect):
+    """One clip through Google's Interactions API (Veo left the Gemini API in 2026)."""
     client = _client()
-    operation = client.models.generate_videos(
-        model=video_model(), prompt=prompt,
-        config=types.GenerateVideosConfig(aspect_ratio=aspect, number_of_videos=1))
     deadline = time.monotonic() + video_timeout()
-    while not operation.done:
+    interaction = client.interactions.create(
+        model=video_model(),
+        input="%s\n\nLength: about %d seconds." % (prompt, VIDEO_SECONDS),
+        # Clips are often over the 4 MB that fits inline, so ask for a file.
+        response_format={"type": "video", "aspect_ratio": aspect, "delivery": "uri"},
+        background=False, store=False, stream=False, timeout=float(video_timeout()))
+    video = getattr(interaction, "output_video", None)
+    if video is None:
+        return None
+    data = getattr(video, "data", None)
+    if data:
+        return base64.b64decode(data) if isinstance(data, str) else bytes(data)
+    uri = getattr(video, "uri", None)
+    if not uri:
+        return None
+    match = re.search(r"files/([^/:?]+)", uri)
+    if not match:
+        raise RuntimeError("Google returned a video address this build does not recognise")
+    name = "files/" + match.group(1)
+    while True:
+        info = client.files.get(name=name)
+        state = getattr(info.state, "name", None) or str(info.state or "")
+        if state == "ACTIVE":
+            break
+        if state == "FAILED":
+            raise RuntimeError("Google could not finish the video")
         if time.monotonic() > deadline:
             raise TimeoutError("the video was not ready within %d seconds" % video_timeout())
-        time.sleep(8)
-        operation = client.operations.get(operation)
-    if getattr(operation, "error", None):
-        raise RuntimeError(str(operation.error))
-    response = getattr(operation, "response", None) or getattr(operation, "result", None)
-    videos = getattr(response, "generated_videos", None) or []
-    if not videos or not getattr(videos[0], "video", None):
-        return None
-    video = videos[0].video
-    data = getattr(video, "video_bytes", None)
-    if not data:
-        data = client.files.download(file=video)
+        time.sleep(5)
+    data = client.files.download(file=name)
     return bytes(data) if data else None
 
 
@@ -294,7 +332,7 @@ def _build_generate_video(emit, job_id=None):
         try:
             import usage as usage_service
 
-            usage_service.record_video(org_id=org_id, seconds=VIDEO_SECONDS,
+            usage_service.record_video(org_id=org_id, seconds=video_seconds(data),
                                        provider="gemini", model=video_model(),
                                        label="generate_video")
         except Exception:

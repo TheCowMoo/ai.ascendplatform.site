@@ -22,6 +22,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import model_compat
+
 
 def _env(name, default=""):
     """Resolve a setting: the Settings panel first, then the environment.
@@ -56,7 +58,7 @@ PROVIDERS = {
         "base_url_env": "DEEPSEEK_BASE_URL",
         "base_url": "https://api.deepseek.com",
         "model_env": "MODEL",
-        "default_model": "deepseek-chat",
+        "default_model": model_compat.DEEPSEEK_MODEL,
         "family": "deepseek",
         "vision": False,
         "tools": True,
@@ -68,7 +70,7 @@ PROVIDERS = {
         "base_url_env": "ANTHROPIC_BASE_URL",
         "base_url": "",
         "model_env": "ANTHROPIC_MODEL",
-        "default_model": "claude-sonnet-4-5",
+        "default_model": model_compat.CLAUDE_MODEL,
         "family": "anthropic",
         "vision": True,
         "tools": True,
@@ -80,7 +82,7 @@ PROVIDERS = {
         "base_url_env": "GEMINI_BASE_URL",
         "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
         "model_env": "GEMINI_MODEL",
-        "default_model": "gemini-2.5-flash",
+        "default_model": model_compat.GEMINI_MODEL,
         "family": "gemini",
         "vision": True,
         "tools": True,
@@ -112,7 +114,7 @@ def gateway_info():
 
 
 def _gateway_model(provider, model_name):
-    """LiteLLM model ids are 'provider/model' (e.g. anthropic/claude-sonnet-4-5)."""
+    """LiteLLM model ids are 'provider/model' (e.g. anthropic/claude-sonnet-5-6)."""
     if not model_name or "/" in model_name:
         return model_name
     return "%s/%s" % (provider, model_name)
@@ -128,9 +130,9 @@ def _resolve_api_key(spec):
 
 
 def _resolve_model(spec, model=None):
-    if model:
-        return model
-    return _env(spec["model_env"], spec["default_model"]) or spec["default_model"]
+    """The model id to call. A retired id is replaced by the one that succeeded it."""
+    return model_compat.current(
+        model or _env(spec["model_env"], spec["default_model"]) or spec["default_model"])
 
 
 def _resolve_base_url(spec):
@@ -279,10 +281,17 @@ def probe_provider(provider, timeout=12):
             "messages": [{"role": "user", "content": "ping"}],
         }, timeout=timeout)
     elif provider == "gemini":
-        url = ("https://generativelanguage.googleapis.com/v1beta/models"
-               "?pageSize=1&key=" + urllib.parse.quote(key))
-        status, body = _probe_transport(url, {"Accept": "application/json"},
-                                         timeout=timeout)
+        # Ask the model itself, not the model list: a key can be valid while the chosen
+        # model is closed to it (Gemini 2.5 only answers accounts that used it before).
+        url = ("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
+               % urllib.parse.quote(model))
+        status, body = _probe_transport(url, {
+            "x-goog-api-key": key,
+            "Content-Type": "application/json",
+        }, {
+            "contents": [{"role": "user", "parts": [{"text": "ping"}]}],
+            "generationConfig": {"maxOutputTokens": 16},
+        }, timeout=timeout)
     else:
         base = _resolve_base_url(spec).rstrip("/")
         url = base + "/chat/completions"
@@ -327,6 +336,20 @@ def _clean_messages(messages):
     return cleaned
 
 
+def _plain_blocks(message):
+    """The message with SDK block objects turned into dicts.
+
+    AutoGen builds an assistant tool call from the SDK's ``ToolUseBlock``/``TextBlock``
+    objects. Treating "not a dict" as junk dropped the call, then its result as an orphan,
+    so Claude was told "(no content)" instead of what its tool had returned.
+    """
+    if not isinstance(message, dict) or not isinstance(message.get("content"), list):
+        return message
+    return dict(message, content=[
+        block.model_dump(exclude_none=True) if hasattr(block, "model_dump") else block
+        for block in message["content"]])
+
+
 def without_empty_blocks(messages):
     """Rebuild an outgoing payload so no message can carry an empty text block.
 
@@ -337,8 +360,9 @@ def without_empty_blocks(messages):
     was not enough, so each message is rebuilt from known-good parts and any that ends
     up empty is dropped.
     """
+    messages = [_plain_blocks(message) for message in messages or []]
     cleaned = []
-    for index, message in enumerate(messages or []):
+    for index, message in enumerate(messages):
         if not isinstance(message, dict):
             continue
         role = message.get("role") or "user"
@@ -451,10 +475,12 @@ async def _close_quietly(stream):
         pass
 
 
-async def _tee_openai_stream(stream, capture):
+async def _tee_openai_stream(stream, capture, signatures=None):
     """Pass chunks through, recording the final usage and the real model name."""
     try:
         async for chunk in stream:
+            if signatures is not None:
+                signatures.remember_chunk(chunk)
             model = getattr(chunk, "model", None)
             payload = getattr(chunk, "usage", None)
             if payload is not None:
@@ -493,8 +519,21 @@ async def _tee_anthropic_stream(stream, capture):
 
 
 def _instrument_openai_client(client):
-    """Wrap the OpenAI-compatible SDK resource. Returns the capture, or None."""
+    """Wrap the OpenAI-compatible SDK resource. Returns the capture, or None.
+
+    The wrapper also shapes each request for its model (``model_compat``): this is the
+    last point before the network, after AutoGen has added its own defaults.
+    """
     capture = RawUsage()
+    signatures = model_compat.SignatureStore()
+
+    def shape(kwargs):
+        kwargs = model_compat.prepare(kwargs, agent=True)
+        # The gateway manages signatures itself, so only a direct Gemini call needs them.
+        if model_compat.is_gemini_3(kwargs.get("model")) and "/" not in kwargs["model"]:
+            kwargs["messages"] = signatures.restore(kwargs.get("messages"))
+        return kwargs
+
     sdk = getattr(client, "_client", None)
     if sdk is None:
         return None
@@ -504,9 +543,10 @@ def _instrument_openai_client(client):
         return None
 
     async def create(*args, **kwargs):
-        response = await original(*args, **kwargs)
+        response = await original(*args, **shape(kwargs))
         if kwargs.get("stream"):
-            return _tee_openai_stream(response, capture)
+            return _tee_openai_stream(response, capture, signatures)
+        signatures.remember(response)
         _split_openai(getattr(response, "usage", None), getattr(response, "model", ""),
                       capture)
         return response
@@ -524,7 +564,8 @@ def _instrument_openai_client(client):
                      if beta_completions is not None else None)
     if beta_original is not None:
         async def parse(*args, **kwargs):
-            response = await beta_original(*args, **kwargs)
+            response = await beta_original(*args, **shape(kwargs))
+            signatures.remember(response)
             _split_openai(getattr(response, "usage", None),
                           getattr(response, "model", ""), capture)
             return response
@@ -669,6 +710,7 @@ def _patch_anthropic_client(client):
         # Fail here, with the index, rather than paying for a 400 that names only a
         # message position and leaves us guessing at the shape.
         assert_valid(kwargs["messages"])
+        kwargs = model_compat.prepare(kwargs, agent=True)
         response = await original(*args, **kwargs)
         if kwargs.get("stream"):
             return _tee_anthropic_stream(response, capture)

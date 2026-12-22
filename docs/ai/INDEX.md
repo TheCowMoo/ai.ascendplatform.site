@@ -306,7 +306,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GEMINI_API_KEY` | Google Gemini API key | platform | yes | AI providers |
 | `GEMINI_MODEL` | Gemini model | platform | no | AI providers |
 | `GEMINI_IMAGE_MODEL` | Gemini image model | platform | no | AI providers |
-| `GEMINI_VIDEO_MODEL` | Video model (Veo) | platform | no | AI providers |
+| `GEMINI_VIDEO_MODEL` | Gemini video model | platform | no | AI providers |
 | `VIDEO_TIMEOUT_SECONDS` | Video generation timeout (seconds) | platform | no | AI providers |
 | `GEMINI_LIVE_MODEL` | Gemini Live voice model | platform | no | Voice |
 | `GEMINI_LIVE_API_VERSION` | Live API version | platform | no | Voice |
@@ -510,6 +510,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_google_setup`
 - `test_analytics_consent`
 - `test_provider_probe`
+- `test_model_compat`
 - `test_bigquery`
 - `test_alerts`
 - `test_ai_reference`
@@ -625,6 +626,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_media_describe`
 - `test_migrations`
 - `test_mobile_layout`
+- `test_model_compat`
 - `test_model_info`
 - `test_observability`
 - `test_onboarding_setup`
