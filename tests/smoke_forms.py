@@ -67,6 +67,12 @@ def main():
     db.init_db()
     org = 990020
     cleanup(org)
+    # A real client row: on an empty database (every CI run) there was no client to act
+    # as, so the console checks failed, and the preview checks were always skipped.
+    with db.get_connection() as conn:
+        conn.execute("DELETE FROM orgs WHERE id = ?", (org,))
+        conn.execute("INSERT INTO orgs (id, name, slug) VALUES (?, ?, ?)",
+                     (org, "Forms Test Client", "forms-test-client"))
     published = forms.create_form(BOOKING, org)
     published = forms.update_form(published["id"], org, {"status": "published"})
     draft = forms.create_form(dict(BOOKING, name="Draft %s" % TOKEN,
@@ -223,7 +229,7 @@ def main():
              json={"email": "admin@example.com", "password": "admin123"})
     orgs = api.get("/api/orgs").get_json().get("orgs") or []
     check("the operator has a client to act as", bool(orgs), True)
-    console_org = orgs[0]["id"] if orgs else org
+    console_org = org        # never someone's own client: cleanup empties its forms
     api.post("/api/session/org", json={"org_id": console_org})
 
     made = api.post("/api/forms", json={"name": "Console form %s" % TOKEN, "kind": "survey",
@@ -379,7 +385,7 @@ def main():
     cleanup(other_org)
     cleanup(org)
     with db.get_connection() as conn:
-        conn.execute("DELETE FROM orgs WHERE id = ?", (other_org,))
+        conn.execute("DELETE FROM orgs WHERE id IN (?, ?)", (other_org, org))
     if FAILED:
         print("\n%d FAILED" % len(FAILED))
         raise SystemExit(1)
