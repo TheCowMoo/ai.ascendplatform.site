@@ -37,6 +37,7 @@ VIDEO_ASPECTS = ("16:9", "9:16")
 # The length asked for. Usage is metered on the real length, read from the file, and on
 # this only when the file does not say.
 VIDEO_SECONDS = 8
+VIDEO_RANGE = (3, 15)          # what the video model can make, in seconds
 
 NOT_SET_UP = ("AI %s generation is not set up yet. Say an Ascend specialist is turning it "
               "on, and use a photo from search_photos or the client's Images meanwhile.")
@@ -195,16 +196,18 @@ def video_seconds(data):
     return VIDEO_SECONDS
 
 
-def _generate_video_bytes(prompt, aspect):
+def _generate_video_bytes(prompt, aspect, seconds=VIDEO_SECONDS):
     """One clip through Google's Interactions API (Veo left the Gemini API in 2026)."""
     client = _client()
     deadline = time.monotonic() + video_timeout()
     interaction = client.interactions.create(
         model=video_model(),
-        input="%s\n\nLength: about %d seconds." % (prompt, VIDEO_SECONDS),
-        # Clips are often over the 4 MB that fits inline, so ask for a file.
-        response_format={"type": "video", "aspect_ratio": aspect, "delivery": "uri"},
-        background=False, store=False, stream=False, timeout=float(video_timeout()))
+        input="%s\n\nLength: about %d seconds." % (prompt, seconds),
+        # Clips are often over the 4 MB that fits inline, so ask for a file. Google only
+        # delivers a file for a stored interaction: store=False is refused with a 400.
+        response_format={"type": "video", "aspect_ratio": aspect, "resolution": "720p",
+                         "delivery": "uri"},
+        background=False, store=True, stream=False, timeout=float(video_timeout()))
     video = getattr(interaction, "output_video", None)
     if video is None:
         return None
@@ -229,6 +232,10 @@ def _generate_video_bytes(prompt, aspect):
             raise TimeoutError("the video was not ready within %d seconds" % video_timeout())
         time.sleep(5)
     data = client.files.download(file=name)
+    try:
+        client.interactions.delete(interaction.id)      # we have the clip; Google need not
+    except Exception:
+        pass
     return bytes(data) if data else None
 
 
@@ -301,9 +308,10 @@ def _build_generate_image(emit, job_id=None):
 
 
 def _build_generate_video(emit, job_id=None):
-    async def generate_video(prompt: str, alt: str = "", aspect: str = "9:16") -> str:
-        """Generate a short video clip (about 8 seconds) from a text prompt and save it
-        in the client's Images.
+    async def generate_video(prompt: str, alt: str = "", aspect: str = "9:16",
+                             seconds: int = VIDEO_SECONDS) -> str:
+        """Generate a short video clip from a text prompt and save it in the client's
+        Images. seconds: 3 to 15, 8 unless asked; every second costs credits.
 
         aspect: 9:16 for Reels, TikTok, Stories and Shorts; 16:9 for YouTube, Facebook
         and website headers. Describe the scene, the motion and the mood. It takes one to
@@ -326,7 +334,9 @@ def _build_generate_video(emit, job_id=None):
             emit("media", "system", "Making a %s video clip; this takes a few minutes."
                  % ratio)
         try:
-            data = await asyncio.to_thread(_generate_video_bytes, prompt, ratio)
+            data = await asyncio.to_thread(
+                _generate_video_bytes, prompt, ratio,
+                max(VIDEO_RANGE[0], min(VIDEO_RANGE[1], int(seconds or VIDEO_SECONDS))))
         except ImportError as exc:  # pragma: no cover
             return "google-genai is not installed (%s)" % exc
         except Exception as exc:

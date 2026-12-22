@@ -389,7 +389,7 @@ fast their pages are.
 ### AI images and video
 
 - `generate_image` (the `GEMINI_IMAGE_MODEL`) and `generate_video` (Gemini Omni,
-  `GEMINI_VIDEO_MODEL`, default `gemini-omni-1.1-flash`) save into the client's
+  `GEMINI_VIDEO_MODEL`, default `gemini-omni-1.2-flash`) save into the client's
   Images with alt text and the prompt as the description. They can then be used on social
   posts (`media_ids`), pages and emails. Both need `GEMINI_API_KEY` and live actions;
   in dry-run nothing is generated (it costs money).
@@ -401,9 +401,9 @@ fast their pages are.
 ### AI model names
 
 Defaults live in `model_compat.py`: `deepseek-flash`, `claude-sonnet-5-6`,
-`gemini-3.8-flash`, `gemini-3.1-flash-lite-image` and `gemini-omni-1.1-flash`. A retired
+`gemini-3.8-flash`, `gemini-3.1-flash-lite-image` and `gemini-omni-1.2-flash`. A retired
 name saved in Settings, `.env` or on an agent (`deepseek-chat`, `claude-sonnet-4-5`,
-`veo-*`) is replaced when the call is made, so nothing has to be edited by hand. Gemini
+`veo-*`, `gemini-omni-1.1-flash`) is replaced when the call is made, so nothing has to be edited by hand. Gemini
 2.5 names are left alone because Google still serves accounts that used them before; with
 a newer Google account, change them in Settings -> AI providers.
 

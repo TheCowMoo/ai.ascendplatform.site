@@ -21,6 +21,10 @@ if [ -z "$ADMIN_DOMAIN" ] && [ -f .env ]; then
 fi
 ADMIN_DOMAIN="${ADMIN_DOMAIN:-localhost}"
 
+# What to go back to if this deploy fails. After a pull made by hand (SKIP_PULL=1) this is
+# the new commit, so pass PREVIOUS=<commit> to keep a way back.
+PREVIOUS="${PREVIOUS:-$(git rev-parse HEAD)}"
+
 if [ "${SKIP_PULL:-0}" != "1" ]; then
   echo "== pulling $BRANCH"
   git pull --ff-only origin "$BRANCH"
@@ -51,6 +55,36 @@ export GIT_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 export BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "== Version $APP_VERSION ($GIT_COMMIT) at $BUILD_TIME"
 
+# Go back to PREVIOUS. `git revert HEAD` was used here and cannot undo a merge commit, so
+# a merged pull request could never roll back; it also left a commit that blocked the next
+# pull. --keep moves the checkout and refuses rather than lose a local edit.
+#
+# The older code does not know migrations the failed version already ran, and
+# `alembic upgrade head` stops on them, so the old app starts without migrating. Ours only
+# add things, which older code ignores.
+rollback() {
+  trap - ERR
+  if [ "$(git rev-parse "$PREVIOUS")" = "$(git rev-parse HEAD)" ]; then
+    echo "!! no earlier commit to go back to; rerun with PREVIOUS=<commit>" >&2
+    exit 1
+  fi
+  echo "!! rolling back to $PREVIOUS" >&2
+  git reset --keep "$PREVIOUS"
+  export GIT_COMMIT="$(git rev-parse --short HEAD)"
+  OVERRIDE="$(mktemp)"
+  cat > "$OVERRIDE" <<'YAML'
+services:
+  app:
+    command: ["uvicorn", "asgi:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+YAML
+  docker compose build app worker
+  docker compose -f docker-compose.yml -f "$OVERRIDE" up -d --force-recreate caddy app worker
+  rm -f "$OVERRIDE"
+  echo "!! rolled back; the site should be serving the previous version" >&2
+  exit 1
+}
+trap rollback ERR
+
 echo "== building app and worker (the code is COPYied into the image, so a recreate without"
 echo "   a build serves the previous one; build first so a compile failure stops us here)"
 docker compose build --progress=plain app worker
@@ -70,9 +104,4 @@ done
 
 echo "!! $ADMIN_DOMAIN does not answer after 60s - last caddy lines:" >&2
 docker compose logs --tail=40 caddy >&2 || true
-echo "!! rolling back to the previous commit" >&2
-git revert --no-edit HEAD
-docker compose build app worker
-docker compose up -d --force-recreate caddy app worker
-echo "!! rolled back; the site should be serving the previous version" >&2
-exit 1
+rollback

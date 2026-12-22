@@ -320,7 +320,7 @@ def test_generated_media():
         calls["image"] = (prompt, aspect)
         return png_bytes()
 
-    def fake_video(prompt, aspect):
+    def fake_video(prompt, aspect, seconds):
         calls["video"] = (prompt, aspect)
         return MP4
 

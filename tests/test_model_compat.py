@@ -251,11 +251,15 @@ def test_video():
     saved = (media._client, media.time.sleep)
     media._client, media.time.sleep = (lambda: fake), (lambda seconds: None)
     try:
-        data = media._generate_video_bytes("Bread rising", "9:16")
+        data = media._generate_video_bytes("Bread rising", "9:16", 4)
     finally:
         media._client, media.time.sleep = saved
     check("the finished file is downloaded", data, b"MP4 files/abc123")
     check("the current video model is asked", sent["model"], mc.GEMINI_VIDEO_MODEL)
+    check("Google keeps it long enough to deliver a file", sent["store"], True)
+    check("the replaced video model is swapped", mc.current("gemini-omni-1.1-flash"),
+          mc.GEMINI_VIDEO_MODEL)
+    check("at the requested length", "about 4 seconds" in sent["input"], True)
     check("in the requested shape", sent["response_format"]["aspect_ratio"], "9:16")
 
 
