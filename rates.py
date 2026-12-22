@@ -13,12 +13,14 @@ That choice keeps cheap calls out of the rounding bin:
 
     milli = tokens x dollars_per_1M      (1M tokens x $R/M = $R = R million milli)
 
-No prices are seeded here on purpose. A guessed price is worse than a missing one:
-``price_model`` returns None until a rate exists, the event records that it is unpriced,
-and the operator fills the card from their own dashboard. Changing a rate only affects
+**Where a price comes from.** A row the operator saved always wins. Without one, the
+provider's published price in ``BUILT_IN`` applies, so a model the app ships with is never
+free by accident. Any other model stays unpriced: a guessed price is worse than a missing
+one, so ``price_model`` returns None and the event says so. Changing a rate only affects
 future events, because every event snapshots the credits it cost.
 """
 
+import datetime
 import json
 import re
 
@@ -32,6 +34,128 @@ KINDS = ("model", "voice", "image", "video")
 
 FIELDS = ("input_per_1m", "cached_input_per_1m", "cache_write_per_1m",
           "output_per_1m", "per_unit", "note")
+
+
+# Published prices, checked 2026-12-22. Sources: platform.claude.com pricing,
+# api-docs.deepseek.com pricing, ai.google.dev pricing. Optional keys:
+#   from   the UTC date a price starts; the latest one that has started applies
+#   over   (prompt tokens, multiplier): a longer prompt costs more for the whole request
+#   peak   multiplier during DeepSeek's peak hours
+BUILT_IN = (
+    {"provider": "deepseek", "models": ("deepseek-flash", "deepseek-v4-flash"),
+     "input_per_1m": 0.15, "cached_input_per_1m": 0.003, "output_per_1m": 0.60, "peak": 2},
+    {"provider": "deepseek", "models": ("deepseek-v4-pro",),
+     "input_per_1m": 0.66, "cached_input_per_1m": 0.022, "output_per_1m": 1.98, "peak": 2},
+    {"provider": "anthropic", "models": ("claude-haiku-5-5",),
+     "input_per_1m": 0.10, "cached_input_per_1m": 0.01, "cache_write_per_1m": 0.125,
+     "output_per_1m": 0.50, "over": (100000, 5)},
+    {"provider": "anthropic", "models": ("claude-sonnet-5-6", "claude-sonnet-5-5"),
+     "input_per_1m": 2.0, "cached_input_per_1m": 0.10, "cache_write_per_1m": 2.50,
+     "output_per_1m": 10.0},
+    {"provider": "anthropic", "models": ("claude-opus-5-6",),
+     "input_per_1m": 4.0, "cached_input_per_1m": 0.20, "cache_write_per_1m": 5.0,
+     "output_per_1m": 20.0},
+    {"provider": "gemini", "models": ("gemini-3.8-flash",),
+     "input_per_1m": 0.75, "cached_input_per_1m": 0.075, "output_per_1m": 3.75},
+    {"provider": "gemini", "models": ("gemini-3.8-flash",), "from": "2027-01-01",
+     "input_per_1m": 1.50, "cached_input_per_1m": 0.15, "output_per_1m": 7.50},
+    # Listening ($0.005) plus speaking ($0.018) for each minute the session is open.
+    {"provider": "gemini", "kind": "voice", "per_unit": 0.023,
+     "models": ("gemini-3.8-live", "gemini-3.8-live-extended-thinking")},
+    {"provider": "gemini", "kind": "image", "per_unit": 0.0336,
+     "models": ("gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1")},
+    {"provider": "gemini", "kind": "image", "per_unit": 0.067,
+     "models": ("gemini-3.1-flash-image",)},
+    {"provider": "gemini", "kind": "video", "per_unit": 0.10,
+     "models": ("gemini-omni-1.1-flash",)},
+)
+
+PRICE_FIELDS = FIELDS[:-1]
+
+
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def _deepseek_peak(when):
+    """01:00-04:00 and 06:00-10:00 UTC, Monday to Friday. Chinese public holidays are
+    off-peak at DeepSeek and are not known here, so those days read slightly high."""
+    return when.weekday() < 5 and (1 <= when.hour < 4 or 6 <= when.hour < 10)
+
+
+def _quiet_now():
+    """Today at noon UTC, which is never a peak hour."""
+    return _utc_now().replace(hour=12)
+
+
+def built_in_rate(provider, model, kind="model", when=None, prompt_tokens=0):
+    """The published price for a model the app knows, at this moment, or None."""
+    when = when or _utc_now()
+    today = when.strftime("%Y-%m-%d")
+    names = _candidates(model)
+    found = None
+    for entry in BUILT_IN:
+        if (entry["provider"] == provider and entry.get("kind", "model") == kind
+                and entry.get("from", "") <= today
+                and any(name in entry["models"] for name in names)):
+            if found is None or entry.get("from", "") >= found.get("from", ""):
+                found = entry
+    if found is None:
+        return None
+    times, why = 1, []
+    if found.get("peak") and _deepseek_peak(when):
+        times *= found["peak"]
+        why.append("peak hours")
+    if found.get("over") and prompt_tokens > found["over"][0]:
+        times *= found["over"][1]
+        why.append("long prompt")
+    rate = {field: round(float(found.get(field) or 0) * times, 6) for field in PRICE_FIELDS}
+    rate.update({"provider": provider, "model": names[0] if names else model, "kind": kind,
+                 "built_in": True,
+                 "note": "published price" + (" (%s)" % ", ".join(why) if why else "")})
+    return rate
+
+
+def built_in_rates():
+    """The published prices in force now, one row per model, for the rate card page."""
+    # Off-peak, with the peak rule in words: a doubled price here would be copied into a
+    # saved row, which does not change with the hour.
+    quiet = _quiet_now()
+    rows, seen = [], set()
+    for entry in BUILT_IN:
+        for model in entry["models"]:
+            key = (entry["provider"], model, entry.get("kind", "model"))
+            if key not in seen:
+                seen.add(key)
+                row = built_in_rate(*key, when=quiet)
+                extra = []
+                if entry.get("peak"):
+                    extra.append("x%g in peak hours" % entry["peak"])
+                if entry.get("over"):
+                    extra.append("x%g over %dk tokens in one call"
+                                 % (entry["over"][1], entry["over"][0] // 1000))
+                if extra:
+                    row["note"] = "published price, " + ", ".join(extra)
+                rows.append(row)
+    return rows
+
+
+def warning(row):
+    """A sentence when a saved price is nowhere near the published one, or ''.
+
+    Every model on a live install was once saved at $0.001 per million tokens, so clients
+    were charged about a thousandth of what their work cost and nothing said so.
+    """
+    known = built_in_rate(row.get("provider"), row.get("model"), row.get("kind") or "model",
+                          when=_quiet_now())
+    if not known:
+        return ""
+    for field in ("input_per_1m", "output_per_1m", "per_unit"):
+        ours, theirs = float(row.get(field) or 0), known[field]
+        if theirs and ours < theirs / 4:
+            return ("Too low: the published price is $%g, so clients are charged less than "
+                    "this costs. Delete this row to use the published price." % theirs)
+    return ""
 
 
 def _as_dict(row):
@@ -101,8 +225,8 @@ def _candidates(model):
     return values
 
 
-def rate_for(provider, model, kind="model"):
-    """The price row for this provider/model, or None."""
+def rate_for(provider, model, kind="model", prompt_tokens=0):
+    """The saved price for this provider/model, else the published one, else None."""
     provider = (provider or "").strip().lower()
     kind = (kind or "model").strip().lower()
     names = _candidates(model)
@@ -119,7 +243,7 @@ def rate_for(provider, model, kind="model"):
     for name in names:
         if name in by_model:
             return by_model[name]
-    return None
+    return built_in_rate(provider, model, kind, prompt_tokens=prompt_tokens)
 
 
 def _effective(rate, field):
@@ -142,7 +266,9 @@ def price_model(provider, model, split):
     ``split`` carries ``input_uncached``, ``input_cached``, ``cache_write`` and
     ``output``. ``milli = tokens x dollars`` because both sides are per million.
     """
-    rate = rate_for(provider, model, "model")
+    prompt = sum(int(split.get(bucket) or 0)
+                 for bucket in ("input_uncached", "input_cached", "cache_write"))
+    rate = rate_for(provider, model, "model", prompt_tokens=prompt)
     if not rate:
         return None, None
     milli = (
@@ -178,7 +304,7 @@ def list_rates():
     with get_connection() as conn:
         rows = conn.execute(
             "SELECT * FROM rate_card ORDER BY provider, model, kind").fetchall()
-    return [_as_dict(row) for row in rows]
+    return [dict(item, warning=warning(item)) for item in map(_as_dict, rows)]
 
 
 def delete_rate(rate_id):
@@ -188,14 +314,24 @@ def delete_rate(rate_id):
 
 
 def missing_rates():
-    """Models that have been used but are not priced - the operator's to-do list."""
+    """What has been used and still has no price - the operator's to-do list.
+
+    Voice, images and video count too. A model priced since its last unpriced call is
+    done, so it is not listed.
+    """
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT provider, model_returned, model_configured, COUNT(*) AS calls "
-            "FROM usage_events WHERE kind = 'model' AND credits_milli IS NULL "
-            "GROUP BY provider, model_returned, model_configured ORDER BY calls DESC"
+            "SELECT kind, provider, model_returned, model_configured, COUNT(*) AS calls "
+            "FROM usage_events WHERE credits_milli IS NULL "
+            "GROUP BY kind, provider, model_returned, model_configured ORDER BY calls DESC"
         ).fetchall()
-    return [_as_dict(row) for row in rows]
+
+    def priced(row):
+        rate = rate_for(row["provider"], row["model_returned"] or row["model_configured"],
+                        row["kind"])
+        return bool(rate and (row["kind"] == "model" or rate.get("per_unit")))
+
+    return [row for row in map(_as_dict, rows) if not priced(row)]
 
 
 def load_json(path):

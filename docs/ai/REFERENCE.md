@@ -105,6 +105,8 @@ cannot edit or complete it.
 
 - `agents.py` — roster, team construction, execution.
 - `llm.py` — provider clients, live provider probes and usage capture.
+- `model_compat.py` — default model names, retired-name replacements and the request
+  rules of newer models. Change a default or handle a provider change here only.
 - `jobs.py` — job rows/events, task registry, local/redis submission. Event appends
   are serialised per job (PostgreSQL advisory lock) so concurrent writers cannot
   produce the same `seq`; `cancel_job` reports whether it actually changed a job.
@@ -208,7 +210,7 @@ cannot edit or complete it.
   rows sharing `social_posts.variant_group`. `social_planner.approve` refuses two
   versions of one slot and keeps the approved one. `POST /api/social/posts/<id>/keep`.
   `tests/test_variants_media.py` pins this.
-- AI media: `tools/media.py` `generate_image` (with an aspect) and `generate_video` (Veo,
+- AI media: `tools/media.py` `generate_image` (with an aspect) and `generate_video` (Gemini Omni,
   polled in a thread) save into the client's Images through
   `media_library.create_media_from_bytes` (same sniffing, cap and alt text as uploads),
   return a `media_id` and URL, are dry-run by default and are metered with

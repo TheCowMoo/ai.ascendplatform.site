@@ -27,7 +27,8 @@ autogen-ext[anthropic,openai]==0.7.5
 # "AsyncMessages.create() got an unexpected keyword argument 'temperature'".
 anthropic>=0.48,<1.0
 paramiko>=5.0
-google-genai>=2.0
+# 3.x carries the Interactions API that generate_video uses.
+google-genai>=3.10
 # The Settings -> Voice -> Test probe opens the constrained Live socket server-side
 # once, so a bad token/setup is reported before a user presses Talk. It is not used by
 # a normal request path.

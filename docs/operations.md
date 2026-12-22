@@ -388,15 +388,28 @@ fast their pages are.
 
 ### AI images and video
 
-- `generate_image` (the `GEMINI_IMAGE_MODEL`) and `generate_video` (Veo,
-  `GEMINI_VIDEO_MODEL`, default `veo-3.0-fast-generate-001`) save into the client's
+- `generate_image` (the `GEMINI_IMAGE_MODEL`) and `generate_video` (Gemini Omni,
+  `GEMINI_VIDEO_MODEL`, default `gemini-omni-1.1-flash`) save into the client's
   Images with alt text and the prompt as the description. They can then be used on social
   posts (`media_ids`), pages and emails. Both need `GEMINI_API_KEY` and live actions;
   in dry-run nothing is generated (it costs money).
 - A clip takes one to five minutes; `VIDEO_TIMEOUT_SECONDS` (default 420) caps the
-  wait. Usage is metered per image (`image` rate) and per second of video (add a `video`
-  row to the rate card, dollars per second; a clip is counted as 8 seconds).
+  wait. Usage is metered per image (`image` rate) and per second of video (the
+  price of the default models is built in; the real length of each clip is counted).
 - Media links in posts and emails need `PLATFORM_URL` to be a public https address.
+
+### AI model names
+
+Defaults live in `model_compat.py`: `deepseek-flash`, `claude-sonnet-5-6`,
+`gemini-3.8-flash`, `gemini-3.1-flash-lite-image` and `gemini-omni-1.1-flash`. A retired
+name saved in Settings, `.env` or on an agent (`deepseek-chat`, `claude-sonnet-4-5`,
+`veo-*`) is replaced when the call is made, so nothing has to be edited by hand. Gemini
+2.5 names are left alone because Google still serves accounts that used them before; with
+a newer Google account, change them in Settings -> AI providers.
+
+After a model change, open **Usage -> rate card**. The models the app ships with have
+their published price built in; any other name needs a row, and until it has one its calls
+are recorded as unpriced and clients are not charged for them.
 
 ### One-click Google setup
 

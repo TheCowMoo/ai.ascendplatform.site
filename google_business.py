@@ -30,6 +30,7 @@ import urllib.parse
 import urllib.request
 
 import analytics_oauth
+import model_compat
 import settings
 from db import get_connection, now_str
 
@@ -658,9 +659,9 @@ def draft_reply(org_id, review_id, clients=None):
         comment=review["comment"] or "(a star rating with no text)")
     for provider, client, model in (_text_clients() if clients is None else clients):
         try:
-            resp = client.chat.completions.create(
-                model=model, max_tokens=300, temperature=0.5,
-                messages=[{"role": "user", "content": prompt}])
+            resp = client.chat.completions.create(**model_compat.prepare({
+                "model": model, "max_tokens": 300, "temperature": 0.5,
+                "messages": [{"role": "user", "content": prompt}]}))
         except Exception:
             continue
         try:

@@ -242,6 +242,16 @@ def test_intent_only_calls_a_review_a_review():
     check("review plus fix stays an edit",
           intent.looks_read_only("review the page and fix the typos"), False)
     check("a build request is an edit", intent.looks_read_only("shorten the headline"), False)
+    for draft in ("Write a blog post about winter viewings. Save it as a draft. "
+                  "Do not publish it.", "Build me an offer page but don't publish it yet",
+                  "Create a newsletter without publishing or a send. Never publish it"):
+        check("a draft request is not a review: %s" % draft[:30],
+              intent.looks_read_only(draft), False)
+    for review in ("Do not publish. Do not change anything. Write up what you find",
+                   "Review the page and write a summary. Do not publish it",
+                   "Tell me about the page. Do not publish it",
+                   "Write a post but do not save or publish it"):
+        check("still read-only: %s" % review[:30], intent.looks_read_only(review), True)
     check("publish is a write", intent.looks_read_only("publish it as the home page"), False)
 
 

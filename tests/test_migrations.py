@@ -117,6 +117,29 @@ def test_hot_indexes_exist():
     print("hot-path indexes present")
 
 
+def test_placeholder_rates_are_removed():
+    """0054 drops $0.001-per-million rows and keeps every price someone really set."""
+    result, output = _alembic("downgrade", "0053_google_connections")
+    assert result.returncode == 0, output[-2000:]
+    engine = sa.create_engine(os.environ["DATABASE_URL"])
+    with engine.begin() as conn:
+        for model, kind, price, unit in (("fake", "model", 0.001, 0.001),
+                                         ("real", "model", 0.15, 0),
+                                         ("talk", "voice", 0, 0.02)):
+            conn.execute(sa.text(
+                "INSERT INTO rate_card (provider, model, kind, input_per_1m, "
+                "cached_input_per_1m, cache_write_per_1m, output_per_1m, per_unit) "
+                "VALUES ('p', :m, :k, :p, :p, :p, :p, :u)"),
+                {"m": model, "k": kind, "p": price, "u": unit})
+    result, output = _alembic("upgrade", "head")
+    assert result.returncode == 0, output[-2000:]
+    left = sorted(row[0] for row in _rows("SELECT model FROM rate_card"))
+    assert left == ["real", "talk"], left
+    with engine.begin() as conn:
+        conn.execute(sa.text("DELETE FROM rate_card"))
+    print("placeholder prices are removed, real ones kept")
+
+
 def test_upgrade_dedupes_a_raced_roster():
     """Upgrading a populated table must repair the double seed, not fail on it.
 
@@ -206,6 +229,7 @@ if __name__ == "__main__":
     test_upgrade_head_on_an_empty_database()
     test_schema_matches_metadata()
     test_hot_indexes_exist()
+    test_placeholder_rates_are_removed()
     test_upgrade_dedupes_a_raced_roster()
     test_downgrade_is_clean()
     test_an_upgrade_survives_tables_that_already_exist()

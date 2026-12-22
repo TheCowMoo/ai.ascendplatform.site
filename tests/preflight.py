@@ -70,6 +70,7 @@ FAST_SUITES = (
     "test_google_setup",
     "test_analytics_consent",
     "test_provider_probe",
+    "test_model_compat",
     "test_bigquery",
     "test_alerts",
     "test_ai_reference",

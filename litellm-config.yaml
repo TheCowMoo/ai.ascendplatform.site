@@ -9,27 +9,27 @@
 # spend tracking, retries and fallbacks for free.
 #
 # Model ids are `provider/model`, which is exactly what llm.py sends when the
-# gateway is enabled (e.g. "anthropic/claude-sonnet-4-5").
+# gateway is enabled (e.g. "anthropic/claude-sonnet-5-6").
 
 model_list:
-  - model_name: anthropic/claude-sonnet-4-5
+  - model_name: anthropic/claude-sonnet-5-6
     litellm_params:
-      model: anthropic/claude-sonnet-4-5
+      model: anthropic/claude-sonnet-5-6
       api_key: os.environ/ANTHROPIC_API_KEY
 
-  - model_name: deepseek/deepseek-chat
+  - model_name: deepseek/deepseek-flash
     litellm_params:
-      model: deepseek/deepseek-chat
+      model: deepseek/deepseek-flash
       api_key: os.environ/DEEPSEEK_API_KEY
 
-  - model_name: gemini/gemini-2.5-flash
+  - model_name: gemini/gemini-3.8-flash
     litellm_params:
-      model: gemini/gemini-2.5-flash
+      model: gemini/gemini-3.8-flash
       api_key: os.environ/GEMINI_API_KEY
 
-  - model_name: gemini/gemini-2.5-flash-image
+  - model_name: gemini/gemini-3.1-flash-lite-image
     litellm_params:
-      model: gemini/gemini-2.5-flash-image
+      model: gemini/gemini-3.1-flash-lite-image
       api_key: os.environ/GEMINI_API_KEY
 
 litellm_settings:
@@ -37,7 +37,7 @@ litellm_settings:
   drop_params: true
   num_retries: 2
   # Fall back to DeepSeek if Claude is unavailable or rate limited:
-  # fallbacks: [{"anthropic/claude-sonnet-4-5": ["deepseek/deepseek-chat"]}]
+  # fallbacks: [{"anthropic/claude-sonnet-5-6": ["deepseek/deepseek-flash"]}]
 
 general_settings:
   # Clients authenticate to the gateway with this key.
