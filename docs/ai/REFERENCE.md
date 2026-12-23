@@ -369,7 +369,9 @@ parameter and needs no session.
   OAuth client credentials, hosting, usage policy, infrastructure.
 - Client scope: the client-visible SMTP group (`Send email from your own address`) and
   `ANALYTICS_AUTONOMY` / `ANALYTICS_ALERTS_ENABLED`. `GHL_CLIENT_*` is a
-  backend-only per-client integration and must never appear in a client panel or write.
+  agency-only per-client integration: the operator edits it on the client's Settings tab
+  (`managed_groups` in `GET /api/settings?org_id=N`, owner only), and it must never
+  appear in a client panel or write.
 - Structural, `.env` only: `DATABASE_URL`, `SECRET_KEY`, `JOB_BACKEND`, `REDIS_URL`,
   `SITE_ROOT`, `CADDYFILE`, `ARTIFACTS_DIR`, `HOST`/`PORT`, bootstrap admin values.
 

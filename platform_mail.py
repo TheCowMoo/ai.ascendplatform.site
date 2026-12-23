@@ -114,7 +114,7 @@ def _call(method, path, payload=None, org_id=None, version=None):
     if org_id is not None and not client_configured(org_id):
         raise MailError(
             "GoHighLevel is not configured for this client: set their API token and "
-            "location id in Settings -> Client email."
+            "location id in Platform -> Clients -> the client -> Settings."
         )
     if not conn["token"] or not conn["location"]:
         raise MailError(
@@ -358,7 +358,7 @@ def send(to, subject, html, sender=None, custom_fields=None, org_id=None):
     if not is_configured(org_id):
         # Check the connection before the sender: "no from-address" would send the
         # operator looking at the wrong screen when nothing is configured at all.
-        where = ("Settings -> Client email" if org_id is not None
+        where = ("Platform -> Clients -> the client -> Settings" if org_id is not None
                  else "Settings -> Platform email")
         raise MailError(
             "GoHighLevel is not configured: set the API token and location id in %s."

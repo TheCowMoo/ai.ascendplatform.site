@@ -3635,6 +3635,10 @@
           '</div>';
         groupsWrap.innerHTML = '';
         (d.groups || []).forEach(function (group) {
+          if (group.id === 'client_email_ghl') {
+            group.blurb = 'Shared by every client that has no value of its own. To connect ' +
+              'one client, open Clients, pick the client, then Settings.';
+          }
           groupsWrap.appendChild(groupCard(group, refresh));
         });
         renderHistory(historyCard, d.history || []);
@@ -3740,7 +3744,8 @@
   }
 
   function clearOne(key, refresh, orgId) {
-    if (!confirm('Clear ' + key + ' and fall back to the environment?')) return;
+    if (!confirm(orgId ? 'Remove this saved value for this client?'
+      : 'Clear ' + key + ' and fall back to the environment?')) return;
     var payload = { clear: [key] };
     if (orgId) payload.org_id = orgId;
     api('PUT', '/api/settings', payload).then(function () {
@@ -6710,6 +6715,120 @@
   }
 
 
+  // One client's own GoHighLevel sub-account. Agency-only: the server sends this group
+  // to the operator alone, and it never appears in the client's workspace.
+  var GHL_MAIN_FIELDS = ['GHL_CLIENT_API_TOKEN', 'GHL_CLIENT_LOCATION_ID',
+    'GHL_CLIENT_FROM_NAME', 'GHL_CLIENT_FROM_EMAIL', 'GHL_CLIENT_REPLY_TO'];
+
+  function ghlStatus(fields) {
+    var token = fields.GHL_CLIENT_API_TOKEN || {};
+    var location = fields.GHL_CLIENT_LOCATION_ID || {};
+    var from = fields.GHL_CLIENT_FROM_EMAIL || {};
+    if (!token.set && !location.set) {
+      return { cls: 'badge-status', label: 'Not connected',
+        text: 'Add the token and location ID to turn on scheduled posts.' };
+    }
+    if (!token.set || !location.set) {
+      return { cls: 'badge-warn', label: 'Incomplete',
+        text: 'Add the ' + (token.set ? 'location ID' : 'token') + ' to finish connecting.' };
+    }
+    if (token.source !== 'client' || location.source !== 'client') {
+      return { cls: 'badge-warn', label: 'Shared value in use',
+        text: 'The token or location ID comes from the shared Platform settings, so this ' +
+          'client may post to the wrong account. Save their own here.' };
+    }
+    if (!from.set) {
+      return { cls: 'badge-warn', label: 'From address missing',
+        text: 'This client\u2019s email now goes through GoHighLevel and will fail until ' +
+          'you add a From address.' };
+    }
+    return { cls: 'badge-success', label: 'Saved',
+      text: 'Press Test connection to check that it works.' };
+  }
+
+  function clientGhlCard(group, org, reload) {
+    var card = el('div', 'panel-card client-ghl');
+    var byKey = {};
+    (group.fields || []).forEach(function (field) { byKey[field.key] = field; });
+    var status = ghlStatus(byKey);
+
+    var head = el('div', 'panel-head');
+    head.appendChild(el('h3', null, 'GoHighLevel connection'));
+    head.appendChild(el('span', 'badge ' + status.cls, status.label));
+    card.appendChild(head);
+    card.appendChild(el('p', 'muted', 'Connects this client\u2019s own sub-account for ' +
+      'scheduled social posts, contacts and email. Once saved, their email is sent ' +
+      'through it instead of SMTP. The client never sees this.'));
+    card.appendChild(el('p', 'fine-print', status.text));
+
+    var inputs = {};
+    function addRow(host, field) {
+      var own = field.source === 'client';
+      var shown = field;
+      if (!own && field.kind !== 'bool' && !field.secret) {
+        // Leave a shared or default value as a hint, so typing the same one still saves it.
+        shown = Object.assign({}, field, { value: '' });
+      }
+      var row = el('div', 'settings-row');
+      var label = el('label', 'settings-label');
+      label.setAttribute('for', 'set-' + field.key);
+      label.appendChild(el('span', 'settings-name', field.label));
+      row.appendChild(label);
+      var right = el('div', 'settings-input');
+      var input = fieldInput(shown);
+      input.id = 'set-' + field.key;
+      if (!own && field.kind !== 'bool') {
+        input.placeholder = field.set ? 'using the shared value'
+          : (field.default ? 'default: ' + field.default : 'not set');
+      }
+      inputs[field.key] = input;
+      right.appendChild(input);
+      if (own) {
+        var clear = el('button', 'btn btn-ghost btn-sm', 'Remove');
+        clear.type = 'button';
+        clear.setAttribute('aria-label', 'Remove ' + field.label);
+        clear.onclick = function () { clearOne(field.key, reload, org.id); };
+        right.appendChild(clear);
+      }
+      row.appendChild(right);
+      if (field.help) row.appendChild(el('div', 'hint', field.help));
+      host.appendChild(row);
+    }
+
+    GHL_MAIN_FIELDS.forEach(function (key) { if (byKey[key]) addRow(card, byKey[key]); });
+    var more = moreOptions('More options', 'Social posts, opportunities and API details');
+    (group.fields || []).forEach(function (field) {
+      if (GHL_MAIN_FIELDS.indexOf(field.key) < 0) addRow(more.body, field);
+    });
+    card.appendChild(more.node);
+
+    var actions = el('div', 'card-actions');
+    var save = el('button', 'btn btn-primary btn-sm', 'Save');
+    save.type = 'button';
+    save.onclick = function () { saveGroup(group, inputs, reload, org.id); };
+    actions.appendChild(save);
+    var test = el('button', 'btn btn-ghost btn-sm', 'Test connection');
+    test.type = 'button';
+    var result = el('p', 'fine-print');
+    result.setAttribute('role', 'status');
+    test.onclick = function () {
+      test.disabled = true;
+      result.className = 'fine-print';
+      result.textContent = 'Checking the saved details…';
+      api('POST', '/api/settings/test/' + group.id, { org_id: org.id }).then(function (r) {
+        result.className = r.ok ? 'fine-print' : 'form-error';
+        result.textContent = r.output;
+      }).catch(function (e) {
+        result.className = 'form-error';
+        result.textContent = e.message;
+      }).finally(function () { test.disabled = false; });
+    };
+    actions.appendChild(test);
+    card.appendChild(actions);
+    card.appendChild(result);
+    return card;
+  }
+
   function paintClientSettings(host, org, users, reload) {
     var profile = el('div', 'panel-card');
     var profileHead = el('div', 'panel-head');
@@ -6727,6 +6846,14 @@
       '</strong></div>';
     profile.appendChild(facts);
     host.appendChild(profile);
+
+    var ghl = el('div');
+    host.appendChild(ghl);
+    api('GET', '/api/settings?org_id=' + encodeURIComponent(org.id)).then(function (d) {
+      (d.managed_groups || []).forEach(function (group) {
+        if (group.id === 'client_email_ghl') ghl.appendChild(clientGhlCard(group, org, reload));
+      });
+    }).catch(function (e) { ghl.appendChild(el('p', 'form-error', e.message)); });
 
     var email = el('div', 'panel-card');
     email.appendChild(el('h3', null, 'Email sending'));

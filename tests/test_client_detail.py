@@ -157,6 +157,42 @@ def test_client_settings_use_the_same_org_scope():
     print("client email settings stay on the selected/current org")
 
 
+def test_the_agency_saves_one_clients_ghl_token():
+    client = owner()
+    alpha_id, beta_id = STATE["alpha"]["id"], STATE["beta"]["id"]
+    token = "pit-client-detail-secret-1234"
+
+    def fields(org_id):
+        body = client.get("/api/settings?org_id=%d" % org_id).get_json()
+        group = next(g for g in body["managed_groups"] if g["id"] == "client_email_ghl")
+        return {field["key"]: field for field in group["fields"]}
+
+    saved = client.put("/api/settings", json={"org_id": alpha_id, "values": {
+        "GHL_CLIENT_API_TOKEN": token, "GHL_CLIENT_LOCATION_ID": "loc-alpha"}})
+    assert saved.status_code == 200, saved.get_data(as_text=True)
+    raw = client.get("/api/settings?org_id=%d" % alpha_id).get_data(as_text=True)
+    assert token not in raw, "the token was sent back to the browser"
+    assert fields(alpha_id)["GHL_CLIENT_API_TOKEN"]["source"] == "client"
+    assert fields(alpha_id)["GHL_CLIENT_LOCATION_ID"]["value"] == "loc-alpha"
+    assert fields(beta_id)["GHL_CLIENT_LOCATION_ID"].get("value") != "loc-alpha"
+
+    import social_planner
+    assert social_planner.ready(alpha_id), "the saved token does not turn on social posts"
+
+    alpha = login(ALPHA_EMAIL, "client-detail-alpha-pass")
+    body = alpha.get("/api/settings?org_id=%d" % alpha_id).get_json()
+    assert "managed_groups" not in body, "a client can see the agency-only settings"
+    assert "GHL_CLIENT" not in str(body), "a client can see the agency-only settings"
+    refused = alpha.put("/api/settings", json={"values": {"GHL_CLIENT_LOCATION_ID": "x"}})
+    assert refused.status_code == 400, refused.get_data(as_text=True)
+
+    cleared = client.put("/api/settings", json={"org_id": alpha_id, "clear": [
+        "GHL_CLIENT_API_TOKEN", "GHL_CLIENT_LOCATION_ID"]})
+    assert cleared.status_code == 200, cleared.get_data(as_text=True)
+    assert fields(alpha_id)["GHL_CLIENT_API_TOKEN"]["source"] != "client"
+    print("the agency saves, reads back masked and removes one client's GoHighLevel token")
+
+
 def main():
     try:
         setup()
@@ -164,6 +200,7 @@ def main():
         test_domains_can_be_filtered_to_one_client()
         test_a_client_cannot_use_the_platform_domain_filter()
         test_client_settings_use_the_same_org_scope()
+        test_the_agency_saves_one_clients_ghl_token()
     finally:
         cleanup()
     print("\nCLIENT DETAIL OK - six tabs, scoped domains, no client access")

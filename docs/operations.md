@@ -123,8 +123,13 @@ and is split into six tabs:
 - **Support** is the internal bug list filtered to this client. Reporting here keeps the
   issue attached to the client; the client never sees it.
 - **Settings** edits the client profile, manages the client's own email-sending details
-  (SMTP), tests the connection and exposes the permanent-delete action. GoHighLevel
-  remains a backend-only integration.
+  (SMTP), tests the connection and exposes the permanent-delete action. **GoHighLevel
+  connection** saves that client's own token, location ID and From address, which
+  scheduled posts and contact sync need. Saving them also moves the client's email from
+  SMTP to GoHighLevel, so fill in a From address verified in that sub-account. **Test
+  connection** also checks the social scopes and lists the connected social accounts.
+  Only the agency sees it. The group of the same fields in Platform settings is shared
+  by every client without their own values; do not put one client's token there.
 
 **Open workspace** switches the operator's acting client and opens that client's
 dashboard. Use the workspace switcher under the logo to return to the all-client view.

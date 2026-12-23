@@ -2715,6 +2715,9 @@ def get_settings():
     if is_owner():
         # The console needs the client list to edit a client's own settings.
         payload["orgs"] = orgs_service.list_orgs()
+        if org is not None:
+            # Agency-only settings for this client. Never part of a client's payload.
+            payload["managed_groups"] = settings.managed_for_ui(org)
     return jsonify(payload)
 
 

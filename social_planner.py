@@ -550,6 +550,25 @@ NO_USER = ("Social posts need a user on the client's GHL sub-account to post as.
            "users.readonly scope so the platform can look one up.")
 
 
+def check(org_id):
+    """Whether this client's token can schedule posts: ``{ok, output}``. Sends nothing."""
+    try:
+        found = accounts(org_id)
+    except SocialError as exc:
+        return {"ok": False, "output": "Scheduled posts will not work yet: the token needs "
+                "the socialplanner scopes. %s" % exc}
+    try:
+        post_as(org_id)
+    except SocialError as exc:
+        return {"ok": False, "output": "Scheduled posts will not work yet. %s" % exc}
+    usable = [a for a in found if a["usable"]]
+    if not usable:
+        return {"ok": True, "output": "No social accounts are connected there yet; connect "
+                "them in the sub-account's Social Planner before scheduling posts."}
+    return {"ok": True, "output": "Social accounts ready: %s."
+            % ", ".join("%s (%s)" % (a["name"] or a["label"], a["label"]) for a in usable)}
+
+
 def post_as(org_id, location=None):
     """The GHL user id posts are created by. GHL refuses a post without one.
 

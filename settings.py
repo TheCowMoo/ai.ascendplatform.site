@@ -807,21 +807,30 @@ def all_for_ui(org_id=None):
     SMTP, and nothing else. That keeps the platform's key names off a client's
     page entirely, rather than merely blanking their values.
     """
-    groups = []
-    for group in SPEC:
-        if org_id is not None and (group_scope(group) != CLIENT
-                                   or not group.get("client_visible", True)):
-            continue
-        groups.append({
-            "id": group["id"],
-            "label": group["label"],
-            "icon": group["icon"],
-            "blurb": group["blurb"],
-            "test": group.get("test"),
-            "scope": group_scope(group),
-            "fields": [_field_for_ui(field, org_id) for field in group["fields"]],
-        })
-    return groups
+    return [_group_for_ui(group, org_id) for group in SPEC
+            if org_id is None or (group_scope(group) == CLIENT
+                                  and group.get("client_visible", True))]
+
+
+def managed_for_ui(org_id):
+    """One client's groups that only the agency sees, such as their GoHighLevel account.
+
+    For the operator's client page. A route must never send this to a client login.
+    """
+    return [_group_for_ui(group, org_id) for group in SPEC
+            if group_scope(group) == CLIENT and not group.get("client_visible", True)]
+
+
+def _group_for_ui(group, org_id=None):
+    return {
+        "id": group["id"],
+        "label": group["label"],
+        "icon": group["icon"],
+        "blurb": group["blurb"],
+        "test": group.get("test"),
+        "scope": group_scope(group),
+        "fields": [_field_for_ui(field, org_id) for field in group["fields"]],
+    }
 
 
 def history(limit=50, org_id=None):
@@ -1017,7 +1026,11 @@ def _test_ghl(org_id=None):
 
 
 def _test_client_ghl(org_id=None):
-    """Prove this client's own token and location, never the platform's."""
+    """Prove this client's own token and location, never the platform's.
+
+    Scheduled posts need more scopes than email does, so a token that connects is not
+    enough: unless social scheduling is off, the social check has to pass too.
+    """
     if org_id is None:
         return {"ok": False, "output": "Pick a client first."}
     if not get("GHL_CLIENT_API_TOKEN", org_id=org_id) or not get(
@@ -1026,4 +1039,12 @@ def _test_client_ghl(org_id=None):
                 "output": "Set this client's GoHighLevel token and location id first."}
     import platform_mail  # lazy: platform_mail imports this module
 
-    return platform_mail.test_connection(org_id)
+    result = platform_mail.test_connection(org_id)
+    if not result["ok"]:
+        return result
+    import social_planner  # lazy for the same reason
+
+    if not social_planner.ready(org_id):
+        return result
+    social = social_planner.check(org_id)
+    return {"ok": social["ok"], "output": "%s %s" % (result["output"], social["output"])}

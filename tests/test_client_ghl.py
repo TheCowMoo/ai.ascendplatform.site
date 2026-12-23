@@ -49,14 +49,22 @@ def user_id():
 
 
 class Transport:
-    def __init__(self):
+    def __init__(self, social=True):
         self.calls = []
+        self.social = social
 
     def __call__(self, method, url, headers, payload=None, timeout=20):
         self.calls.append({"method": method, "url": url, "headers": headers,
                            "payload": payload})
         if url.endswith("/contacts/upsert"):
             return 200, "{\"contact\": {\"id\": \"contact-1\"}}"
+        if "/social-media-posting/" in url:
+            if not self.social:
+                return 401, "{\"message\": \"The token is not authorized for this scope.\"}"
+            return 200, ("{\"results\": {\"accounts\": [{\"id\": \"acc-1\", "
+                         "\"name\": \"Acme Page\", \"platform\": \"facebook\"}]}}")
+        if "/users/" in url:
+            return 200, "{\"users\": [{\"id\": \"user-1\", \"roles\": {\"role\": \"admin\"}}]}"
         if "customFields" in url:
             return 200, "{\"customFields\": []}"
         if "/locations/" in url:
@@ -116,7 +124,7 @@ def test_a_send_uses_the_clients_location_and_address():
         platform_mail.send("lead@example.com", "Hello", "<p>Hello</p>", org_id=OTHER)
     except platform_mail.MailError as exc:
         check("a client without credentials is refused",
-              "not configured" in str(exc) and "Client email" in str(exc), True)
+              "not configured" in str(exc) and "Clients" in str(exc), True)
     else:
         check("a client without credentials is refused", False, True)
     finally:
@@ -128,11 +136,16 @@ def test_the_test_button_uses_the_client():
     platform_mail._transport = Transport()
     try:
         good = settings.test("client_email_ghl", ORG)
+        platform_mail._transport = Transport(social=False)
+        no_social = settings.test("client_email_ghl", ORG)
         missing = settings.test("client_email_ghl", OTHER)
     finally:
         platform_mail._transport = original
     check("the test finds the sub-account", (good["ok"], "Acme" in good["output"]),
           (True, True))
+    check("it lists the social accounts posts can go to", "Acme Page" in good["output"], True)
+    check("a token without the social scopes fails the test",
+          (no_social["ok"], "socialplanner" in no_social["output"]), (False, True))
     check("a client without settings is told what is missing", missing["ok"], False)
 
 
