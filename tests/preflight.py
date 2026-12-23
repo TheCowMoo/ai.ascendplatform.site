@@ -259,7 +259,8 @@ def check_deploy_script():
     with open(path, encoding="utf-8") as handle:
         body = handle.read()
     assert "api/health" in body, "deploy.sh must check the site answers through Caddy"
-    assert "git revert" in body, "deploy.sh must roll back when the check fails"
+    assert "git reset --keep" in body, "deploy.sh must roll back when the check fails"
+    assert "git revert --no-edit" not in body, "git revert cannot undo a merge commit"
     # Without a build a deploy recreates containers from the *previous* image: it looks
     # successful and ships nothing, which is exactly how a tab went missing for a day.
     assert "docker compose build" in body, "deploy.sh must rebuild - a recreate reuses the old image"

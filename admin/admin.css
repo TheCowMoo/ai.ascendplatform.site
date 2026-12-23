@@ -2699,3 +2699,6 @@ body.simple-ui .fine-print { font-size: var(--t-3); }
 td.row-actions { display: table-cell; text-align: right; white-space: nowrap; }
 td.row-actions > * + * { margin-left: 6px; }
 .panel > .panel-head:first-child { margin-top: var(--s-6, 24px); }
+
+/* A long web address wraps inside its bubble instead of pushing the chat sideways. */
+.asst-body { overflow-wrap: anywhere; }

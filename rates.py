@@ -66,8 +66,9 @@ BUILT_IN = (
      "models": ("gemini-3.1-flash-lite-image", "gemini-nano-banana-2.1")},
     {"provider": "gemini", "kind": "image", "per_unit": 0.067,
      "models": ("gemini-3.1-flash-image",)},
-    {"provider": "gemini", "kind": "video", "per_unit": 0.10,
-     "models": ("gemini-omni-1.1-flash",)},
+    # 720p, the size generate_video asks for.
+    {"provider": "gemini", "kind": "video", "per_unit": 0.07,
+     "models": ("gemini-omni-1.2-flash",)},
 )
 
 PRICE_FIELDS = FIELDS[:-1]

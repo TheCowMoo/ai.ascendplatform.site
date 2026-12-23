@@ -22,7 +22,7 @@ DEEPSEEK_MODEL = "deepseek-flash"
 CLAUDE_MODEL = "claude-sonnet-5-6"
 GEMINI_MODEL = "gemini-3.8-flash"
 GEMINI_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
-GEMINI_VIDEO_MODEL = "gemini-omni-1.1-flash"
+GEMINI_VIDEO_MODEL = "gemini-omni-1.2-flash"
 
 # (pattern, replacement). Matched against the id without a "provider/" prefix.
 RETIRED = (
@@ -31,6 +31,8 @@ RETIRED = (
     (r"claude-sonnet-4(-0|-\d{8})?", CLAUDE_MODEL),
     (r"claude-3-[57]-sonnet-.+", CLAUDE_MODEL),
     (r"veo-[\d.]+-.+", GEMINI_VIDEO_MODEL),
+    # Google says 1.1 is forwarded to 1.2, but the live call answered "not found".
+    (r"gemini-omni-(1\.1-flash|flash-preview)", GEMINI_VIDEO_MODEL),
     # Imagen never answered generate_content, the call generate_image makes.
     (r"imagen-.+", GEMINI_IMAGE_MODEL),
 )

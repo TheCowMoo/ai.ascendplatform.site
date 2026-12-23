@@ -886,6 +886,36 @@
   // gets a quiet hint instead of a blank, because the number is per client.
   var creditCache = { at: 0, data: null };
 
+  // Work just finished, so the number under the user's name is out of date.
+  function refreshCredits() {
+    creditCache.at = 0;
+    var node = document.querySelector('.side-credit');
+    if (node) creditMeter(node);
+  }
+
+  // The assistant writes light Markdown. Bold, code, bullets and links are built as DOM
+  // nodes, so nothing in a message can become markup.
+  function richText(node, text) {
+    String(text || '').replace(/^(\s*)[-*] /gm, '$1\u2022 ')
+      .split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|https?:\/\/[^\s<>"')\]]+)/)
+      .forEach(function (part, index) {
+        if (!part) return;
+        if (index % 2 === 0) { node.appendChild(document.createTextNode(part)); return; }
+        if (part.charAt(0) === '*') node.appendChild(el('strong', null, part.slice(2, -2)));
+        else if (part.charAt(0) === '`') node.appendChild(el('code', null, part.slice(1, -1)));
+        else {
+          var tail = (part.match(/[.,;:!?]+$/) || [''])[0];
+          var link = el('a', null, tail ? part.slice(0, -tail.length) : part);
+          link.href = link.textContent;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          node.appendChild(link);
+          if (tail) node.appendChild(document.createTextNode(tail));
+        }
+      });
+    return node;
+  }
+
   function creditMeter(node) {
     function paint(d) {
       var balance = d && d.balance;
@@ -11265,7 +11295,8 @@
 
     function bubble(who, text) {
       var wrap = el('div', 'asst-msg ' + who);
-      wrap.appendChild(el('div', 'asst-body', text));
+      wrap.appendChild(who === 'them' ? richText(el('div', 'asst-body'), text)
+                                      : el('div', 'asst-body', text));
       thread.appendChild(wrap);
       thread.scrollTop = thread.scrollHeight;
       return wrap;
@@ -11869,6 +11900,7 @@
 
     function handleEvent(jobId, ev) {
       appendLive(jobId, ev);
+      if (/^Usage: /.test(ev.content || '')) refreshCredits();
       if (ev.source === 'Manager' && ev.type === 'tool' && pendingWait) {
         pendingWait.step(String(ev.content || '').replace(/_/g, ' '));
       }
@@ -16331,12 +16363,22 @@
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);
+      window.removeEventListener('hashchange', onLeave);
       if (window.AscendVoice && window.AscendVoice.running()) window.AscendVoice.stop();
       if (veil.parentNode) veil.parentNode.removeChild(veil);
       var callback = skipped ? options.onSkip : options.onFinish;
       if (callback) callback();
       else if (options.onDone) options.onDone();
     }
+
+    // Back or a typed address leaves the page a stop is about, so the tour ends instead of
+    // covering the next page. Moves the tour makes itself land on `tourPage`.
+    var tourPage = options.page || '';
+    function pageOf(hash) { return String(hash || '').split('/').slice(0, 3).join('/'); }
+    function onLeave() {
+      if (tourPage && pageOf(location.hash) !== tourPage) { markSeen(); close(true); }
+    }
+    window.addEventListener('hashchange', onLeave);
 
     function markSeen() {
       if (!options.storeKey) return;
@@ -16426,6 +16468,8 @@
       var step = tour[index];
       var token = ++stepToken;
       stepShownAt = Date.now();
+      if (step.hash) tourPage = pageOf(step.hash);
+      else if (!tourPage) tourPage = pageOf(location.hash);
       if (step.hash && location.hash !== step.hash) location.hash = step.hash;
       activeTarget = null;
       var secondary = [tourButton('btn-link tour-skip', 'Skip tour', function () {
@@ -16626,6 +16670,7 @@
   function runStudioTour(voice, onDone, showComplete) {
     runTour(studioTourSteps(voice), {
       label: isOwner(state.user) ? 'Studio walkthrough' : 'Quick tour',
+      page: '#/app/studio',
       voice: true,
       finishLabel: showComplete ? 'Done' : 'Finish',
       onFinish: function () {
