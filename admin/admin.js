@@ -33,6 +33,7 @@
           { id: 'analytics', label: 'Analytics', hash: '#/app/analytics' },
           { id: 'google', label: 'Google listing', hash: '#/app/google' },
           { id: 'seo', label: 'Google search', hash: '#/app/seo' },
+          { id: 'ads', label: 'Ads', hash: '#/app/ads' },
           { id: 'usage', label: 'Usage', hash: '#/app/usage' },
           { id: 'jobs', label: 'Jobs', hash: '#/app/jobs', ownerOnly: true }
         ] },
@@ -54,6 +55,8 @@
           // whose first API call would be a 403.
           { id: 'forms', label: 'Forms', hash: '#/app/forms', adminOnly: true },
           { id: 'conversations', label: 'Conversations', hash: '#/app/conversations' },
+          { id: 'messages', label: 'Messages', hash: '#/app/messages' },
+          { id: 'reviews', label: 'Reviews', hash: '#/app/reviews' },
           { id: 'bots', label: 'Chatbots', hash: '#/app/bots' }
         ] },
         // Keep the route for anyone who bookmarked it, but do not put a graph editor in
@@ -72,11 +75,12 @@
       // `covers` lists the routes that light the place up in the sidebar.
       clientNav: [
         { id: 'home', label: 'Home', icon: 'dashboard', hash: '#/app/dashboard',
-          covers: ['dashboard', 'analytics', 'seo', ''],
+          covers: ['dashboard', 'analytics', 'seo', 'ads', ''],
           tabs: [
             { label: 'Overview', hash: '#/app/dashboard', covers: ['dashboard', ''] },
             { label: 'Website visitors', hash: '#/app/analytics', covers: ['analytics'] },
-            { label: 'Google search', hash: '#/app/seo', covers: ['seo'] }
+            { label: 'Google search', hash: '#/app/seo', covers: ['seo'] },
+            { label: 'Ads', hash: '#/app/ads', covers: ['ads'] }
           ] },
         { id: 'create', label: 'Create', icon: 'studio', hash: '#/app/studio',
           covers: ['studio', 'library', 'blogs', 'funnels', 'emails', 'social', 'media'],
@@ -95,12 +99,14 @@
             { label: 'Chatbot', hash: '#/app/bots', covers: ['bots', 'bot'] }
           ] },
         { id: 'customers', label: 'My customers', icon: 'user', hash: '#/app/contacts',
-          covers: ['contacts', 'forms', 'conversations'],
+          covers: ['contacts', 'forms', 'conversations', 'messages', 'reviews'],
           tabs: [
             { label: 'People', hash: '#/app/contacts', covers: ['contacts'] },
             { label: 'Forms', hash: '#/app/forms', covers: ['forms'], adminOnly: true },
             { label: 'Chatbot conversations', hash: '#/app/conversations',
-              covers: ['conversations'] }
+              covers: ['conversations'] },
+            { label: 'Messages', hash: '#/app/messages', covers: ['messages'] },
+            { label: 'Reviews', hash: '#/app/reviews', covers: ['reviews'] }
           ] },
         { id: 'settings', label: 'Settings', icon: 'sliders', hash: '#/app/profile',
           covers: ['profile', 'team', 'usage', 'settings', 'setup'],
@@ -6746,6 +6752,75 @@
       text: 'Press Test connection to check that it works.' };
   }
 
+  var GHL_EXTRA_FIELDS = ['GHL_CLIENT_LEAD_WORKFLOW_ID', 'GHL_CLIENT_BOOKING_CALENDAR_ID',
+    'GHL_CLIENT_MESSAGES_ENABLED'];
+
+  // Swap a typed id for a list of what the sub-account really has. The typed box stays
+  // when the list could not be read, with the reason under it.
+  function ghlPicker(inputs, field, options, error, offLabel) {
+    if (!field) return;
+    var input = inputs[field.key];
+    if (!input || !input.parentNode) return;
+    var row = input.parentNode.parentNode;
+    if (error) {
+      row.appendChild(el('div', 'hint form-error', error));
+      return;
+    }
+    var current = field.value == null ? '' : String(field.value);
+    var select = el('select');
+    select.id = input.id;
+    var off = el('option', null, offLabel);
+    off.value = '';
+    select.appendChild(off);
+    var found = !current;
+    (options || []).forEach(function (item) {
+      var label = item.name || item.id;
+      if (item.published === false) label += ' (draft, will not run)';
+      if (item.active === false) label += ' (inactive)';
+      var opt = el('option', null, label);
+      opt.value = item.id;
+      if (item.id === current) found = true;
+      select.appendChild(opt);
+    });
+    if (!found) {
+      var gone = el('option', null, 'Saved id ' + current + ' (no longer in the sub-account)');
+      gone.value = current;
+      select.appendChild(gone);
+    }
+    select.value = current;
+    input.parentNode.replaceChild(select, input);
+    inputs[field.key] = select;
+  }
+
+  function paintGhlActivity(host, state) {
+    host.innerHTML = '';
+    if (!state.live) {
+      host.appendChild(el('p', 'fine-print', 'Live actions are off, so no lead is sent to a ' +
+        'workflow and the chatbot does not offer times yet. Turn them on in Platform ' +
+        'settings when you are ready.'));
+    }
+    function list(title, rows, line) {
+      if (!rows || !rows.length) return;
+      host.appendChild(el('h5', null, title));
+      var ul = el('ul', 'client-ghl-list');
+      rows.forEach(function (row) {
+        var li = el('li');
+        var parts = line(row);
+        li.appendChild(el('span', null, parts[0]));
+        li.appendChild(el('span', parts[2] ? 'form-error' : 'muted', parts[1]));
+        ul.appendChild(li);
+      });
+      host.appendChild(ul);
+    }
+    list('Latest follow-ups', state.followups, function (row) {
+      return [row.who, row.error ? 'Failed: ' + row.error
+        : 'Started ' + fmtDate(row.when), !!row.error];
+    });
+    list('Latest chatbot bookings', state.appointments, function (row) {
+      return [row.name || row.email, row.when || row.start_time, false];
+    });
+  }
+
   function clientGhlCard(group, org, reload) {
     var card = el('div', 'panel-card client-ghl');
     var byKey = {};
@@ -6757,8 +6832,9 @@
     head.appendChild(el('span', 'badge ' + status.cls, status.label));
     card.appendChild(head);
     card.appendChild(el('p', 'muted', 'Connects this client\u2019s own sub-account for ' +
-      'scheduled social posts, contacts and email. Once saved, their email is sent ' +
-      'through it instead of SMTP. The client never sees this.'));
+      'scheduled social posts, contacts, email, lead follow-up, chatbot booking, ' +
+      'messages, reviews and ad results. Once saved, their email is sent through it ' +
+      'instead of SMTP. The client never sees this.'));
     card.appendChild(el('p', 'fine-print', status.text));
 
     var inputs = {};
@@ -6796,9 +6872,32 @@
     }
 
     GHL_MAIN_FIELDS.forEach(function (key) { if (byKey[key]) addRow(card, byKey[key]); });
+
+    // What the connection does beyond posts and email: one row each, and pickers filled
+    // from the client's own sub-account once it is connected.
+    var extras = el('div', 'client-ghl-extras');
+    extras.appendChild(el('h4', null, 'Follow-up, booking and messages'));
+    GHL_EXTRA_FIELDS.forEach(function (key) { if (byKey[key]) addRow(extras, byKey[key]); });
+    var activity = el('div', 'client-ghl-activity');
+    extras.appendChild(activity);
+    card.appendChild(extras);
+    var token = byKey.GHL_CLIENT_API_TOKEN || {};
+    var place = byKey.GHL_CLIENT_LOCATION_ID || {};
+    if (token.set && place.set) {
+      api('GET', '/api/orgs/' + org.id + '/connection').then(function (state) {
+        ghlPicker(inputs, byKey.GHL_CLIENT_LEAD_WORKFLOW_ID, state.workflows,
+          state.workflows_error, 'No follow-up');
+        ghlPicker(inputs, byKey.GHL_CLIENT_BOOKING_CALENDAR_ID, state.calendars,
+          state.calendars_error, 'No booking');
+        paintGhlActivity(activity, state);
+      }).catch(function () { /* the typed ids still work without the lists */ });
+    }
+
     var more = moreOptions('More options', 'Social posts, opportunities and API details');
     (group.fields || []).forEach(function (field) {
-      if (GHL_MAIN_FIELDS.indexOf(field.key) < 0) addRow(more.body, field);
+      if (GHL_MAIN_FIELDS.indexOf(field.key) < 0 && GHL_EXTRA_FIELDS.indexOf(field.key) < 0) {
+        addRow(more.body, field);
+      }
     });
     card.appendChild(more.node);
 
@@ -8862,6 +8961,21 @@
     formModal: formModal, fmtDate: fmtDate, utcToLocalInput: utcToLocalInput,
     askAgencyButton: askAgencyButton, openStudioWithPrompt: openStudioWithPrompt
   }).viewSocial;
+
+  // ---------- Workspace: customer messages, reviews and ad results ----------
+  // Live in admin/views/messages.js, reviews.js and ads.js (loaded before this file).
+  var viewMessages = window.AscendViews.messages({
+    api: api, el: el, toast: toast, state: state, canAdmin: canAdmin, isOwner: isOwner,
+    parseStamp: parseStamp, askAgencyButton: askAgencyButton
+  }).viewMessages;
+  var viewReviews = window.AscendViews.reviews({
+    api: api, el: el, toast: toast, state: state, canAdmin: canAdmin, isOwner: isOwner,
+    formModal: formModal, parseStamp: parseStamp, askAgencyButton: askAgencyButton
+  }).viewReviews;
+  var viewAds = window.AscendViews.ads({
+    api: api, el: el, state: state, canAdmin: canAdmin, isOwner: isOwner,
+    askAgencyButton: askAgencyButton
+  }).viewAds;
 
   // ---------- Workspace: Google Drive and Google Photos on the Media page ----------
   // Lives in admin/views/google_files.js (loaded before this file).
@@ -15957,6 +16071,9 @@
     else if (tab === 'google') view = viewGoogle(rest[0] || '');
     else if (tab === 'seo') view = viewSeo(rest[0] || '');
     else if (tab === 'social') view = viewSocial();
+    else if (tab === 'messages') view = viewMessages();
+    else if (tab === 'reviews') view = viewReviews();
+    else if (tab === 'ads') view = viewAds();
     else if (tab === 'automations') view = viewAutomations();
     else if (tab === 'sites') view = viewSites();
     else if (tab === 'jobs' && rest[0]) view = viewJob(rest[0]);

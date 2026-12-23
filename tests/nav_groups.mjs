@@ -42,9 +42,9 @@ app.filter((item) => item.children).forEach((group) => {
 });
 
 const leaves = flattenNav(app);
-assert.equal(leaves.length, 22, 'every destination is in the nav (Domains lives in Website)');
-assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 22, 'leaf ids are unique');
-assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 22, 'no duplicate hashes');
+assert.equal(leaves.length, 25, 'every destination is in the nav (Domains lives in Website)');
+assert.equal(new Set(leaves.map((leaf) => leaf.id)).size, 25, 'leaf ids are unique');
+assert.equal(new Set(leaves.map((leaf) => leaf.hash)).size, 25, 'no duplicate hashes');
 
 // Website and Domains merged: one Website row; a domain's setup screen opens from it.
 const website = app.find((item) => item.id === 'sites');
@@ -69,7 +69,7 @@ assert.ok(app.find((item) => item.id === 'automations').clientHidden,
 
 const customers = app.find((item) => item.id === 'customers');
 assert.deepEqual(customers.children.map((child) => child.id),
-  ['contacts', 'forms', 'conversations', 'bots']);
+  ['contacts', 'forms', 'conversations', 'messages', 'reviews', 'bots']);
 
 const account = app.find((item) => item.id === 'account');
 assert.deepEqual(account.children.map((child) => child.id), ['profile', 'team', 'settings']);
@@ -123,7 +123,16 @@ assert.deepEqual(websitePlace.tabs.map((t) => t.label),
   ['Pages and address', 'Google listing', 'Chatbot'],
   'the Google listing lives with the website');
 assert.deepEqual(places.find((p) => p.id === 'home').tabs.map((t) => t.label),
-  ['Overview', 'Website visitors', 'Google search'], 'search numbers live on Home');
+  ['Overview', 'Website visitors', 'Google search', 'Ads'],
+  'search and ad numbers live on Home');
+assert.deepEqual(places.find((p) => p.id === 'customers').tabs.map((t) => t.label),
+  ['People', 'Forms', 'Chatbot conversations', 'Messages', 'Reviews'],
+  'customer messages and reviews live with the customers');
+['messages', 'reviews', 'ads'].forEach((id) => {
+  const name = 'view' + id[0].toUpperCase() + id.slice(1);
+  assert.ok(source.includes("else if (tab === '" + id + "') view = " + name + '('),
+    'the ' + id + ' route renders its view');
+});
 assert.ok(source.includes("else if (tab === 'seo') view = viewSeo("),
   'the Google search route renders its view');
 assert.deepEqual(places.find((p) => p.id === 'create').tabs.map((t) => t.label),
@@ -135,4 +144,4 @@ assert.ok(source.includes("else if (tab === 'google') view = viewGoogle("),
 assert.ok(source.includes('function clientSectionTabs(tab, rest)'), 'places render their tabs');
 assert.ok(source.includes("area === 'app' && !isOwner(state.user)"), 'clients get the five places');
 
-console.log('NAV GROUPS OK - seven data rows, twenty-two destinations, five client places');
+console.log('NAV GROUPS OK - seven data rows, twenty-five destinations, five client places');

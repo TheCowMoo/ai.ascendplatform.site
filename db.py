@@ -1271,6 +1271,28 @@ social_posts = Table(
     Index("ix_social_posts_org_when", "org_id", "scheduled_at"),
 )
 
+# An appointment the website chatbot booked on the client's calendar (migration 0055).
+# ``start_time`` is the slot exactly as the calendar offered it (ISO with its offset);
+# ``remote_id`` is the calendar service's id. One conversation books at most once.
+appointments = Table(
+    "appointments",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", Integer, nullable=False),
+    Column("contact_id", Integer),
+    Column("bot_id", Text, nullable=False, server_default=_literal("")),
+    Column("conversation_id", Text, nullable=False, server_default=_literal("")),
+    Column("calendar_id", Text, nullable=False, server_default=_literal("")),
+    Column("remote_id", Text, nullable=False, server_default=_literal("")),
+    Column("start_time", Text, nullable=False, server_default=_literal("")),
+    Column("name", Text, nullable=False, server_default=_literal("")),
+    Column("email", Text, nullable=False, server_default=_literal("")),
+    Column("phone", Text, nullable=False, server_default=_literal("")),
+    Column("status", Text, nullable=False, server_default=_literal("booked")),
+    _created_at(),
+    Index("ix_appointments_org", "org_id", "start_time"),
+)
+
 # One row per metric per day per dimension: long and narrow so every source answers the
 # same questions. Aggregates only - no user-level rows, so no PII can accumulate here.
 metrics_daily = Table(
@@ -1974,6 +1996,11 @@ def _ensure_columns():
         if "ghl_object_links" not in tables:
             try:
                 metadata.tables["ghl_object_links"].create(bind=engine)
+            except Exception:
+                pass
+        if "appointments" not in tables:
+            try:
+                metadata.tables["appointments"].create(bind=engine)
             except Exception:
                 pass
         if "user_events" not in tables:

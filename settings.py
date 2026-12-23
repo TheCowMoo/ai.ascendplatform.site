@@ -231,6 +231,21 @@ SPEC = [
                help="A user id in this sub-account, sent as userId/createdBy on posts "
                     "(GoHighLevel requires one). Leave blank to use the sub-account's "
                     "first admin, looked up once with the users.readonly scope."),
+            _f("GHL_CLIENT_LEAD_WORKFLOW_ID", "Follow-up workflow for new leads",
+               help="A lead from a form, the chatbot or a pasted form is added to this "
+                    "workflow in the sub-account, for example a welcome text. Leave "
+                    "blank for no automatic follow-up. Needs live actions and the "
+                    "scopes workflows.readonly and contacts.write."),
+            _f("GHL_CLIENT_BOOKING_CALENDAR_ID", "Booking calendar for the chatbot",
+               help="The website chatbot offers this calendar's open times and books "
+                    "them. Leave blank for no booking. Needs live actions and the "
+                    "scopes calendars.readonly and calendars/events.write."),
+            _f("GHL_CLIENT_MESSAGES_ENABLED", "Show and send customer messages",
+               kind="bool", default="1",
+               help="The client reads their texts and WhatsApp messages under My "
+                    "customers and can reply. Texts are billed by the sub-account. "
+                    "Needs the scopes conversations.readonly, "
+                    "conversations/message.readonly and conversations/message.write."),
             _f("GHL_CLIENT_OPPORTUNITY_PIPELINE_ID", "Opportunity pipeline id (optional)",
                help="Leave blank to use the first pipeline in the sub-account."),
             _f("GHL_CLIENT_OPPORTUNITY_STAGE_ID", "Opportunity stage id (optional)",
@@ -1044,7 +1059,29 @@ def _test_client_ghl(org_id=None):
         return result
     import social_planner  # lazy for the same reason
 
-    if not social_planner.ready(org_id):
-        return result
-    social = social_planner.check(org_id)
-    return {"ok": social["ok"], "output": "%s %s" % (result["output"], social["output"])}
+    ok = True
+    lines = [result["output"]]
+    if social_planner.ready(org_id):
+        social = social_planner.check(org_id)
+        ok = social["ok"]
+        lines.append(social["output"])
+    # Each line says what one feature can do with this token. A workflow or calendar
+    # the agency chose must work; messages, reviews and ads only report, because a
+    # client may simply not use them.
+    import ad_results
+    import booking
+    import customer_messages
+    import lead_followup
+    import reviews_hub
+
+    for module, required in ((lead_followup, True), (booking, True),
+                             (customer_messages, False), (reviews_hub, False),
+                             (ad_results, False)):
+        try:
+            found = module.check(org_id)
+        except Exception as exc:
+            found = {"ok": False, "output": "%s: %s" % (type(exc).__name__, exc)}
+        if required and not found["ok"]:
+            ok = False
+        lines.append(found["output"])
+    return {"ok": ok, "output": "\n".join(lines)}

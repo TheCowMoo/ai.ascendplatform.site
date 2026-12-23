@@ -391,6 +391,46 @@ fast their pages are.
   side by side. Approving or keeping one deletes the others, and "Approve and schedule
   all" skips slots that still have versions to choose from.
 
+### Follow-up, booking, messages, reviews and ads (the client's sub-account)
+
+All five use the client's **own** GoHighLevel token and location, saved on Platform ->
+Clients -> the client -> Settings. Clients never see the provider's name; a refused call
+looks "not set up" to them and names the missing scope to the owner. **Test connection**
+on that card prints one line per feature.
+
+| Feature | Where the client sees it | Set by the agency | Token scopes |
+|---|---|---|---|
+| Lead follow-up | nowhere (it just happens) | `GHL_CLIENT_LEAD_WORKFLOW_ID` (picker) | `workflows.readonly`, `contacts.write` |
+| Chatbot booking | the website chatbot; My customers -> Messages | `GHL_CLIENT_BOOKING_CALENDAR_ID` (picker) | `calendars.readonly`, `calendars/events.write`, `contacts.write` |
+| Texts and WhatsApp | My customers -> Messages | `GHL_CLIENT_MESSAGES_ENABLED` (on by default) | `conversations.readonly`, `conversations/message.readonly`, `conversations/message.write` |
+| Reviews | My customers -> Reviews | nothing | `reputation/reviews.readonly`, `reputation/integrations.readonly`, `reputation/reviews.write` |
+| Ad results | Home -> Ads | nothing | `adPublishing.readonly` |
+
+- **Lead follow-up** (`lead_followup.py`): a contact created by a form, the chatbot or
+  a webhook (`contacts.create_contact`, sources `form`/`widget`/`webhook`) is upserted
+  into the sub-account and added to the chosen workflow on a background thread. Once
+  per contact; the outcome is a `ghl_object_links` row (`object_kind = lead_followup`)
+  and the card lists the latest ones, failures included. Needs live actions. A draft
+  workflow fails the test because GoHighLevel would not run it.
+- **Chatbot booking** (`booking.py`): with a calendar chosen and live actions on, the
+  widget's system prompt carries the open times for the next 7 days (cached 3 minutes).
+  The model asks for a booking with a `BOOK_APPOINTMENT:` line; the server re-reads the
+  calendar, refuses any time it does not offer, books once per conversation, saves an
+  `appointments` row (migration `0055`), creates the contact and words the confirmation
+  itself. Times use the client's `SOCIAL_TIMEZONE`.
+- **Messages** (`customer_messages.py`, `routes/customers.py`): read live, nothing is
+  stored. A conversation outside the client's location is a 404. Sending is client-admin
+  only, needs live actions and is recorded as a `customer_message` approval. SMS needs a
+  phone number on the sub-account and WhatsApp needs its WhatsApp connection.
+- **Reviews** (`reviews_hub.py`, `routes/reviews.py`): the v3 reputation endpoints.
+  Google reviews are left to the Google listing page when that listing is linked in
+  Ascend. Replies work for Google and Facebook only, are client-admin only, need live
+  actions and are recorded as a `review_reply` approval.
+- **Ad results** (`ad_results.py`, `routes/ads.py`): Facebook and Instagram, Google and
+  LinkedIn totals for 7, 28 or 90 days, cached 10 minutes. Facebook and Google have two
+  sources in GoHighLevel (the integration and Ad Manager); the fuller one is used, never
+  both, so a campaign is not counted twice.
+
 ### AI images and video
 
 - `generate_image` (the `GEMINI_IMAGE_MODEL`) and `generate_video` (Gemini Omni,

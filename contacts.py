@@ -99,6 +99,14 @@ def create_contact(data, org_id, source=None, fire_event=True):
                                         context={"contact.id": item["id"]})
         except Exception:
             pass
+        # A captured lead also starts the client's follow-up workflow, when the agency
+        # chose one. Queued on a thread: it can neither fail nor slow the capture.
+        try:
+            import lead_followup
+
+            lead_followup.for_new_contact(org_id, item)
+        except Exception:
+            pass
     return item
 
 

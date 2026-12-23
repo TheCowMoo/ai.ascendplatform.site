@@ -16,6 +16,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | PUT | `/api/activity/digest` | login | `activity_digest` | `routes/activity.py` |
 | POST | `/api/activity/seen` | login | `activity_seen` | `routes/activity.py` |
 | GET | `/api/activity/summary` | login | `activity_summary` | `routes/activity.py` |
+| GET | `/api/ads` | login | `ads_results` | `routes/ads.py` |
 | GET | `/api/agent-tools` | login | `list_agent_tools` | `app.py` |
 | POST | `/api/agent-tools/<int:tool_id>/<decision>` | login | `decide_agent_tool` | `app.py` |
 | GET | `/api/agents` | owner | `list_agents` | `app.py` |
@@ -51,6 +52,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/analytics/setup/revoke` | client_admin | `google_setup_revoke` | `app.py` |
 | GET | `/api/analytics/setup/status` | client_admin | `google_setup_status` | `app.py` |
 | GET | `/api/analytics/summary` | login | `analytics_summary` | `app.py` |
+| GET | `/api/appointments` | login | `appointments_list` | `routes/customers.py` |
 | GET | `/api/approvals` | login | `list_approvals` | `app.py` |
 | POST | `/api/approvals/<int:approval_id>/<decision>` | login | `decide_approval` | `app.py` |
 | GET | `/api/assistant/sessions` | login | `list_assistant_sessions` | `app.py` |
@@ -104,6 +106,10 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | PUT | `/api/contacts/<int:contact_id>` | login | `update_contact` | `app.py` |
 | GET | `/api/contacts/lead-token` | login | `contacts_lead_token` | `app.py` |
 | GET/POST | `/api/contacts/sync` | login | `contacts_sync` | `app.py` |
+| GET | `/api/customer-messages` | login | `customer_messages_list` | `routes/customers.py` |
+| GET | `/api/customer-messages/<conversation_id>` | login | `customer_messages_thread` | `routes/customers.py` |
+| POST | `/api/customer-messages/<conversation_id>/reply` | client_admin | `customer_messages_reply` | `routes/customers.py` |
+| POST | `/api/customer-messages/send` | client_admin | `customer_messages_send` | `routes/customers.py` |
 | GET | `/api/data-sources` | login | `list_data_sources` | `app.py` |
 | POST | `/api/data-sources` | client_admin | `save_data_source` | `app.py` |
 | DELETE | `/api/data-sources/<int:source_id>` | client_admin | `delete_data_source` | `app.py` |
@@ -185,6 +191,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | DELETE | `/api/orgs/<int:org_id>` | owner | `delete_org` | `app.py` |
 | GET | `/api/orgs/<int:org_id>` | owner | `get_org` | `app.py` |
 | PUT | `/api/orgs/<int:org_id>` | owner | `update_org` | `app.py` |
+| GET | `/api/orgs/<int:org_id>/connection` | owner | `client_connection` | `routes/client_connection.py` |
 | POST | `/api/orgs/<int:org_id>/credits` | owner | `add_org_credits` | `app.py` |
 | GET | `/api/orgs/<int:org_id>/usage` | owner | `org_usage` | `app.py` |
 | POST | `/api/orgs/<int:org_id>/users` | owner | `add_org_user` | `app.py` |
@@ -219,6 +226,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | POST | `/api/recommendations/<key>/dismiss` | login | `recommendations_dismiss` | `app.py` |
 | POST | `/api/recommendations/<key>/done` | login | `recommendations_done` | `app.py` |
 | POST | `/api/recommendations/refresh` | login | `recommendations_refresh` | `app.py` |
+| GET | `/api/reviews` | login | `reviews_list` | `routes/reviews.py` |
+| POST | `/api/reviews/<review_id>/reply` | client_admin | `reviews_reply` | `routes/reviews.py` |
 | DELETE | `/api/search` | client_admin | `search_unlink` | `routes/search_presence.py` |
 | GET | `/api/search` | login | `search_state` | `routes/search_presence.py` |
 | POST | `/api/search/connect` | client_admin | `search_connect` | `routes/search_presence.py` |
@@ -334,6 +343,9 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `GHL_CLIENT_OPPORTUNITIES` | Mirror form leads as opportunities | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_SOCIAL_ENABLED` | Schedule social posts through Social Planner | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_SOCIAL_USER_ID` | Social Planner user id (optional) | client | no | Client email (GoHighLevel) |
+| `GHL_CLIENT_LEAD_WORKFLOW_ID` | Follow-up workflow for new leads | client | no | Client email (GoHighLevel) |
+| `GHL_CLIENT_BOOKING_CALENDAR_ID` | Booking calendar for the chatbot | client | no | Client email (GoHighLevel) |
+| `GHL_CLIENT_MESSAGES_ENABLED` | Show and send customer messages | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_OPPORTUNITY_PIPELINE_ID` | Opportunity pipeline id (optional) | client | no | Client email (GoHighLevel) |
 | `GHL_CLIENT_OPPORTUNITY_STAGE_ID` | Opportunity stage id (optional) | client | no | Client email (GoHighLevel) |
 | `GHL_API_TOKEN` | GoHighLevel API token | platform | yes | Platform email (GoHighLevel) |
@@ -401,6 +413,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `analytics_consents`
 - `analytics_facts`
 - `analytics_properties`
+- `appointments`
 - `assistant_messages`
 - `assistant_sessions`
 - `automation_proposals`
@@ -502,6 +515,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_google_business`
 - `test_search_presence`
 - `test_social_planner`
+- `test_ghl_extras`
 - `test_sample_data`
 - `test_stat_ideas`
 - `test_variants_media`
@@ -610,6 +624,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 - `test_form_logic`
 - `test_ga4_denied`
 - `test_ga4_oauth`
+- `test_ghl_extras`
 - `test_google_business`
 - `test_google_files`
 - `test_google_setup`
@@ -667,6 +682,7 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `analytics` | Analytics |
 | `google` | Google listing |
 | `seo` | Google search |
+| `ads` | Ads |
 | `usage` | Usage |
 | `jobs` | Jobs |
 | `sites` | Website |
@@ -681,6 +697,8 @@ This is the current inventory. The prose maps live in `REFERENCE.md` and `RECIPE
 | `contacts` | Contacts |
 | `forms` | Forms |
 | `conversations` | Conversations |
+| `messages` | Messages |
+| `reviews` | Reviews |
 | `bots` | Chatbots |
 | `automations` | Automations |
 | `account` | Account |

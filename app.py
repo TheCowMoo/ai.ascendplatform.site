@@ -67,6 +67,7 @@ import provisioner
 import servers as servers_service
 import sites as sites_service
 import contacts as contacts_service
+import booking
 import contact_sync
 import media_library as media_service
 import assistant_sessions as assistant_service
@@ -1444,6 +1445,15 @@ def generate_reply(bot, user_message, history, conversation_id):
     if bot.get("webhook_url"):
         system_content += WEBHOOK_HINT
 
+    # Appointment booking: only when the agency chose a calendar for this client. The
+    # model sees the open times and asks; booking.book() does it and words the answer.
+    booking_block = ""
+    try:
+        booking_block = booking.prompt_block(bot.get("org_id"))
+    except Exception as exc:
+        app.logger.warning("Booking times unavailable: %s", exc)
+    system_content += booking_block
+
     messages = [{"role": "system", "content": system_content}]
     for msg in (history or [])[-10:]:
         role = msg.get("role")
@@ -1472,6 +1482,10 @@ def generate_reply(bot, user_message, history, conversation_id):
     except Exception:
         pass          # a broken meter must not break the visitor's reply
     webhook_payload, reply = _extract_webhook_payload(resp.choices[0].message.content)
+    if booking_block:
+        wanted, reply = booking.extract(reply)
+        if wanted is not None:
+            _booked, reply = booking.book(bot.get("org_id"), bot, conversation_id, wanted)
     if not reply:
         reply = "Got it — thanks!"
 

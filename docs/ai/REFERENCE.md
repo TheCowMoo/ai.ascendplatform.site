@@ -231,6 +231,19 @@ cannot edit or complete it.
   recorded as approvals), tools in `tools/social.py` (plan/edit inherit the job's role;
   schedule/cancel use `actions.gate`), UI in `admin/views/social.js` (Create > Social
   posts).
+- `client_crm.py` — the shared way into one client's own GoHighLevel sub-account for
+  the five modules below (`api` adds a scope hint on 401/403, `public_error` hides the
+  provider from clients, `ensure_remote_contact` upserts and remembers the remote id).
+  `lead_followup.py` (new leads -> the chosen workflow, hooked in
+  `contacts.create_contact`), `booking.py` (the widget offers and books calendar times;
+  hooked in `app.generate_reply`; table `appointments`), `customer_messages.py` (texts
+  and WhatsApp, live), `reviews_hub.py` (reviews from every connected site, replies for
+  Google/Facebook), `ad_results.py` (ad totals on one scale). Routes:
+  `routes/customers.py`, `routes/reviews.py`, `routes/ads.py` (reads for everyone,
+  sends client-admin + live actions + approval record) and
+  `routes/client_connection.py` (owner only: pickers and activity for the client's
+  Settings card). UI: `admin/views/messages.js`, `reviews.js`, `ads.js`. See
+  `docs/operations.md` for scopes.
 - `site_logs.py`, `analytics.py`, `ga4.py`, `analytics_oauth.py` — traffic sources.
   `analytics_oauth.py` is the unified Google grant (client or agency, encrypted tokens);
   `ga4_admin.py` discovers properties/accounts and creates properties/streams/key

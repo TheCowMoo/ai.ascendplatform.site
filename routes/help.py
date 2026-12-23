@@ -26,6 +26,9 @@ TOPICS = {
     "website": "Help with my website",
     "chatbot": "Help with my chatbot",
     "social": "Connect my social accounts",
+    "messages": "Set up my customer messages",
+    "reviews": "Show my reviews",
+    "ads": "Show my ad results",
     "other": "Something else",
 }
 DAILY_LIMIT = 5
