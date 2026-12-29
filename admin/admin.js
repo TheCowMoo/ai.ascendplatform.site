@@ -10217,6 +10217,19 @@
           : 'Your workspace admin can connect an analytics source.'));
         return panel;
       }
+      // Google answers with a JSON body; show its sentence, not the braces.
+      function sourceErrorText(raw) {
+        var text = String(raw || '');
+        var found = /"message"\s*:\s*"([^"]+)"/.exec(text);
+        if (found) {
+          text = text.split(/[:(]/)[0].trim() + ': ' + found[1];
+          if (/sufficient permissions|permission/i.test(found[1])) {
+            text += ' Press Reconnect Google and use the account that owns this ' +
+                    'property, or Remove this source.';
+          }
+        }
+        return text.slice(0, 260);
+      }
       sources.forEach(function (source) {
         var row = el('div', 'source-row');
         var copy = el('div');
@@ -10234,12 +10247,17 @@
         copy.innerHTML = '<strong>' + esc(source.label || sourceLabel(source.kind)) + '</strong>' +
           '<div class="muted">' + esc(sourceLabel(source.kind)) +
           (source.kind === 'ga4' && source.auth_mode === 'oauth' ? ' · Google sign-in' : '') +
+          // The property number and its Analytics account tell apart sources that
+          // share a website name.
           (source.kind === 'ga4' && meta
-            ? ' · ' + esc(meta.display_name || meta.property_id)
+            ? ' · property ' + esc(meta.property_id || meta.display_name) +
+              (meta.account_name ? ' in ' + esc(meta.account_name) : '')
             : (source.external_id ? ' · ' + esc(source.external_id) : '')) +
           (source.kind === 'ga4'
-            ? (container ? ' · GTM ' + esc(container.public_id || container.name)
-                         : ' · no GTM container')
+            ? (container ? ' · Tag Manager ' + esc(container.public_id || container.name)
+                         : (meta && meta.measurement_id
+                             ? ' · Google tag ' + esc(meta.measurement_id)
+                             : ' · website not tagged yet'))
             : '') +
           (source.kind === 'ga4' && meta && meta.bigquery_project
             ? ' · BQ ' + esc(meta.bigquery_dataset || '') +
@@ -10251,7 +10269,7 @@
                                : ' · Not synced yet') + '</div>' +
           (source.last_error
             ? '<div class="form-error">' +
-              esc(owner ? String(source.last_error).slice(0, 140)
+              esc(owner ? sourceErrorText(source.last_error)
                         : (source.auth_mode === 'oauth'
                             ? 'This Google connection needs attention. Click Edit to reconnect.'
                             : 'This connection needs attention. Try Refresh or ask your admin.')) +
@@ -10417,9 +10435,11 @@
         parts.push('Live actions are off; an operator must enable ' +
                    'ALLOW_LIVE_ACTIONS before setup can write.');
       }
-      status.textContent = parts.join(' ');
-      card.appendChild(status);
-      var actions = el('div', 'row-actions');
+      // One fact per line: the same facts as a single paragraph read as a grey block.
+      var facts = el('ul', 'status-list');
+      parts.forEach(function (part) { facts.appendChild(el('li', null, part)); });
+      card.appendChild(facts);
+      var actions = el('div', 'card-actions');
       if (!clientOauth) {
         var autoClient = el('button', 'btn btn-primary btn-sm',
           'Connect Google & set up');
@@ -10643,7 +10663,7 @@
         ga4_create_key_event: 'Marked key event',
         ga4_create_audience: 'Created audience',
         gtm_create_container: 'Created and published GTM container',
-        gtm_install_snippet: 'Installed GTM snippet',
+        gtm_install_snippet: 'Installed Google tag',
         bigquery_link: 'Linked GA4 to BigQuery',
         bigquery_sync: 'Synced BigQuery facts',
         alerts_evaluate: 'Evaluated analytics alerts'
@@ -10659,7 +10679,7 @@
         copy.innerHTML = '<strong>' + esc(label) + '</strong>' +
           '<div class="muted">' + meta + '</div>' +
           (row.result
-            ? '<div class="muted">' + esc(String(row.result).slice(0, 160)) + '</div>'
+            ? '<div class="muted">' + esc(String(row.result).slice(0, 400)) + '</div>'
             : '');
         item.appendChild(copy);
         item.appendChild(el('span', row.status === 'ok' ? 'pill up' : 'pill down',
