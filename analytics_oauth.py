@@ -103,6 +103,10 @@ class OAuthError(Exception):
     """A problem the user or operator can fix."""
 
 
+RECONNECT_MESSAGE = ("Google no longer accepts this connection, usually because access "
+                     "was removed or has expired. Reconnect Google to continue.")
+
+
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 
 
@@ -229,10 +233,17 @@ def authorization_url(state, callback=None, write=False, bigquery=False, busines
 def _token_request(payload):
     status, body = _transport(TOKEN_URL, payload, form=True)
     if status >= 400:
+        code = ""
         try:
-            detail = json.loads(body).get("error_description") or body
+            parsed = json.loads(body)
+            code = str(parsed.get("error") or "")
+            detail = parsed.get("error_description") or body
         except Exception:
             detail = body
+        if code == "invalid_grant" and payload.get("grant_type") == "refresh_token":
+            # The saved grant is dead: removed at Google, expired, or replaced by a newer
+            # sign-in. Nothing here can revive it, so say what will.
+            raise OAuthError(RECONNECT_MESSAGE)
         raise OAuthError("Google rejected the authorization (%s): %s"
                          % (status, str(detail)[:300]))
     try:
