@@ -9746,6 +9746,20 @@
     shell.modal.appendChild(actions);
   }
 
+  // A dead Google grant looks connected here, so no Connect button shows. Offer the way
+  // out where the failure appears instead of leaving a toast nobody can act on.
+  function googleNeedsReconnect(e) {
+    return /Reconnect (Google|the account)/.test((e && e.message) || '');
+  }
+
+  function offerGoogleReconnect(scope, e) {
+    toast(e.message, false);
+    if (confirm('Google no longer accepts the saved connection. Sign in with Google ' +
+                'again now? Your properties and settings here are kept.')) {
+      startGoogleAnalytics(scope, true, true, true);
+    }
+  }
+
   function startGoogleSetup(scope, onDone) {
     analyticsSetupStatus(scope).then(function (status) {
       var consent = status.consent || {};
@@ -9823,9 +9837,13 @@
             openGoogleAccountHelp(scope, onDone, true);
             return;
           }
+          if (googleNeedsReconnect(e)) { offerGoogleReconnect(scope, e); return; }
           toast(e.message, false);
         });
-      }).catch(function (e) { toast(e.message, false); });
+      }).catch(function (e) {
+        if (googleNeedsReconnect(e)) { offerGoogleReconnect(scope, e); return; }
+        toast(e.message, false);
+      });
     }).catch(function (e) { toast(e.message, false); });
   }
 
@@ -10465,6 +10483,10 @@
         create.title = liveReady ? '' : 'Live actions are off';
         create.onclick = function () { createGoogleSetup(activeScope, load); };
         actions.appendChild(create);
+        var again = el('button', 'btn btn-ghost btn-sm', 'Reconnect Google');
+        again.title = 'Sign in with Google again if setup says the connection expired';
+        again.onclick = function () { startGoogleAnalytics(activeScope, true, true, true); };
+        actions.appendChild(again);
         var stop = el('button', 'btn btn-ghost btn-sm', 'Stop automation');
         stop.onclick = function () { revokeGoogleSetup(activeScope, load); };
         actions.appendChild(stop);

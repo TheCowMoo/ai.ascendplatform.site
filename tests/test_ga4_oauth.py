@@ -410,6 +410,31 @@ def test_auto_setup_intent_is_remembered():
     print("the OAuth request remembers the automatic setup intent")
 
 
+def test_a_dead_grant_says_reconnect():
+    """Google answers a revoked or expired refresh token with invalid_grant."""
+    original = analytics_oauth._transport
+    analytics_oauth._transport = lambda *a, **k: (400, json.dumps(
+        {"error": "invalid_grant", "error_description": "Bad Request"}))
+    try:
+        try:
+            analytics_oauth.refresh_access_token("dead-refresh-token")
+            message = ""
+        except analytics_oauth.OAuthError as exc:
+            message = str(exc)
+        check("a dead grant names the fix", message, analytics_oauth.RECONNECT_MESSAGE)
+        check("the console can recognise it", "Reconnect Google" in message, True)
+        try:
+            analytics_oauth.exchange_code("bad-code")
+            message = ""
+        except analytics_oauth.OAuthError as exc:
+            message = str(exc)
+        check("a bad sign-in code keeps Google's own words",
+              message.startswith("Google rejected the authorization (400)"), True)
+    finally:
+        analytics_oauth._transport = original
+    print("a Google connection that stopped working tells the person to reconnect")
+
+
 def main():
     try:
         setup()
@@ -423,6 +448,7 @@ def main():
         test_access_token_refresh_preserves_the_refresh_token()
         test_ga4_sync_uses_the_oauth_token()
         test_auto_setup_intent_is_remembered()
+        test_a_dead_grant_says_reconnect()
     finally:
         cleanup()
     if FAILED:
