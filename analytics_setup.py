@@ -313,7 +313,11 @@ def ensure_setup(org, scope, token, connection, actor, data, site=None):
                 result["needs"].append("gtm_account")
         return result
 
-    property_row = properties[0]
+    # A property whose stream id is known was reached by a sign-in here, so it comes
+    # before one saved under a Google account this workspace no longer uses; newest
+    # first, because that is the one the person set up last.
+    known = [row for row in properties if (row.get("measurement_id") or "").strip()]
+    property_row = known[-1] if known else properties[0]
     source = analytics_service.get_source(property_row.get("source_id"))
     if not source or source.get("org_id") != org or source.get("kind") != "ga4":
         raise SetupError("The stored GA4 property is not attached to this workspace. "
