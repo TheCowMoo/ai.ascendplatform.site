@@ -75,12 +75,54 @@ def _create_container(org, token, connection, actor, data, property_row, source,
     return container
 
 
-def _install_tag(org, actor, data, site, container, payload, errors):
-    """Put the container snippet on one site, recording the outcome."""
-    if not (container and site and container.get("public_id")):
+def remember_measurement_id(source, stream):
+    """Keep the stream's G- id on the property so a site can be tagged without GTM."""
+    ident = str((stream or {}).get("measurement_id") or "").strip()
+    if source and tag_install.is_measurement_id(ident):
+        analytics_service.set_measurement_id(source["id"], ident)
+    return ident
+
+
+def backfill_measurement_ids(org, token):
+    """Look up the G- id of properties saved before it was stored. Returns how many.
+
+    A property this Google sign-in cannot open is skipped: it cannot be tagged from
+    here anyway, and one unreachable property must not block the others.
+    """
+    found = 0
+    for row in analytics_service.properties(org):
+        if (row.get("measurement_id") or "").strip() or row.get("tag_container_id"):
+            continue
+        property_id = str(row.get("property_id") or "").split("/")[-1]
+        if not property_id:
+            continue
+        try:
+            streams = ga4_admin.list_web_streams(token, property_id)
+        except ga4_admin.GoogleApiError:
+            continue
+        ident = next((str(item.get("measurement_id") or "").strip() for item in streams
+                      if tag_install.is_measurement_id(item.get("measurement_id"))), "")
+        if ident:
+            analytics_service.set_measurement_id(row["source_id"], ident)
+            found += 1
+    return found
+
+
+def _install_tag(org, actor, data, site, container, payload, errors, stream=None):
+    """Put the Google tag on one site, recording the outcome.
+
+    The container's snippet when there is one; otherwise the plain Google tag for the
+    web stream, so a property with no Tag Manager account still collects visits.
+    """
+    ident = str((container or {}).get("public_id") or "").strip()
+    if not ident:
+        ident = str((stream or {}).get("measurement_id") or "").strip()
+        if not tag_install.is_measurement_id(ident):
+            ident = ""
+    if not (site and ident):
         return None
     try:
-        tag_result = tag_install.install_for_site(site, container["public_id"])
+        tag_result = tag_install.install_for_site(site, ident)
         _record(org, "gtm_install_snippet", actor,
                 target=site.get("domain") or "", payload=payload,
                 status="ok" if tag_result.get("ok") else "error",
@@ -171,6 +213,7 @@ def setup(org, scope, token, connection, actor, data, site=None):
         raise SetupError(str(exc), {"property": prop})
     _record(org, "ga4_create_stream", actor, target=prop["property"],
             payload=payload, result=stream.get("measurement_id") or "")
+    remember_measurement_id(source, stream)
 
     errors = []
     key_results = []
@@ -213,7 +256,8 @@ def setup(org, scope, token, connection, actor, data, site=None):
             _record(org, "gtm_create_container", actor, status="error",
                     result=str(exc), payload=payload)
 
-    tag_result = _install_tag(org, actor, data, site, container, payload, errors)
+    tag_result = _install_tag(org, actor, data, site, container, payload, errors,
+                              stream=stream)
 
     return {
         "ok": not errors,
@@ -319,6 +363,8 @@ def ensure_setup(org, scope, token, connection, actor, data, site=None):
                     status="error", result=str(exc), payload=payload)
             raise SetupError(str(exc), {"property": prop, "source": source})
 
+    remember_measurement_id(source, stream)
+
     # Key events and the audience are additive. List first so a second click does not
     # turn an idempotent setup into a page full of "already exists" errors.
     existing_events = set()
@@ -404,7 +450,8 @@ def ensure_setup(org, scope, token, connection, actor, data, site=None):
                 _record(org, "gtm_create_container", actor, status="error",
                         result=str(exc), payload=payload)
 
-    tag_result = _install_tag(org, actor, data, site, container, payload, errors)
+    tag_result = _install_tag(org, actor, data, site, container, payload, errors,
+                              stream=stream)
 
     return {
         "ok": not errors,

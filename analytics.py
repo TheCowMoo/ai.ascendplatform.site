@@ -263,6 +263,16 @@ def save_property(data):
     return property_for_source(source_id)
 
 
+def set_measurement_id(source_id, measurement_id):
+    """Remember the web stream's G- id for one GA4 source."""
+    with get_connection() as conn:
+        conn.execute(
+            "UPDATE analytics_properties SET measurement_id = ?, updated_at = ? "
+            "WHERE source_id = ?",
+            (str(measurement_id or "").strip()[:40], now_str(), source_id))
+    return property_for_source(source_id)
+
+
 def update_bigquery_status(source_id, status):
     """Record the latest export/sync state on the property row."""
     with get_connection() as conn:

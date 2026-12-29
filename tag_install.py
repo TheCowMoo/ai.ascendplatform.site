@@ -1,8 +1,11 @@
-"""Install a Google Tag Manager container snippet into published site pages.
+"""Install the Google tag into published site pages.
 
-The snippet is injected at publish time and can be applied to already-published pages by
-the Tag Manager install route. It is idempotent: a page that already contains the
-container marker is left alone, so a republish cannot duplicate the tag.
+A client with a Tag Manager container gets its ``GTM-`` snippet. A client with only a
+GA4 property gets the plain Google tag (gtag.js) for the web stream's ``G-`` id, so a
+site can report visits without anyone creating a Tag Manager account. The snippet is
+injected at publish time and can be applied to already-published pages by the install
+route. It is idempotent: a page that already carries the id is left alone, so a
+republish cannot duplicate the tag.
 """
 
 import re
@@ -10,11 +13,36 @@ import re
 MARKER = "<!-- GTM:%s -->"
 
 
+GTM_ID = r"GTM-[A-Za-z0-9]+"
+GA4_ID = r"G-[A-Za-z0-9]+"
+
+
+def is_measurement_id(ident):
+    return bool(re.fullmatch(GA4_ID, str(ident or "").strip()))
+
+
+def _valid(ident):
+    return bool(re.fullmatch(GTM_ID, ident) or re.fullmatch(GA4_ID, ident))
+
+
 def snippet(public_id):
-    """The standard GTM head/body snippets for one container."""
+    """The standard head/body snippets for one container or one GA4 web stream."""
     ident = str(public_id or "").strip()
-    if not ident or not re.fullmatch(r"GTM-[A-Za-z0-9]+", ident):
+    if not ident or not _valid(ident):
         return "", ""
+    if is_measurement_id(ident):
+        # dataLayer stays the queue, so a page that pushes {event: 'form_submit'} for
+        # Tag Manager still works if the client adds a container later.
+        head = (
+            "\n<!-- GTM:%s -->\n"
+            "<script async src=\"https://www.googletagmanager.com/gtag/js?id=%s\">"
+            "</script>\n"
+            "<script>window.dataLayer=window.dataLayer||[];"
+            "function gtag(){dataLayer.push(arguments);}"
+            "gtag('js',new Date());gtag('config','%s');</script>\n"
+            % (ident, ident, ident)
+        )
+        return head, ""
     head = (
         "\n<!-- GTM:%s -->\n"
         "<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':"
@@ -35,9 +63,12 @@ def inject(html, public_id):
     """Insert the container once. Returns the page unchanged when it is already there."""
     text = html or ""
     ident = str(public_id or "").strip()
-    if not text.strip() or not ident or not re.fullmatch(r"GTM-[A-Za-z0-9]+", ident):
+    if not text.strip() or not ident or not _valid(ident):
         return text
     if ident in text:
+        return text
+    if is_measurement_id(ident) and "googletagmanager.com/gtm.js" in text:
+        # A container already reports this page; a second tag would count visits twice.
         return text
     head, body = snippet(ident)
     if not head:
@@ -48,6 +79,8 @@ def inject(html, public_id):
         text = text[:index] + head + text[index:]
     else:
         text = head + text
+    if not body:
+        return text
     lowered = text.lower()
     if "</body>" in lowered:
         index = lowered.index("</body>")
@@ -76,6 +109,23 @@ def container_for_org(org_id):
     return None
 
 
+def tag_for_org(org_id):
+    """The id to put on a client's pages: its container, else its newest GA4 stream.
+
+    Returns ``""`` when the client has neither.
+    """
+    import analytics
+
+    container = container_for_org(org_id)
+    if container:
+        return (container.get("public_id") or "").strip()
+    for row in reversed(analytics.properties(org_id)):
+        ident = (row.get("measurement_id") or "").strip()
+        if is_measurement_id(ident):
+            return ident
+    return ""
+
+
 def install_for_site(site, public_id):
     """Inject the snippet into the site's live pages.
 
@@ -88,7 +138,7 @@ def install_for_site(site, public_id):
 
     ident = str(public_id or "").strip()
     if not site or not ident:
-        return {"ok": False, "error": "No Tag Manager container is connected.",
+        return {"ok": False, "error": "No Google tag is connected.",
                 "files": 0, "updated": 0, "errors": []}
     target, docroot = provisioner.target_docroot(site)
     errors = []
@@ -115,7 +165,7 @@ def install_for_site(site, public_id):
             # A snapshot is valuable but must not stop the tag installation itself.
             pass
         result = target.write_file(path, changed, None, None,
-                                   summary="install GTM container %s on %s"
+                                   summary="install Google tag %s on %s"
                                            % (ident, site.get("domain") or relative),
                                    preapproved=True)
         if result.get("dry_run"):

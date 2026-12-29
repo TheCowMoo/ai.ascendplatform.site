@@ -1011,6 +1011,9 @@ analytics_properties = Table(
     Column("time_zone", Text, nullable=False, server_default=_literal("")),
     Column("currency_code", Text, nullable=False, server_default=_literal("")),
     Column("tag_container_id", Integer),
+    # The web stream's G- id (migration 0056). A property with no Tag Manager container
+    # is tagged with the plain Google tag, which needs this and nothing else.
+    Column("measurement_id", Text, nullable=False, server_default=_literal("")),
     Column("bigquery_project", Text, nullable=False, server_default=_literal("")),
     Column("bigquery_dataset", Text, nullable=False, server_default=_literal("")),
     Column("bigquery_location", Text, nullable=False, server_default=_literal("")),

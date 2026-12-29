@@ -743,8 +743,8 @@ def publish_deliverable(deliverable_id, site_id=None, actor="", as_home=False,
     try:
         import tag_install
 
-        container = tag_install.container_for_org(item.get("org_id"))
-        content = tag_install.inject(raw_content, (container or {}).get("public_id"))
+        content = tag_install.inject(
+            raw_content, tag_install.tag_for_org(item.get("org_id")))
     except Exception:
         content = raw_content
     try:

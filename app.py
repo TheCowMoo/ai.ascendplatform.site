@@ -6206,7 +6206,7 @@ def google_analytics_account_ticket_callback():
 @app.route("/api/analytics/google/tag/install", methods=["POST"])
 @client_admin_required
 def install_google_tag():
-    """Install the client's selected GTM container on the site's published pages."""
+    """Install the client's Google tag (container, else GA4 stream) on the site's pages."""
     import tag_install
 
     data = request.get_json(silent=True) or {}
@@ -6220,13 +6220,23 @@ def install_google_tag():
     site = sites_service.get_site(site_id)
     if not site or site.get("org_id") != org:
         return jsonify({"error": "That website was not found for this client."}), 404
-    container = tag_install.container_for_org(org)
-    if not container or not container.get("public_id"):
-        return jsonify({"error": "Connect a Tag Manager container first."}), 400
-    result = tag_install.install_for_site(site, container["public_id"])
+    ident = tag_install.tag_for_org(org)
+    if not ident:
+        # A property created before its measurement ID was stored: ask Google once.
+        try:
+            import analytics_setup
+            analytics_setup.backfill_measurement_ids(
+                org, analytics_oauth.access_token_for_org(org, scope=_scope))
+        except analytics_oauth.OAuthError as exc:
+            return jsonify({"error": str(exc)}), 400
+        ident = tag_install.tag_for_org(org)
+    if not ident:
+        return jsonify({"error": "Create a GA4 property or connect a Tag Manager "
+                                 "container first."}), 400
+    result = tag_install.install_for_site(site, ident)
     analytics_service.record_action(
         org, "gtm_install_snippet", target=site.get("domain") or "",
-        payload={"site_id": site_id, "container": container["public_id"]},
+        payload={"site_id": site_id, "container": ident},
         status="ok" if result.get("ok") else "error",
         result="%s file(s), %s updated" % (result.get("files"), result.get("updated")),
         actor=session.get("email") or session.get("name") or "operator")

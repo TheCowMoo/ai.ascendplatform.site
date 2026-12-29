@@ -9847,7 +9847,7 @@
     }).catch(function (e) { toast(e.message, false); });
   }
 
-  // Re-run tag installation for a client that already has a container selected.
+  // Re-run tag installation for a client that has a container or a GA4 property.
   function installGoogleTag(onDone) {
     api('GET', '/api/sites?summary=1').then(function (d) {
       var sites = d.sites || [];
@@ -9855,12 +9855,13 @@
         toast('Add a domain in the Website tab first - the snippet needs a site.', false);
         return;
       }
-      formModal('Install Tag Manager snippet', [{
+      formModal('Install Google tag', [{
         name: 'site', label: 'Website', type: 'select',
         options: sites.map(function (s) {
           return { value: String(s.id), label: s.domain };
         }),
-        help: 'Rewrites the live pages in place. Publishing later also adds the snippet.'
+        help: 'Rewrites the live pages in place. Publishing later also adds the tag. ' +
+              'Uses the Tag Manager container, or the plain Google tag when there is none.'
       }], function (data, fail, ok) {
         var site = sites.filter(function (s) {
           return String(s.id) === String(data.site);
@@ -10500,8 +10501,9 @@
         stop.onclick = function () { revokeGoogleSetup(activeScope, load); };
         actions.appendChild(stop);
       }
-      if (containers.length) {
-        var install = el('button', 'btn btn-ghost btn-sm', 'Install GTM snippet');
+      // A property alone is enough: without a container the plain Google tag is used.
+      if (containers.length || setupProperties.length) {
+        var install = el('button', 'btn btn-ghost btn-sm', 'Install Google tag');
         install.onclick = function () { installGoogleTag(load); };
         actions.appendChild(install);
       }
