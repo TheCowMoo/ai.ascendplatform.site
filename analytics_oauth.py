@@ -45,6 +45,9 @@ SCOPE_BUSINESS_MANAGE = "https://www.googleapis.com/auth/business.manage"
 SCOPE_SEARCH_CONSOLE = "https://www.googleapis.com/auth/webmasters"
 
 READ_SCOPES = (SCOPE_ANALYTICS_READONLY, SCOPE_TAGMANAGER_READONLY)
+# Only so the console can say which Google account is connected. People sign in with
+# the wrong one of several, and without a name nothing here can tell them.
+IDENTITY_SCOPES = ("openid", "email")
 WRITE_SCOPES = (
     SCOPE_ANALYTICS_EDIT,
     SCOPE_TAGMANAGER_EDIT_CONTAINERS,
@@ -182,7 +185,7 @@ def missing_config():
 
 
 def scopes_for(write=False, bigquery=False, business=False, search=False):
-    return list(READ_SCOPES + (WRITE_SCOPES if write else ())
+    return list(IDENTITY_SCOPES + READ_SCOPES + (WRITE_SCOPES if write else ())
                 + (BIGQUERY_SCOPES if bigquery else ())
                 + (BUSINESS_SCOPES if business else ())
                 + (SEARCH_SCOPES if search else ()))
@@ -253,6 +256,21 @@ def _token_request(payload):
     if not parsed.get("access_token"):
         raise OAuthError("Google did not return an access token.")
     return parsed
+
+
+def email_from_tokens(token_payload):
+    """The signed-in Google address from the id_token, or ''.
+
+    The token came straight from Google's token endpoint over TLS, so its payload is
+    read without checking the signature. Never raises: the address is a label only.
+    """
+    try:
+        middle = str((token_payload or {}).get("id_token") or "").split(".")[1]
+        middle += "=" * (-len(middle) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(middle.encode("ascii")))
+        return str(claims.get("email") or "").strip().lower()
+    except Exception:
+        return ""
 
 
 def exchange_code(code, callback=None):

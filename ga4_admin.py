@@ -75,10 +75,11 @@ def denied_message(status, body, write=False):
                 "in Analytics. Reconnect Google with setup and automation turned on, and "
                 "tick every Analytics box on Google's consent screen.")
     if write:
-        return ("The Google account behind this connection can view this Analytics "
-                "property but cannot change it. In Google Analytics, open Admin > "
-                "Property access management and give that account the Editor or "
-                "Administrator role, then try again.")
+        return ("The Google account connected here is not allowed to change this "
+                "Analytics property. Either press Reconnect Google and sign in with the "
+                "Google account that owns the property, or in Google Analytics open "
+                "Admin > Property access management and give the connected account the "
+                "Editor or Administrator role, then try again.")
     return ("The Google account behind this connection cannot open this Analytics "
             "property. Check it has access in Google Analytics (Admin > Property access "
             "management), or reconnect with an account that does.")
