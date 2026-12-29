@@ -113,7 +113,7 @@ def test_start_url_and_state():
     auth_url, query = start(STATE["client"], external_id="123456789", label="Main site")
     check("start points at Google", auth_url.startswith(analytics_oauth.AUTH_URL), True)
     check("read-only scopes", query.get("scope"),
-          [" ".join(analytics_oauth.READ_SCOPES)])
+          [" ".join(analytics_oauth.IDENTITY_SCOPES + analytics_oauth.READ_SCOPES)])
     check("offline access", query.get("access_type"), ["offline"])
     check("consent is requested", "consent" in (query.get("prompt") or [""])[0], True)
     check("state is present", bool(query.get("state")), True)
@@ -435,6 +435,20 @@ def test_a_dead_grant_says_reconnect():
     print("a Google connection that stopped working tells the person to reconnect")
 
 
+def test_the_connected_google_address_is_read():
+    import base64
+    claims = base64.urlsafe_b64encode(json.dumps(
+        {"email": "Owner@Example.Test"}).encode("utf-8")).decode("ascii").rstrip("=")
+    check("the address comes from Google's id_token",
+          analytics_oauth.email_from_tokens({"id_token": "h.%s.s" % claims}),
+          "owner@example.test")
+    check("a missing id_token is not an error",
+          analytics_oauth.email_from_tokens({"access_token": "x"}), "")
+    check("a broken id_token is not an error",
+          analytics_oauth.email_from_tokens({"id_token": "not-a-token"}), "")
+    print("the console can name the Google account that is connected")
+
+
 def main():
     try:
         setup()
@@ -449,6 +463,7 @@ def main():
         test_ga4_sync_uses_the_oauth_token()
         test_auto_setup_intent_is_remembered()
         test_a_dead_grant_says_reconnect()
+        test_the_connected_google_address_is_read()
     finally:
         cleanup()
     if FAILED:

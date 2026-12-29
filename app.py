@@ -5605,7 +5605,8 @@ def google_analytics_oauth_callback():
     try:
         tokens = analytics_oauth.exchange_code(code)
         connection = analytics_oauth.save_connection(
-            org_id, tokens, connection_scope=scope)
+            org_id, tokens, account_email=analytics_oauth.email_from_tokens(tokens),
+            connection_scope=scope)
         if scope == "client" and pending.get("external_id"):
             _oauth_upsert_ga4_source(
                 org_id, pending, analytics_oauth.source_marker(connection["id"])

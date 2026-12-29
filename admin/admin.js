@@ -10355,6 +10355,9 @@
       var parts = [];
       parts.push(clientOauth ? 'This client has its own Google connection.'
                              : 'This client has no Google connection of its own.');
+      if (activeScope && setupStatus.account_email) {
+        parts.push('Signed in to Google as ' + setupStatus.account_email + '.');
+      }
       if (owner) {
         parts.push(agencyOauth ? 'The agency Google connection is available.'
                                : 'The agency Google connection is not connected yet.');
@@ -10380,8 +10383,14 @@
         } else if (!gaAccounts.length) {
           parts.push('No Analytics account is visible to this Google connection.');
         } else {
-          parts.push(gaAccounts.length + ' Analytics account' +
-                     (gaAccounts.length === 1 ? '' : 's') + ' available.');
+          // Names, not a count: they are how someone spots the wrong Google sign-in.
+          parts.push('Analytics account' + (gaAccounts.length === 1 ? '' : 's') +
+                     ' this sign-in can use: ' +
+                     gaAccounts.slice(0, 6).map(function (a) {
+                       return a.display_name || a.account;
+                     }).join(', ') +
+                     (gaAccounts.length > 6 ? ' and ' + (gaAccounts.length - 6) + ' more' : '') +
+                     '.');
         }
         if (gtmAccounts === null || gtmAccounts === undefined) {
           parts.push('Checking Tag Manager accounts…');
