@@ -269,6 +269,57 @@ def test_tag_injection():
     print("the GTM snippet is injected idempotently into head and body")
 
 
+def test_plain_google_tag():
+    """A property with no Tag Manager container is tagged with gtag.js."""
+    html = ("<!doctype html><html><head><title>Example</title></head>"
+            "<body><h1>Hello</h1></body></html>")
+    once = tag_install.inject(html, "G-PLAIN123")
+    check("the plain tag loads gtag.js once", once.count("gtag/js?id=G-PLAIN123"), 1)
+    check("the plain tag configures the stream",
+          "gtag('config','G-PLAIN123')" in once, True)
+    check("the plain tag is in the head",
+          once.index("gtag/js") < once.index("</head>"), True)
+    check("the plain tag adds no noscript frame", "<noscript>" in once, False)
+    check("a second inject is a no-op", tag_install.inject(once, "G-PLAIN123"), once)
+    with_container = tag_install.inject(html, "GTM-ABC123")
+    check("a page that already has a container is not counted twice",
+          tag_install.inject(with_container, "G-PLAIN123"), with_container)
+    check("an id that is neither kind changes nothing",
+          tag_install.inject(html, "UA-1234-5"), html)
+
+    org = orgs_service.create_org({"name": "Plain Tag %s" % TAG})
+    try:
+        check("no property means no tag", tag_install.tag_for_org(org["id"]), "")
+        source = analytics.save_source({
+            "kind": "ga4", "external_id": "properties/990001", "label": "Plain",
+            "credential_ref": "oauth:0"}, org_id=org["id"])
+        analytics.save_property({
+            "org_id": org["id"], "source_id": source["id"], "property_id": "990001",
+            "display_name": "Plain"})
+        check("a property without its stream id means no tag",
+              tag_install.tag_for_org(org["id"]), "")
+        original = ga4_admin.list_web_streams
+        ga4_admin.list_web_streams = lambda token, property_id: [
+            {"measurement_id": "G-PLAIN123"}]
+        try:
+            found = analytics_setup.backfill_measurement_ids(org["id"], "token")
+        finally:
+            ga4_admin.list_web_streams = original
+        check("the stream id is looked up once", found, 1)
+        check("the property's stream is the tag",
+              tag_install.tag_for_org(org["id"]), "G-PLAIN123")
+        saved = analytics.save_container({
+            "org_id": org["id"], "connection_id": 0, "account_id": "1",
+            "container_id": "2", "public_id": "GTM-WINS1", "name": "c",
+            "domain_name": "x", "kind": "web"})
+        check("a container wins over the plain tag",
+              tag_install.tag_for_org(org["id"]), "GTM-WINS1")
+        check("the container was saved", bool(saved.get("id")), True)
+    finally:
+        orgs_service.delete_org(org["id"])
+    print("a property with no container is tagged with the plain Google tag")
+
+
 class FakeTarget:
     name = "local"
     is_remote = False
@@ -505,6 +556,7 @@ def main():
     test_ga4_write_calls()
     test_gtm_setup()
     test_tag_injection()
+    test_plain_google_tag()
     test_install_for_site()
     test_analytics_setup_writes_records()
     test_form_page_tag()
